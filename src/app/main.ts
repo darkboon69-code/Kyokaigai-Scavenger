@@ -1,0 +1,233 @@
+import "../ui/style.css";
+import room from "../data/room-test.json";
+import tuning from "../data/player.json";
+import { FixedLoop, STEP } from "../core/loop";
+import { decode } from "../core/save/codec";
+import type { SaveData } from "../core/save/schema";
+import { newSave } from "../core/save/schema";
+import { SaveStore } from "../core/save/store";
+import type { RoomData } from "../core/sim/tilemap";
+import { TileMap } from "../core/sim/tilemap";
+import { World } from "../core/sim/world";
+import { computeView } from "../core/view";
+import { FrameStats, openedBy } from "../platform/diagnostics";
+import { Keyboard } from "../platform/keyboard";
+import { openStorage } from "../platform/storage";
+import { GameView } from "../render/game-view";
+import { byId, el } from "../ui/dom";
+import { Hud } from "../ui/hud";
+import { Screens } from "../ui/screens";
+import type { TextKey } from "../ui/text";
+import { t } from "../ui/text";
+
+const SLOT = "auto";
+const storage = openStorage();
+const store = new SaveStore(storage.kv, __APP_VERSION__, () => new Date().toISOString());
+const view = new GameView();
+const loop = new FixedLoop();
+const stats = new FrameStats();
+const map = new TileMap(room as RoomData);
+
+let save: SaveData;
+let loaded = store.load(SLOT);
+let world: World;
+let mode: "title" | "play" | "pause" = "title";
+let bootMs = 0;
+let last = 0;
+let sinceSave = 0;
+
+const freshSave = (): SaveData => newSave(crypto.getRandomValues(new Uint32Array(1))[0] ?? 1);
+const boots = (): number => Number(save.world.flags.boots) || 0;
+
+function newWorld(): void {
+  const at = save.run?.room === map.room.id ? save.run : undefined;
+  world = new World(map, tuning, at);
+  view.setWorld(world);
+}
+
+function persist(): TextKey {
+  // 新しい版や壊れたセーブは、利用者が選ぶまで上書きしない
+  if (loaded.status === "future") return "data.locked";
+  if (mode !== "title") save.run = { room: map.room.id, x: world.player.x, y: world.player.y };
+  const result = store.write(SLOT, save);
+  if (result === "ok" && storage.ok) return "data.saved";
+  return result === "locked" ? "data.locked" : "data.saveFailed";
+}
+
+function showTitle(): void {
+  mode = "title";
+  loaded = store.load(SLOT);
+  setPlaying(false);
+  const install = location.protocol === "https:" && window.self === window.top && openedBy().startsWith("ブラウザ");
+  screens.title(loaded, { storage: storage.ok, install, boots: boots() });
+}
+
+function setPlaying(on: boolean): void {
+  hud.pad.releaseAll();
+  keyboard.releaseAll();
+  keyboard.enabled = on;
+  byId("hud").hidden = !on;
+  loop.reset();
+  if (on) hud.layout();
+}
+
+function play(): void {
+  mode = "play";
+  screens.hide();
+  setPlaying(true);
+}
+
+function pause(): void {
+  if (mode !== "play") return;
+  mode = "pause";
+  persist();
+  setPlaying(false);
+  screens.pause();
+}
+
+const keyboard = new Keyboard(window, () => (mode === "play" ? pause() : mode === "pause" && !rotated() && play()));
+const hud = new Hud(byId("hud"), pause);
+const screens = new Screens({
+  start: play,
+  resume: play,
+  toTitle: showTitle,
+  save: persist,
+  exportText: () => store.export(save),
+  async exportFile() {
+    const name = `kyokaigai-day${save.day}.json`;
+    const file = new File([store.export(save)], name, { type: "application/json" });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return null;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return null; // 利用者が取り消した
+      }
+    }
+    if (window.self !== window.top) return "data.exportBlocked";
+    const url = URL.createObjectURL(file);
+    const a = el("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return null;
+  },
+  inspect(text) {
+    const r = decode(text);
+    if (r.ok) return { data: r.data };
+    return { error: r.reason === "future" ? "data.future" : r.reason === "format" ? "data.format" : "data.broken" };
+  },
+  adopt(data) {
+    return replaceSave(data, "data.imported");
+  },
+  reset() {
+    return replaceSave(freshSave(), "data.reseted");
+  },
+  diagnostics: () => [
+    ["版", __APP_VERSION__],
+    ["開き方", openedBy()],
+    ["起動", `${bootMs}ms`],
+    ["描画", `${view.rendererName}、${stats.summary()}`],
+    ["画面", `${innerWidth}×${innerHeight}、倍率 ${devicePixelRatio}、ゲーム内 ${computeView(innerWidth, innerHeight, devicePixelRatio).width}×360`],
+    ["同時に触れた指", `最大 ${hud.pad.maxFingers} 本`],
+    ["保存", storage.ok ? `使える（起動 ${boots()} 回目）` : "使えない"],
+    ["仮図形の素材", [...view.missing].join(", ") || "なし"],
+  ],
+});
+
+function replaceSave(data: SaveData, done: TextKey): TextKey {
+  const before = save;
+  save = data;
+  const result = store.write(SLOT, save);
+  if (result !== "ok") {
+    save = before;
+    return result === "locked" ? "data.locked" : "data.saveFailed";
+  }
+  loaded = store.load(SLOT);
+  newWorld();
+  return storage.ok ? done : "data.saveFailed";
+}
+
+const rotated = (): boolean => innerHeight > innerWidth;
+
+function layout(): void {
+  byId("rotate").hidden = !rotated();
+  if (rotated()) pause();
+  else view.resize(computeView(innerWidth, innerHeight, devicePixelRatio));
+  hud.layout();
+}
+
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  const ms = Math.min(1000, now - last);
+  last = now;
+  let alpha = 1;
+  if (mode === "play") {
+    stats.add(ms);
+    alpha = loop.advance(ms / 1000, () => {
+      const stick = hud.pad.stick();
+      const axis = keyboard.axis();
+      const held = (id: "jump" | "fire" | "dodge"): boolean => hud.pad.isHeld(id) || keyboard.isHeld(id);
+      const take = (id: "jump" | "fire" | "dodge"): boolean => [hud.pad.take(id), keyboard.take(id)].includes(true);
+      const tapped = take("fire"); // 1計算より短い連打も1発として扱う
+      world.step({
+        x: axis.x || stick.x, y: axis.y || stick.y,
+        fire: held("fire") || tapped, jumpHeld: held("jump"), jump: take("jump"), dodge: take("dodge"),
+      }, STEP);
+    });
+    sinceSave += ms;
+    if (sinceSave > 10_000) {
+      sinceSave = 0;
+      persist();
+    }
+    hud.update(world.player.stamina);
+  }
+  if (!rotated()) view.render(world, alpha, ms / 1000);
+}
+
+async function boot(): Promise<void> {
+  byId("rotate").append(el("h2", {}, t("rotate.title")), el("div", {}, t("rotate.body")));
+  byId("screen").replaceChildren(el("p", {}, t("app.loading")));
+  save = loaded.status === "ok" ? loaded.data : freshSave();
+  save.world.flags.boots = boots() + 1;
+  // 初回と正常なセーブだけ書く。壊れたセーブは消さずに残す
+  if (loaded.status === "ok" || loaded.status === "empty") store.write(SLOT, save);
+
+  await view.init(byId("game") as HTMLCanvasElement);
+  newWorld();
+  layout();
+  addEventListener("resize", layout);
+  addEventListener("blur", () => { hud.pad.releaseAll(); keyboard.releaseAll(); });
+  addEventListener("pagehide", pause);
+  document.addEventListener("visibilitychange", () => document.hidden && pause());
+  for (const type of ["contextmenu", "gesturestart", "dblclick"]) document.addEventListener(type, (e) => e.preventDefault());
+  showTitle();
+  bootMs = Math.round(performance.now());
+  last = performance.now();
+  requestAnimationFrame(frame);
+  // 実行中の状態を通し試験から読むための窓口（読み取り専用）
+  Object.defineProperty(window, "kyokaigai", { value: { get state() {
+    const p = world.player;
+    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, boots: boots(), credits: save.credits, bootMs };
+  } } });
+  registerWorker();
+}
+
+function registerWorker(): void {
+  if (location.protocol !== "https:" || window.self !== window.top || !("serviceWorker" in navigator)) return;
+  const link = el("link");
+  link.rel = "manifest";
+  link.href = "manifest.webmanifest";
+  const icon = el("link");
+  icon.rel = "apple-touch-icon";
+  icon.href = "icon-180.png";
+  document.head.append(link, icon);
+  navigator.serviceWorker.register("sw.js").catch(() => {
+    // sw.js を置いていない配布でも、ゲーム自体は動く
+  });
+}
+
+boot().catch((e: unknown) => {
+  byId("screen").replaceChildren(el("div", { class: "panel" }, el("h2", {}, t("app.error")), el("p", {}, String(e))));
+});

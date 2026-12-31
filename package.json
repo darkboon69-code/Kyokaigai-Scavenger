@@ -1,0 +1,31 @@
+{
+  "name": "kyokaigai-scavenger",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "assets": "node tools/build-assets.mjs",
+    "check:data": "node tools/check-data.mjs",
+    "check:size": "node tools/check-size.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings",
+    "test": "vitest run",
+    "build": "npm run check:data && vite build && npm run check:size",
+    "e2e": "playwright test",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run e2e -- --trace off"
+  },
+  "dependencies": {
+    "pixi.js": "8.24.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "oxlint": "1.100.0",
+    "sharp": "0.35.6",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "5.1.2"
+  }
+}

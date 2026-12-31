@@ -1,0 +1,16 @@
+{
+  "plugins": ["typescript", "import"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "rules": { "typescript/no-explicit-any": "error", "no-underscore-dangle": "off", "import/no-unassigned-import": "off" },
+  "ignorePatterns": ["dist", "out", "assets"],
+  "overrides": [
+    {
+      "files": ["src/core/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["**/render/**", "**/ui/**", "**/platform/**", "**/app/**", "pixi.js"], "message": "core は描画・画面・端末機能を参照しない" }] }],
+        "no-restricted-globals": ["error", "window", "document", "localStorage", "navigator", "performance", "Date", "requestAnimationFrame"],
+        "no-restricted-properties": ["error", { "object": "Math", "property": "random", "message": "core/rng を使う" }]
+      }
+    }
+  ]
+}

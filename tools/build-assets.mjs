@@ -1,0 +1,228 @@
+// assets-raw/ の原画から、ゲーム用のアトラスを作る。結果は assets/ に入れてコミットする。
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import sharp from "sharp";
+import recipe from "./asset-recipe.json" with { type: "json" };
+
+const RAW = "assets-raw";
+const Q = 5; // 縮小前に縦横5倍で標本を取る
+
+async function load(id) {
+  const { data, info } = await sharp(`${RAW}/${id}.png`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data, w: info.width, h: info.height };
+}
+
+/** 緑の背景を透明にし、縁に残った緑を取り除く */
+function keyGreen(img) {
+  const out = new Float32Array(img.w * img.h * 4);
+  for (let i = 0, j = 0; i < img.data.length; i += 3, j += 4) {
+    const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+    const m = Math.max(r, b);
+    out[j] = r;
+    out[j + 1] = g > m ? (r + b) / 2 : g; // 緑がにじんだ所は茶色寄りに戻す
+    out[j + 2] = b;
+    out[j + 3] = Math.min(1, Math.max(0, (100 - (g - m)) / 70));
+  }
+  return { w: img.w, h: img.h, px: out };
+}
+
+function crop(src, x0, y0, w, h) {
+  const px = new Float32Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sx = x + x0, sy = y + y0;
+    if (sx < 0 || sy < 0 || sx >= src.w || sy >= src.h) continue;
+    for (let k = 0; k < 4; k++) px[(y * w + x) * 4 + k] = src.px[(sy * src.w + sx) * 4 + k];
+  }
+  return { w, h, px };
+}
+
+/** anchor が出力の (ax, ay) に来るように、縮小と回転を1回で行う */
+function render(src, anchor, scale, deg, size, ax, ay) {
+  const out = Buffer.alloc(size * size * 4);
+  const t = (deg * Math.PI) / 180, co = Math.cos(t) / scale, si = Math.sin(t) / scale;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let v = 0; v < Q; v++) for (let u = 0; u < Q; u++) {
+      const dx = x + (u + 0.5) / Q - ax, dy = y + (v + 0.5) / Q - ay;
+      const sx = Math.floor(anchor[0] + dx * co - dy * si), sy = Math.floor(anchor[1] + dx * si + dy * co);
+      if (sx < 0 || sy < 0 || sx >= src.w || sy >= src.h) continue;
+      const i = (sy * src.w + sx) * 4, al = src.px[i + 3];
+      r += src.px[i] * al; g += src.px[i + 1] * al; b += src.px[i + 2] * al; a += al;
+    }
+    if (a / (Q * Q) > 0.47) {
+      const o = (y * size + x) * 4;
+      out[o] = Math.round(r / a); out[o + 1] = Math.round(g / a); out[o + 2] = Math.round(b / a); out[o + 3] = 255;
+    }
+  }
+  return { px: out, size, ax, ay };
+}
+
+function bottomOf(c) {
+  for (let y = c.h - 1; y >= 0; y--) for (let x = 0; x < c.w; x++) if (c.px[(y * c.w + x) * 4 + 3] > 0.6) return y;
+  return c.h - 1;
+}
+
+/** 見本（tools/run_guide.py）と同じ計算で、腰・膝・足首・つま先の位置を出す */
+function legPoints(hx, hy, foot, r) {
+  const k = r.unit, ax = hx + foot[0] * k, ay = r.ground - foot[1] * k;
+  const dist = Math.min(Math.hypot(ax - hx, ay - hy), (r.thigh + r.shin) * k * 0.999);
+  const base = Math.atan2(ay - hy, ax - hx) - Math.acos((dist ** 2 + (r.thigh * k) ** 2 - (r.shin * k) ** 2) / (2 * dist * r.thigh * k));
+  const t = (-foot[2] * Math.PI) / 180;
+  return [[hx, hy, 21], [hx + Math.cos(base) * r.thigh * k, hy + Math.sin(base) * r.thigh * k, 17], [ax, ay, 13], [ax + Math.cos(t) * 24 * k, ay + Math.sin(t) * 24 * k, 9]];
+}
+
+/** 脚の輪郭までの距離（内側は負）と、いちばん近い部位 */
+function legDistance(pts, x, y, unit) {
+  let best = Infinity, part = 0;
+  for (let i = 0; i < 3; i++) {
+    const [x0, y0, r0] = pts[i], [x1, y1, r1] = pts[i + 1];
+    const f = Math.max(0, Math.min(1, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2)));
+    const d = Math.hypot(x - x0 - (x1 - x0) * f, y - y0 - (y1 - y0) * f) - (r0 + (r1 - r0) * f) * unit;
+    if (d < best) { best = d; part = i; }
+  }
+  return [best, part];
+}
+
+/** 手前と奥の脚を見分け、奥になるほうを暗くする。swap なら左右の足を入れ替えた絵になる */
+function runCell(cell, p, r, swap) {
+  const c = { w: cell.w, h: cell.h, px: cell.px.slice() };
+  const hy = r.ground - p.hip * r.unit;
+  const legs = [legPoints(r.hipX - 6 * r.unit, hy, p.near, r), legPoints(r.hipX + 10 * r.unit, hy, p.far, r)];
+  const owner = new Int8Array(c.w * c.h).fill(-1), sum = [0, 0], count = [0, 0];
+  for (let y = Math.floor(hy - 20 * r.unit); y < c.h; y++) for (let x = 0; x < c.w; x++) {
+    const n = y * c.w + x, i = n * 4;
+    if (c.px[i + 3] < 0.05) continue;
+    const [dn, pn] = legDistance(legs[0], x, y, r.unit), [df, pf] = legDistance(legs[1], x, y, r.unit);
+    const o = dn <= Math.max(0, df) ? 0 : 1; // 重なった所は手前の脚
+    const coat = c.px[i] - c.px[i + 2] > 48 && y < hy + 40 * r.unit && (o ? pf : pn) === 0;
+    if (coat || Math.min(dn, df) > 12 * r.unit) continue;
+    owner[n] = o; sum[o] += c.px[i] + c.px[i + 1] + c.px[i + 2]; count[o]++;
+  }
+  const light = [sum[0] / count[0], sum[1] / count[1]];
+  const gain = swap ? [r.dark, Math.min(1.6, light[0] / light[1])] : [1, Math.min(1, (light[0] * r.dark) / light[1])];
+  for (let n = 0; n < owner.length; n++) if (owner[n] >= 0) for (let k = 0; k < 3; k++) c.px[n * 4 + k] = Math.min(255, c.px[n * 4 + k] * gain[owner[n]]);
+  return c;
+}
+
+/** 余白を切り詰めて棚詰めする */
+function pack(frames, width) {
+  const items = frames.map(({ name, img }) => {
+    let x0 = img.size, y0 = img.size, x1 = -1, y1 = -1;
+    for (let y = 0; y < img.size; y++) for (let x = 0; x < img.size; x++) if (img.px[(y * img.size + x) * 4 + 3]) {
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    if (x1 < 0) throw new Error(`${name}: 絵が空です`);
+    if (x0 === 0 || y0 === 0 || x1 === img.size - 1 || y1 === img.size - 1) throw new Error(`${name}: コマの端で絵が切れています`);
+    return { name, img, x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }).sort((a, b) => b.h - a.h);
+  let x = 1, y = 1, shelf = 0;
+  for (const it of items) {
+    if (x + it.w + 1 > width) { x = 1; y += shelf + 1; shelf = 0; }
+    it.px = x; it.py = y; x += it.w + 1; shelf = Math.max(shelf, it.h);
+  }
+  const height = y + shelf + 1;
+  const buf = Buffer.alloc(width * height * 4);
+  const json = {};
+  for (const it of items) {
+    for (let r = 0; r < it.h; r++) {
+      const s = ((it.y0 + r) * it.img.size + it.x0) * 4;
+      it.img.px.copy(buf, ((it.py + r) * width + it.px) * 4, s, s + it.w * 4);
+    }
+    json[it.name] = [it.px, it.py, it.w, it.h, it.img.ax - it.x0, it.img.ay - it.y0];
+  }
+  return { buf, width, height, frames: Object.fromEntries(Object.entries(json).sort(([a], [b]) => (a < b ? -1 : 1))) };
+}
+
+const frames = [];
+const D = recipe.density; // 画像はゲーム内の大きさの D 倍で持つ
+const K = (recipe.playerHeight / recipe.sourceHeight) * D;
+const size = recipe.cell.size * D, footX = recipe.cell.footX * D, footY = recipe.cell.footY * D;
+const PIVOT = { waist: [28, 60], neck: [25, -32] }; // 肩から見た支点（原画の単位）
+const joints = {};
+
+for (const [suit, sheets] of Object.entries(recipe.suits)) {
+  const cellOf = (img, i) => crop(img, (i % 4) * Math.floor(img.w / 4), Math.floor(i / 4) * Math.floor(img.h / 2), Math.floor(img.w / 4), Math.floor(img.h / 2));
+  // 傾けるときの支点と、頭と首巻きの境目。足元を原点とするゲーム内の大きさで書き出す
+  const addJoint = (name, joint, ay) => {
+    const k = K / D, sy = (ay - footY) / D;
+    const point = ([px, py]) => [px * k, sy + py * k].map((v) => Math.round(v * 10) / 10);
+    joints[`${suit}-${name}`] = {
+      shoulder: Math.round(sy * 10) / 10, waist: point([PIVOT.waist[0], Math.min(joint.cut, PIVOT.waist[1])]),
+      neck: point(PIVOT.neck), line: joint.neck.map(point), back: Math.round(joint.back * k * 10) / 10,
+    };
+  };
+  const body = (name, cell, at, deg = 0, joint = null) => {
+    const drop = (bottomOf(cell) - at[1]) * K; // 肩から足元まで
+    let ay = Math.round(footY - drop);
+    let img = render(cell, at, K, deg, size, footX, ay);
+    if (deg) { // 倒した絵は足元の位置が変わるので、いちばん下を地面に合わせ直す
+      let low = size - 1;
+      while (!img.px.subarray(low * size * 4, (low + 1) * size * 4).some((v) => v)) low--;
+      ay += footY - 1 - low;
+      img = render(cell, at, K, deg, size, footX, ay);
+    }
+    if (joint) addJoint(name, joint, ay);
+    frames.push({ name: `${suit}-${name}`, img: { ...img, ay: footY } });
+  };
+  // 走り：片足ぶん6コマの絵から、足を入れ替えて12コマにする。高さは地面の線を基準に揃える
+  const g = sheets.run, run = keyGreen(await load(`${suit}-RUN`));
+  const cw = Math.floor(run.w / 3), ch = Math.floor(run.h / 2), scale = K / g.unit;
+  for (let i = 0; i < g.poses.length * 2; i++) {
+    const n = i % g.poses.length, p = g.poses[n];
+    const cell = runCell(crop(run, (n % 3) * cw, Math.floor(n / 3) * ch, cw, ch), p, g, i >= g.poses.length);
+    const at = [g.hipX - 20 * g.unit, g.ground - (p.hip + 75) * g.unit]; // 肩
+    const ay = Math.round(footY - (g.ground - at[1]) * scale);
+    const name = `RUN.${String(i).padStart(2, "0")}`;
+    addJoint(name, g.joint, ay);
+    frames.push({ name: `${suit}-${name}`, img: { ...render(cell, at, scale, 0, size, footX, ay), ay: footY } });
+  }
+  for (const part of ["ACT", "ROL"]) {
+    const img = keyGreen(await load(`${suit}-${part}`));
+    sheets[part].forEach((p, i) => {
+      const cell = cellOf(img, i);
+      for (const [x, y, w, h] of p.erase ?? []) for (let r = y; r < y + h; r++) cell.px.fill(0, (r * cell.w + x) * 4, (r * cell.w + x + w) * 4);
+      body(`${part}.${i}`, cell, p.at, p.deg, p.joint);
+    });
+  }
+  const arm = keyGreen(await load(`${suit}-ARM`));
+  for (const [name, p] of Object.entries(sheets.ARM)) {
+    const half = arm.w / 2, cell = crop(arm, (p.cell % 2) * half, Math.floor(p.cell / 2) * half, half, half);
+    frames.push({ name: `${suit}-ARM.${name}`, img: render(cell, p.at, recipe.armScale * D, 0, 140 * D, 70 * D, 70 * D) });
+  }
+}
+for (const [id, w] of Object.entries(recipe.weapons)) {
+  const img = keyGreen(await load(id));
+  frames.push({ name: id, img: render(img, w.grip, w.scale * D, 0, 140 * D, 70 * D, 70 * D) });
+}
+
+await mkdir("assets", { recursive: true });
+const atlas = pack(frames, 2048);
+await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/player.webp");
+await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).png().toFile("out/atlas.png").catch(() => {});
+const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) => [id, {
+  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), near: w.near, far: w.far,
+}]));
+const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [id, {
+  hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
+  farOffset: s.farOffset, runMs: Array(s.run.poses.length * 2).fill(s.run.ms),
+}]));
+await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, joints, suits, weapons, frames: atlas.frames }) + "\n");
+
+// 操作テスト用の仮背景。ST-00 から人物のいない範囲を取り、淡くする
+const bg = await sharp(`${RAW}/ST-00.png`).extract({ left: 560, top: 315, width: 784, height: 441 }).resize(768, 432).modulate({ saturation: 0.55 }).removeAlpha().raw().toBuffer();
+const haze = [168, 166, 152];
+for (let i = 0; i < bg.length; i++) bg[i] = Math.round(bg[i] * 0.62 + haze[i % 3] * 0.38);
+await sharp(bg, { raw: { width: 768, height: 432, channels: 3 } }).webp({ quality: 80 }).toFile("assets/bg-test.webp");
+
+// ホーム画面のアイコン
+const head = keyGreen(await load("PL-A0-REF"));
+for (const n of [180, 512]) {
+  const px = Buffer.alloc(n * n * 4);
+  const img = render(head, [430, 330], n / 620, 0, n, n / 2, n * 0.52);
+  for (let i = 0; i < px.length; i += 4) {
+    const on = img.px[i + 3] > 0;
+    [58, 68, 72].forEach((v, k) => { px[i + k] = on ? img.px[i + k] : v; });
+    px[i + 3] = 255;
+  }
+  await sharp(px, { raw: { width: n, height: n, channels: 4 } }).png({ palette: true }).toFile(`public/icon-${n}.png`);
+}
+console.log(`コマ ${frames.length}、アトラス ${atlas.width}×${atlas.height}、${(await readFile("assets/player.webp")).length} バイト`);

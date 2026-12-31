@@ -1,0 +1,65 @@
+import type { SaveData } from "./schema";
+import { isSaveData, SAVE_FORMAT, SAVE_VERSION } from "./schema";
+
+export interface Envelope {
+  format: string;
+  version: number;
+  appVersion: string;
+  savedAt: string;
+  /** 保存のたびに増える番号。端末の時計に頼らず新しいほうを選ぶ */
+  seq: number;
+  checksum: string;
+  data: unknown;
+}
+
+export type Decoded =
+  | { ok: true; data: SaveData; savedAt: string; seq: number; version: number }
+  | { ok: false; reason: "broken" | "format" | "future" };
+
+export type Migration = (data: unknown) => unknown;
+/** 版 n のデータを n+1 に変える処理を [n] に置く */
+export const MIGRATIONS: Record<number, Migration> = {};
+
+/** FNV-1a（32bit）。破損の検出だけが目的 */
+export function checksum(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+export function encode(data: SaveData, meta: { appVersion: string; savedAt: string; seq: number }): string {
+  const env: Envelope = {
+    format: SAVE_FORMAT, version: SAVE_VERSION, ...meta,
+    checksum: checksum(JSON.stringify(data)), data,
+  };
+  return JSON.stringify(env);
+}
+
+export function decode(text: string, target = SAVE_VERSION, migrations = MIGRATIONS): Decoded {
+  let env: Partial<Envelope> | null;
+  try {
+    env = JSON.parse(text.replace(/^\uFEFF/, "").trim()) as Partial<Envelope> | null;
+  } catch {
+    return { ok: false, reason: "broken" };
+  }
+  if (typeof env !== "object" || env === null || env.format !== SAVE_FORMAT || !Number.isInteger(env.version))
+    return { ok: false, reason: "format" };
+  const version = env.version as number;
+  if (version > target) return { ok: false, reason: "future" };
+  if (env.checksum !== checksum(JSON.stringify(env.data))) return { ok: false, reason: "broken" };
+  let data = env.data;
+  try {
+    for (let v = version; v < target; v++) {
+      const up = migrations[v];
+      if (!up) return { ok: false, reason: "format" };
+      data = up(data);
+    }
+  } catch {
+    return { ok: false, reason: "broken" };
+  }
+  if (!isSaveData(data)) return { ok: false, reason: "broken" };
+  return { ok: true, data, savedAt: String(env.savedAt ?? ""), seq: Number(env.seq) || 0, version };
+}

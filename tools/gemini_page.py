@@ -5,12 +5,12 @@ import shutil
 from pathlib import Path
 
 OUT = Path("out/gemini-page")
-IMG = {"ST-00": ("assets-raw/ST-00.png", "画風の見本"), "DOG-GUIDE": ("docs/gemini/guide/DOG-GUIDE.png", "野犬のポーズ見本")}
+IMG = {"ST-00": ("assets-raw/ST-00.png", "画風の見本"), "RELOAD-GUIDE": ("docs/gemini/guide/RELOAD-GUIDE.png", "装填のポーズ見本"), "PL-A0-ARM": ("assets-raw/PL-A0-ARM.png", "主人公の腕")}
 CELLS = "絵が{}個、重ならずに並んでいる"
 FLAT = "背景が緑一色"
 # ID: (名前, 確かめるところ)
 INFO = {
-    "EN-R1-01": ("変異野犬", ["脚が各コマ4本", "8つのポーズが見本どおりで、全部違う", FLAT]),
+    "PL-A0-RLD": ("装填の腕", ["1〜7コマは腕が1本だけ（銃や体がない）", "腕の曲がり方が見本どおりで、全部違う", "8コマ目は弾倉だけ", FLAT]),
     "EN-R1-02": ("暴走警備ドローン", ["8コマとも同じ機体で右向き", "弾や光線が描かれていない", FLAT]),
     "BG-R1-FAR": ("遠くの背景（巨大な壁）", ["全体に淡く、かすんでいる", "人がいない"]),
     "BG-R1-MID": ("中ほどの背景（廃アパート）", ["主人公より淡い色", "人がいない"]),
@@ -34,10 +34,10 @@ INFO = {
     "FX-02": ("着弾の火花と土ぼこり", [CELLS.format(8)]),
     "FX-06": ("弾と拾得の光", [CELLS.format(8)]),
 }
-GROUPS = [("いま頼む2枚", "敵の仮の図形と差し替えます。", "EN-"), ("街の背景と地形", "", "BG-|TL-"), ("拠点", "", "HB-|NP-"), ("アイテム・記号・効果", "", "IC-|UI-|FX-")]
+GROUPS = [("いま頼む2枚", "装填の動きと、ドローンの絵です。", "PL-|EN-"), ("街の背景と地形", "", "BG-|TL-"), ("拠点", "", "HB-|NP-"), ("アイテム・記号・効果", "", "IC-|UI-|FX-")]
 FIX = {
-    "EN-R1-01": ("ポーズが見本と違うとき", "野犬のポーズ見本をもう一度添付し、3 を直したいコマの番号に変えて送ります（上段が左から1〜4、下段が5〜8）。",
-                 "The dog in cell 3 does not match the pose guide. Redraw only cell 3 so that the body, head, tail and all 4 legs have exactly the same position and angle as in cell 3 of the attached guide. Keep all other cells exactly the same."),
+    "PL-A0-RLD": ("ポーズが見本と違うとき", "装填のポーズ見本をもう一度添付し、3 を直したいコマの番号に変えて送ります（上段が左から1〜4、下段が5〜8）。",
+                 "The arm in cell 3 does not match the pose guide. Redraw only cell 3 so that the shoulder, elbow, forearm and hand have exactly the same position and angle as in cell 3 of the attached guide. Keep all other cells exactly the same."),
     "EN-R1-02": ("機体がコマごとに違うとき", "同じチャットにそのまま送ります。",
                  "The drone must be exactly the same machine in all 8 cells: same size, same dents, same rust pattern, same lens. Use the drone in cell 1 as the reference and redraw the other cells to match it. Keep the poses, the layout and the flat green background."),
 }
@@ -70,12 +70,13 @@ def card(id_, refs, ratio, text, now):
 jobs = {}
 for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/B1.md").read_text(), re.S | re.M):
     if m[1] in INFO:
-        jobs[m[1]] = ([k for k in ("DOG-GUIDE", "ST-00") if k in m[2]], m[3], m[4])
-assert list(jobs) == list(INFO), set(INFO) ^ set(jobs)
+        jobs[m[1]] = ([k for k in IMG if k in m[2]], m[3], m[4])
+assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
+jobs = {i: jobs[i] for i in INFO}
 
 body = ""
 for title, note, pat in GROUPS:
-    now = pat == "EN-"
+    now = "EN-" in pat
     ids = [i for i in jobs if re.match(pat, i)]
     body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], now) for i in ids)}</div></section>'
 
@@ -97,7 +98,7 @@ summary{cursor:pointer;min-height:44px}.job>summary{display:flex;align-items:cen
 .job>summary::-webkit-details-marker{display:none}.job>summary strong{display:block;font-size:19px;line-height:1.35}small{font-size:14px;color:var(--sub)}
 em{font-style:normal;font-size:14px;font-weight:700;color:var(--rust);flex:none}em::after{content:"開く"}[open]>summary em::after{content:"閉じる"}.sent>summary em::before{content:"送った　"}
 ol{margin:0;padding:4px 16px 16px 40px}ol>li{padding:10px 0 6px}ol>li::marker{font-weight:700;color:var(--rust)}ul{margin:4px 0 8px;padding-left:20px}
-.pics{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}figure{margin:0;flex:0 1 300px}img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;border-radius:4px}figcaption{font-size:14px;margin:4px 0 6px}
+.pics{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}figure{margin:0;flex:0 1 300px}img{width:100%;aspect-ratio:16/9;object-fit:contain;display:block;border-radius:4px}figcaption{font-size:14px;margin:4px 0 6px}
 button{font:inherit;font-weight:700;min-height:48px;width:100%;border-radius:6px;cursor:pointer;border:2px solid var(--rust);background:none;color:var(--rust)}
 .job li>.copy{background:var(--rust);color:var(--on)}.job .fix .copy{background:none;color:var(--rust)}
 [hidden]{display:none}:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
@@ -119,11 +120,11 @@ $$('[id^=done-]').forEach(c=>{const job=c.closest('.job'),show=()=>job.classList
   c.addEventListener('change',()=>{show();try{localStorage.setItem(c.id,c.checked?'1':'0')}catch{}})});
 const files={};
 (async()=>{const d=await window.claude?.use?.('downloads').catch(()=>null);if(!d)return;
-  for(const f of ['ST-00.png','DOG-GUIDE.png'])try{const r=await fetch(f);if(r.ok)files[f]=await r.blob()}catch{}
+  for(const f of FILES)try{const r=await fetch(f);if(r.ok)files[f]=await r.blob()}catch{}
   $$('.save').forEach(b=>{if(!files[b.dataset.file])return;b.hidden=false;b.addEventListener('click',async()=>{
     try{await d.save({filename:b.dataset.file,data:files[b.dataset.file]});say('保存しました')}
     catch(x){if(x?.code!=='declined')say('ここでは保存できません。画像を長押しして保存してください')}})})})();
-}</script></body></html>""".replace("BODY", body)
+}</script></body></html>""".replace("BODY", body).replace("FILES", str([f"{k}.png" for k in IMG]))
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "index.html").write_text(page)
 for k, (src, _) in IMG.items():

@@ -4,7 +4,7 @@
 | :--- | :--- |
 | 版 | v0.1 |
 | 関連文書 | [01 企画書](01_PROPOSAL.md) ／ [02 設計書](02_ARCHITECTURE_DESIGN.md) ／ [03 開発計画書](03_DEVELOPMENT_PLAN.md) |
-| 総数 | **128枚**（うちMVPに必要なのはB0とB1の**30枚**） |
+| 総数 | **134枚**（うちMVPに必要なのはB0とB1の**31枚**） |
 
 ---
 
@@ -165,11 +165,11 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | 順 | 目的 | 枚数 | 次へ進む条件 |
 | :-- | :--- | --: | :--- |
 | **B0** | 画風の確定 | 2 | 2枚を並べて「この絵で全部作る」と決められる |
-| **B1** | MVP（縦切り） | 28 | 実機で走る・撃つ・拾う・帰るが違和感なく見える |
-| **B2** | R1の完成と拠点の設備 | 23 | R1を最初からボスまで仮図形なしで遊べる |
-| **B3** | R2 | 30 | 同上 |
-| **B4** | R3 | 25 | 同上 |
-| **B5** | R4と仕上げ | 20 | 仮図形が残っていない |
+| **B1** | MVP（縦切り） | 29 | 実機で走る・撃つ・拾う・帰るが違和感なく見える |
+| **B2** | R1の完成と拠点の設備 | 24 | R1を最初からボスまで仮図形なしで遊べる |
+| **B3** | R2 | 32 | 同上 |
+| **B4** | R3 | 26 | 同上 |
+| **B5** | R4と仕上げ | 21 | 仮図形が残っていない |
 
 **B1の途中で一度止める**。`PL-A0` 系4枚と `W-HG-1` ができたら開発側で合成を試し、方式に問題がないと確認してから残りを作る。
 
@@ -185,7 +185,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 
 ### 6.2 主人公
 
-防具1種につき5枚。**先に `-REF` を作り、残り4枚の参照に使う**。`-REF` は装備画面の立ち絵にもなる。
+防具1種につき6枚。**先に `-REF` を作り、残り5枚の参照に使う**。`-REF` は装備画面の立ち絵にもなる。
 
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
@@ -196,7 +196,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | `PL-A4-REF` | S23・KG | 256×384 | B4 | same person, layered composite armor plates, sealed helmet with narrow visor, mechanical joints at the knees (仮称：複合装甲) |
 | `PL-A5-REF` | S23・KG | 256×384 | B5 | same person, powered exoskeleton with exposed actuators and inlaid teal crystal parts, helmet with lit visor, still visibly hand-repaired (仮称：強化外骨格) |
 
-残り4枚は6種とも同じ指示。**A0はB1、A1はB2、A2とA3はB3、A4はB4、A5はB5**。
+残り5枚は6種とも同じ指示。**A0はB1、A1はB2、A2とA3はB3、A4はB4、A5はB5**。
 
 | ID | 型・背景 | 最終寸法 | SUBJECT（防具ごとに共通） |
 | :--- | :--- | :--- | :--- |
@@ -204,6 +204,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | `PL-A{0-5}-ACT` | G42・KG | 160×160 | same, WITHOUT ARMS: cell 1 idle, cell 2 idle breathing, cell 3 jump rising, cell 4 falling, cell 5 landing, cell 6 crouching, cell 7 sliding low on the ground, cell 8 recoiling from a hit |
 | `PL-A{0-5}-ROL` | G42・KG | 160×160 | same, WITH ARMS, no weapon: cells 1-4 forward dodge roll, cell 5 reaching forward to interact, cell 6 hanging with one hand raised overhead (do not draw any wire or rope), cell 7 collapsing to knees, cell 8 lying on the ground |
 | `PL-A{0-5}-ARM` | G22・KG | 96×96 | only detached arms of this character pointing straight right, no body, no weapon: cell 1 near arm with one-handed pistol grip, cell 2 near arm bent for a two-handed rifle grip, cell 3 far arm with one-handed support, cell 4 far arm reaching forward to hold a rifle barrel |
+| `PL-A{0-5}-RLD` | G42・KG | 96×96 | near arm only, reload sequence tracing the poses of a guide sheet: cells 1-2 pulling out a magazine, cells 3-4 empty hand reaching to the belt, cell 5 lifting a new magazine, cell 6 pushing it in, cell 7 pulling a lever, cell 8 the magazine alone. A0は `RELOAD-GUIDE` と `PL-A0-ARM`、A1〜A5は `PL-A0-RLD` と各 `-ARM` を添付する。全武器で共用 |
 
 ### 6.3 武器
 

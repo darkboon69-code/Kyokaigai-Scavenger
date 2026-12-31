@@ -2,7 +2,7 @@ import config from "../data/pad.json";
 import type { ButtonId, PadConfig } from "../platform/pad-model";
 import { PadModel } from "../platform/pad-model";
 import type { Drop } from "../core/sim/loot";
-import { itemName, itemValue } from "./bag-screen";
+import { isAmmo, itemName, itemValue } from "./bag-screen";
 import { button, el } from "./dom";
 import { uiIcon } from "./icons";
 import { t } from "./text";
@@ -120,7 +120,7 @@ export class Hud {
     if (act) this.pad.hidden.delete("use");
     else this.pad.hidden.add("use");
     this.nearText.hidden = !act;
-    if (s0.near) this.nearText.textContent = t("hud.near", { name: itemName(s0.near.item), value: itemValue(s0.near.item) });
+    if (s0.near) this.nearText.textContent = t(isAmmo(s0.near.item) ? "hud.nearAmmo" : "hud.near", { name: itemName(s0.near.item), value: itemValue(s0.near.item) });
     else if (s0.spot) this.nearText.textContent = s0.spot.text;
     this.hpFill.style.width = `${(s0.hp / s0.hpMax) * 100}%`;
     this.hpText.textContent = `${s0.hp}`;

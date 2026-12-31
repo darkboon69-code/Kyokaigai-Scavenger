@@ -297,6 +297,7 @@ function drainEvents(): void {
     if (e.type === "pick" || e.type === "heal") sound.cue({ id: e.type, x: world.player.x, y: world.player.y, v: 1 }, world);
     if (e.type === "empty") hud.toast(t("hud.noAmmo"));
     else if (e.type === "noRoom") hud.toast(t("hud.noRoom"));
+    else if (e.type === "ammoMax") hud.toast(t("hud.ammoMax"));
     else if (e.type === "full") openBag(world.near);
     else hud.toast(t(e.type === "pick" ? "hud.got" : "hud.healed", { name: itemName(e.item) }));
   }

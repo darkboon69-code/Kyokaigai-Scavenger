@@ -4,7 +4,7 @@ import { TILE } from "./tilemap";
 
 export interface EnemyDef {
   name: string;
-  ai: "dog" | "drone";
+  ai: "dog" | "drone" | "raider";
   w: number; h: number; hp: number;
   /** 弱点の四角 [x, y, 幅, 高さ]。右向き、足元の中央が原点 */
   weak: [number, number, number, number];
@@ -17,6 +17,10 @@ export interface EnemyDef {
   windup: number; attackSec: number; recover: number;
   damage: number;
   leapX?: number; leapY?: number; shotSpeed?: number;
+  /** 人の敵：保つ間合い [近い, 遠い] */
+  keep?: [number, number];
+  /** 人の敵：水平に構えたときの銃口と、上半身を傾ける支点。足元が原点 */
+  muzzle?: [number, number]; pivot?: [number, number];
 }
 
 /** idle 見回り → chase 追跡 → windup 予備動作 → attack 攻撃 → recover 隙 */
@@ -85,6 +89,7 @@ export function stepEnemy(e: Enemy, t: Target, map: TileMap, dt: number): EnemyS
   e.stun = Math.max(0, e.stun - dt * 0.15);
   if (e.state === "idle" && canSee(e, t, map)) enter(e, "chase");
   if (e.state === "chase" && !t.alive) enter(e, "idle");
+  if (e.def.ai === "raider") return stepRaider(e, t, map, dt);
   return e.def.ai === "dog" ? stepDog(e, t, map, dt) : stepDrone(e, t, map, dt);
 }
 
@@ -139,6 +144,82 @@ function stepDog(e: Enemy, t: Target, map: TileMap, dt: number): null {
   if (hit) e.vy = 0;
   e.grounded = hit === "floor";
   return null;
+}
+
+/** 狙いの上下の角度（度、下が正）。人の体で無理なく構えられる範囲に収める */
+export const RAIDER_TILT = 32;
+export const aimTilt = (e: Enemy): number => Math.max(-RAIDER_TILT, Math.min(RAIDER_TILT, (Math.atan2(e.aimY, Math.abs(e.aimX)) * 180) / Math.PI));
+
+/** 今の狙いでの銃口の位置 */
+export function muzzleOf(e: Enemy): { x: number; y: number } {
+  const [mx, my] = e.def.muzzle ?? [0, -e.h / 2], [px, py] = e.def.pivot ?? [0, 0];
+  const a = (aimTilt(e) * Math.PI) / 180;
+  return { x: e.x + (px + (mx - px) * Math.cos(a) - (my - py) * Math.sin(a)) * e.facing, y: e.y + py + (mx - px) * Math.sin(a) + (my - py) * Math.cos(a) };
+}
+
+function stepRaider(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | null {
+  const d = e.def;
+  const [close, far] = d.keep ?? [150, 240];
+  let shot: EnemyShot | null = null;
+  const rise = (): number => t.y - t.h * 0.55 - (e.y + (d.muzzle?.[1] ?? 0));
+  const aim = (): void => {
+    const gap = Math.max(1, Math.abs(t.x - e.x));
+    if (gap > 12) e.facing = towards(e, t);
+    const limit = Math.tan((RAIDER_TILT * Math.PI) / 180) * gap;
+    const dy = Math.max(-limit, Math.min(limit, rise()));
+    const n = Math.hypot(gap, dy);
+    e.aimX = (gap / n) * e.facing;
+    e.aimY = dy / n;
+  };
+  /** 相手を見たまま、間合いを保つ。端や壁では止まる */
+  const keep = (sees: boolean): void => {
+    const gap = Math.abs(t.x - e.x);
+    if (gap > 12) e.facing = towards(e, t);
+    const go = gap < close ? -0.8 : gap > far || !sees ? 1 : 0;
+    e.vx = go && gap > 12 && (!e.grounded || hasFloor(e, go * e.facing, map)) ? go * e.facing * d.speed : 0;
+  };
+  if (e.state === "idle") {
+    if (Math.abs(e.x - e.homeX) > 80) e.facing = e.x > e.homeX ? -1 : 1;
+    else if (e.grounded && !hasFloor(e, e.facing, map)) e.facing = e.facing === 1 ? -1 : 1;
+    e.vx = e.time % 4.5 > 2.7 ? e.facing * d.walk : 0; // 立ち止まって見張り、少し歩く
+  } else if (e.state === "chase") {
+    const sees = canSee(e, t, map), gap = Math.abs(t.x - e.x);
+    keep(sees);
+    if (sees && e.grounded && e.time > 0.5 && gap < d.near && Math.abs(rise()) < Math.tan((RAIDER_TILT * Math.PI) / 180) * gap + 20) {
+      aim();
+      enter(e, "windup");
+    } else if (e.time > 3 && Math.hypot(t.x - e.x, t.y - e.y) > d.sight * 1.5) {
+      e.homeX = e.x;
+      enter(e, "idle");
+    }
+  } else if (e.state === "windup") {
+    e.vx = 0;
+    if (e.time < d.windup - LOCK_SEC) aim();
+    if (e.time >= d.windup) {
+      enter(e, "attack");
+      const m = muzzleOf(e), v = d.shotSpeed ?? 400, y0 = e.y + (d.muzzle?.[1] ?? 0);
+      const at = map.raycast(e.x, y0, m.x, m.y) ? { x: e.x, y: y0 } : m; // 銃口が壁の中なら、体の位置から撃つ
+      shot = { ...at, vx: e.aimX * v, vy: e.aimY * v, damage: d.damage };
+    }
+  } else if (e.state === "attack") {
+    if (e.time >= d.attackSec) enter(e, "recover");
+  } else {
+    keep(true);
+    if (e.time < 0.35 || Math.abs(t.x - e.x) > far) e.vx = 0;
+    if (e.time >= d.recover) enter(e, "chase");
+  }
+
+  e.vy = Math.min(480, e.vy + GRAVITY * dt);
+  if (map.moveX(e, e.vx * dt)) {
+    if (e.state === "idle") {
+      e.facing = e.facing === 1 ? -1 : 1;
+      e.homeX = e.x + e.facing * 80;
+    } else if (e.state === "chase" && e.grounded && e.vx * e.facing > 0) e.vy = -400; // 低い段差は上る
+  }
+  const hit = map.moveY(e, e.vy * dt, false);
+  if (hit) e.vy = 0;
+  e.grounded = hit === "floor";
+  return shot;
 }
 
 function stepDrone(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | null {

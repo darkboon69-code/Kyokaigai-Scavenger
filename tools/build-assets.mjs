@@ -372,6 +372,12 @@ for (const [id, f] of Object.entries(recipe.foes)) {
       }
       (rotors[id] ??= []).push([(hx - at[0]) * f.scale, (hy - at[1]) * f.scale, deg].map((v) => Math.round(v * 10) / 10));
     }
+    if (f.split?.cells.includes(i)) for (const part of ["up", "low"]) { // 狙う角度に合わせて傾ける上半身と、動かさない脚
+      const half = { ...cell, px: cell.px.slice() }, cut = f.split[part] * w * 4;
+      if (part === "up") half.px.fill(0, cut);
+      else half.px.fill(0, 0, cut);
+      foes.push({ name: `${id}.${i}.${part}`, img: render(half, at, f.scale * D, 0, box, ax, ay) });
+    }
     foes.push({ name: `${id}.${i}`, img: render(cell, at, f.scale * D, 0, box, ax, ay) });
   }
 }
@@ -395,7 +401,7 @@ await sharp(fxAtlas.buf, { raw: { width: fxAtlas.width, height: fxAtlas.height, 
 await writeFile("assets/fx.json", JSON.stringify({ density: D, frames: fxAtlas.frames }) + "\n");
 
 // 品物と操作の絵記号。同じ大きさのマスに並べ、番号で引く
-const ic = recipe.icons, iconRows = (ic.sheets.length * 16) / ic.cols;
+const ic = recipe.icons, iconRows = (ic.sheets.length * 16) / ic.cols + 1;
 const iconBuf = Buffer.alloc(ic.cell * ic.cols * ic.cell * iconRows * 4);
 for (const [s, id] of ic.sheets.entries()) {
   const img = keyGreen(await load(id), true), w = Math.floor(img.w / 4), h = Math.floor(img.h / 4);
@@ -406,8 +412,14 @@ for (const [s, id] of ic.sheets.entries()) {
     for (let r = 0; r < ic.cell; r++) icon.px.copy(iconBuf, ((y + r) * ic.cell * ic.cols + x) * 4, r * ic.cell * 4, (r + 1) * ic.cell * 4);
   }
 }
+for (const [i, x] of ic.extra.entries()) { // 専用の絵がない品は、ほかの素材から1マスずつ足す
+  const img = keyGreen(await load(x.sheet)), w = Math.floor(img.w / x.cols), h = Math.floor(img.h / x.rows);
+  const cell = crop(img, (x.cell % x.cols) * w, Math.floor(x.cell / x.cols) * h, w, h);
+  const icon = render(cell, middle(cell), x.scale, 25, ic.cell, ic.cell / 2, ic.cell / 2);
+  for (let r = 0; r < ic.cell; r++) icon.px.copy(iconBuf, (((iconRows - 1) * ic.cell + r) * ic.cell * ic.cols + i * ic.cell) * 4, r * ic.cell * 4, (r + 1) * ic.cell * 4);
+}
 await sharp(iconBuf, { raw: { width: ic.cell * ic.cols, height: ic.cell * iconRows, channels: 4 } }).webp({ quality: 88, alphaQuality: 100, effort: 6 }).toFile("assets/icons.webp");
-await writeFile("assets/icons.json", JSON.stringify({ cell: ic.cell, cols: ic.cols, sheets: Object.fromEntries(ic.sheets.map((id, i) => [id, i * 16])) }) + "\n");
+await writeFile("assets/icons.json", JSON.stringify({ cell: ic.cell, cols: ic.cols, sheets: { ...Object.fromEntries(ic.sheets.map((id, i) => [id, i * 16])), EXTRA: ic.sheets.length * 16 } }) + "\n");
 
 // 背景：遠い層ほど、もやの色へ寄せて主人公を目立たせる
 const HAZE = [176, 172, 156];

@@ -86,7 +86,7 @@ describe("音の割り当て", () => {
     }
   });
   it("敵の状態ごとに音がある", () => {
-    for (const ai of ["dog", "drone"]) for (const s of ["chase", "windup", "attack", "die"]) expect(sound.cues).toHaveProperty([`${ai}.${s}`]);
+    for (const ai of ["dog", "drone", "raider"]) for (const s of ["chase", "windup", "attack", "die"]) expect(sound.cues).toHaveProperty([`${ai}.${s}`]);
   });
   it("屋根の下にいるかを見分ける", () => {
     const roof = FLAT.map((r, i) => (i === 8 ? "#".repeat(60) : r));

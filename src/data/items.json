@@ -32,5 +32,6 @@
   "use_coffee": {"kind": "consumable", "rarity": 0, "value": 40, "icon": {"sheet": "IC-ITM-05", "index": 14}},
   "use_soup": {"kind": "consumable", "rarity": 0, "value": 30, "icon": {"sheet": "IC-ITM-05", "index": 15}},
   "use_campkit": {"kind": "consumable", "rarity": 1, "value": 120, "icon": {"sheet": "IC-ITM-07", "index": 0}},
+  "amm_rounds": {"kind": "ammo", "rarity": 0, "value": 12, "rounds": 6, "icon": {"sheet": "EXTRA", "index": 0}},
   "key_slide": {"kind": "key", "rarity": 2, "value": 0, "icon": {"sheet": "IC-ITM-07", "index": 5}}
 }

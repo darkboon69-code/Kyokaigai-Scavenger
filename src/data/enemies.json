@@ -8,5 +8,10 @@
     "name": "enemy.drone", "ai": "drone", "w": 60, "h": 46, "hp": 30, "weak": [8, -40, 26, 26],
     "sight": 380, "walk": 30, "speed": 120, "near": 320,
     "windup": 0.65, "attackSec": 0.15, "recover": 1.5, "damage": 10, "shotSpeed": 330
+  },
+  "EN-R1-03": {
+    "name": "enemy.raider", "ai": "raider", "w": 40, "h": 110, "hp": 60, "weak": [-21, -118, 46, 46], "weakWindup": [-16, -112, 46, 42], "weakAttack": [-28, -113, 46, 40],
+    "sight": 400, "walk": 45, "speed": 95, "near": 320, "keep": [150, 240], "muzzle": [63, -68], "pivot": [0, -32],
+    "windup": 0.85, "attackSec": 0.2, "recover": 1.4, "damage": 14, "shotSpeed": 460
   }
 }

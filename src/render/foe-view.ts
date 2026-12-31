@@ -1,9 +1,9 @@
 import type { Texture } from "pixi.js";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import type { Enemy } from "../core/sim/enemy";
-import { LOCK_SEC, weakRect } from "../core/sim/enemy";
+import { LOCK_SEC, aimTilt, muzzleOf, weakRect } from "../core/sim/enemy";
 import type { World } from "../core/sim/world";
-import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, dogFrame, droneFrame, droneTilt, hasFoeArt } from "./foe-pose";
+import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, dogFrame, droneFrame, droneTilt, hasFoeArt, raiderFrame } from "./foe-pose";
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -12,7 +12,7 @@ export class FoeView {
   readonly root = new Container();
   private readonly shapes = new Graphics();
   private readonly labels = new Map<Enemy, Text>();
-  private readonly sprites = new Map<Enemy, { box: Container; body: Sprite; flash: Sprite; blades: Sprite[] }>();
+  private readonly sprites = new Map<Enemy, { box: Container; legs: Sprite; body: Sprite; flash: Sprite; blades: Sprite[] }>();
   private readonly art = new Container();
   /** 「ID.コマ番号」の絵 */
   readonly textures = new Map<string, Texture>();
@@ -39,7 +39,7 @@ export class FoeView {
       const top = art ? (FOE_FRAMES[`${e.id}.0`]?.[5] ?? 0) / FOE_DENSITY + (LIFT[e.id] ?? 0) : e.h;
       const w = weakRect(e);
       if (art) {
-        if (e.def.ai === "drone") this.beam(g, e, x, y, world);
+        if (e.def.ai !== "dog") this.beam(g, e, x, y, world);
         this.picture(e, x, y, warn, world.time);
       }
       else {
@@ -68,19 +68,31 @@ export class FoeView {
   private picture(e: Enemy, x: number, y: number, warn: boolean, time: number): void {
     let s = this.sprites.get(e);
     if (!s) {
-      s = { box: new Container(), body: new Sprite(), flash: new Sprite(), blades: ROTORS[e.id] ? [new Sprite(), new Sprite()] : [] };
+      s = { box: new Container(), legs: new Sprite(), body: new Sprite(), flash: new Sprite(), blades: ROTORS[e.id] ? [new Sprite(), new Sprite()] : [] };
       s.flash.blendMode = "add"; // 当たった瞬間だけ、同じ絵を重ねて明るくする
-      s.box.addChild(...s.blades, s.body, s.flash);
+      s.box.addChild(...s.blades, s.legs, s.body, s.flash);
       this.art.addChild(s.box);
       this.sprites.set(e, s);
     }
     const drone = e.def.ai === "drone";
-    const n = drone ? droneFrame(e) : dogFrame(e);
+    const raider = e.def.ai === "raider";
+    const n = drone ? droneFrame(e) : raider ? raiderFrame(e) : dogFrame(e);
+    const bent = raider && n >= 6; // 構えている間は、腰から上だけを狙いに合わせて傾ける
+    const [px, py] = (bent && e.def.pivot) || [0, 0];
+    const tilt = bent ? aimTilt(e) * (e.state === "windup" ? Math.min(1, e.time / 0.18) : 1) : 0;
     s.box.position.set(x, y - (LIFT[e.id] ?? 0));
     s.box.scale.x = e.facing;
     s.box.rotation = drone ? (droneTilt(e) * e.facing * Math.PI) / 180 : 0;
-    for (const p of [s.body, s.flash]) this.place(p, `${e.id}.${n}`);
-    s.body.tint = warn && !drone ? 0xffc890 : 0xffffff;
+    s.legs.visible = bent;
+    if (bent) this.place(s.legs, `${e.id}.${n}.low`);
+    for (const p of [s.body, s.flash]) {
+      this.place(p, `${e.id}.${n}${bent ? ".up" : ""}`);
+      p.pivot.x += px * FOE_DENSITY;
+      p.pivot.y += py * FOE_DENSITY;
+      p.position.set(px, py);
+      p.rotation = (tilt * Math.PI) / 180;
+    }
+    s.body.tint = s.legs.tint = warn && !drone && !raider ? 0xffc890 : 0xffffff;
     s.flash.visible = e.flash > 0;
     const hub = ROTORS[e.id]?.[n];
     if (hub) s.blades.forEach((b, i) => {
@@ -130,9 +142,10 @@ export class FoeView {
     if (e.state !== "windup") return;
     // 狙っている線。固定されたら太くなり、そのあと弾が飛ぶ
     const locked = e.time >= e.def.windup - LOCK_SEC;
-    const cy = y - e.h / 2;
-    const end = world.map.raycast(x, cy, x + e.aimX * 420, cy + e.aimY * 420) ?? { x: x + e.aimX * 420, y: cy + e.aimY * 420 };
-    g.moveTo(x, cy).lineTo(end.x, end.y).stroke({ width: locked ? 3 : 1, color: 0xff6b4a, alpha: locked ? 0.9 : 0.55 });
+    const from = e.def.muzzle ? muzzleOf(e) : { x: e.x, y: e.y - e.h / 2 };
+    const sx = x + from.x - e.x, cy = y + from.y - e.y;
+    const end = world.map.raycast(sx, cy, sx + e.aimX * 420, cy + e.aimY * 420) ?? { x: sx + e.aimX * 420, y: cy + e.aimY * 420 };
+    g.moveTo(sx, cy).lineTo(end.x, end.y).stroke({ width: locked ? 3 : 1, color: 0xff6b4a, alpha: locked ? 0.9 : 0.55 });
   }
 
   /** 自動照準が選んだ標的の枠 */

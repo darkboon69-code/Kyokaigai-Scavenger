@@ -81,7 +81,7 @@ export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; 
 }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "barrier" | "exit"; /** 品のID。exit では出口のID */ item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "exit"; /** 品のID。exit では出口のID */ item: string }
 
 /** 音を鳴らすための出来事。1計算ごとに作り直す。v は強さ */
 export interface Cue { id: string; x: number; y: number; v: number }
@@ -90,6 +90,8 @@ export interface Cue { id: string; x: number; y: number; v: number }
 export const STEP_SEC = 0.348;
 /** 犬の足音の間隔（px） */
 const DOG_STEP = 40;
+/** 人の敵が1歩で進む距離 */
+const RAIDER_STEP = 56;
 
 export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, heal: false, swap: false };
 
@@ -118,7 +120,7 @@ export interface Player extends Box {
   runTime: number; stateTime: number; landTime: number; flashTime: number;
 }
 
-export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
+export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
 export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" }
 
 /** 燃え続ける時間と、傷を受ける間隔 */
@@ -488,7 +490,7 @@ export class World {
       if (d > m.reach || (d > 12 && off > m.arc / 2) || this.map.raycast(s.x, s.y, x, y)) continue;
       this.struck.add(e);
       this.sparks.push({ x, y: Math.min(y + 8, r.y1), time: 0.15, kind: "hit" });
-      this.cue(e.def.ai === "dog" ? `flesh.${m.blow}` : "metal.hit", e);
+      this.cue(e.def.ai === "drone" ? "metal.hit" : `flesh.${m.blow}`, e);
       this.damageEnemy(e, this.tune.power * m.ratio);
       e.stun += m.stun;
       this.map.moveX(e, p.facing * m.push * 0.06);
@@ -555,7 +557,7 @@ export class World {
     if (input.use && this.near) this.pick(this.near);
     else if (stoop && this.near) {
       // しゃがむたびに荷物の画面が開かないよう、いっぱいのときは知らせるだけにする
-      if (this.bag.length < this.tune.bagSize) this.pick(this.near);
+      if (this.bag.length < this.tune.bagSize || this.roundsOf(this.near.item)) this.pick(this.near);
       else this.events.push({ type: "noRoom", item: this.near.item });
     }
     else if (input.use && this.spot && this.spot !== "locked") this.events.push({ type: this.spot, item: "" });
@@ -563,12 +565,26 @@ export class World {
   }
 
   private pick(d: Drop): void {
+    const rounds = this.roundsOf(d.item);
+    if (rounds) { // 弾は荷物の枠を使わず、持てる分だけ手持ちに足す
+      const room = this.tune.ammoMax - this.rounds;
+      if (room <= 0) this.events.push({ type: "ammoMax", item: d.item });
+      else {
+        this.player.reserve += Math.min(room, rounds);
+        this.take(d);
+      }
+      return;
+    }
     if (this.bag.length >= this.tune.bagSize) {
       this.events.push({ type: "full", item: d.item });
       return;
     }
     this.bag.push(d.item);
     this.take(d);
+  }
+
+  private roundsOf(id: string): number {
+    return this.loot?.items[id]?.rounds ?? 0;
   }
 
   private take(d: Drop): void {
@@ -612,7 +628,7 @@ export class World {
   /** 荷物の1つを置き、落ちている品を代わりに持つ */
   swap(index: number, d: Drop): void {
     const old = this.bag[index];
-    if (old === undefined || !this.drops.includes(d)) return;
+    if (old === undefined || !this.drops.includes(d) || this.roundsOf(d.item)) return;
     this.bag[index] = d.item;
     this.take(d);
     this.drops.push(makeDrop(old, d.x, d.y));
@@ -649,7 +665,7 @@ export class World {
     const ex = x0 + ((x1 - x0) / n) * (n * at + first.w);
     const ey = y0 + ((y1 - y0) / n) * (n * at + first.w);
     const weak = segmentRect(x0, y0, ex, ey, weakRect(first)) !== null;
-    this.cue(first.def.ai === "dog" ? "bullet.flesh" : "bullet.metal", first, weak ? 1.3 : 1);
+    this.cue(first.def.ai === "drone" ? "bullet.metal" : "bullet.flesh", first, weak ? 1.3 : 1);
     through.add(first);
     if (this.tune.burn) {
       if (first.burn <= 0) this.cue("ignite", first);
@@ -728,7 +744,8 @@ export class World {
       e.x = Math.max(e.w / 2, Math.min(this.map.width - e.w / 2, e.x)); // 出口から外へは出ない
       if (e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(`${e.def.ai}.${e.state}`, e);
       if (e.def.ai === "dog" && e.grounded && Math.floor(e.x / DOG_STEP) !== Math.floor(x / DOG_STEP)) this.cue("dog.step", e);
-      if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, pierce: 0, through: new Set() });
+      if (e.def.ai === "raider" && e.grounded && Math.floor(e.x / RAIDER_STEP) !== Math.floor(x / RAIDER_STEP)) this.cue("raider.step", e);
+      if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, round: e.def.ai === "raider", pierce: 0, through: new Set() });
       if (e.def.ai === "dog" && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
     }
   }

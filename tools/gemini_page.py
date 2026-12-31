@@ -13,7 +13,7 @@ IMG = {
 INFO = {
     "EN-R1-03": ("敵対スカベンジャー", ["8コマの姿勢が見本と同じで、すべて違う", "腕が2本、脚が2本。どのコマも両手で銃を持っている", "3と5で、前に出る足が入れ替わっている", "青灰色の雨具と白いマスクで、主人公と見間違えない", "銃口の火・煙・影がなく、背景が緑一色"]),
 }
-GROUPS = [("まず、この1枚", "できた画像は、Claudeのチャットへ送ってください。", "EN-R1-03")]
+GROUPS = [("受け取り済み", "ゲームに組み込みました。作り直したいときだけ使います。", "EN-R1-03")]
 FIX = {
     "EN-R1-03": ("姿勢が変わったとき・火や煙が付いたとき", "同じチャットにそのまま送ります。",
                  "Compare with the first attached guide again. Keep every pose, elbow, hand, foot and the gun angle exactly where the guide shows them, and make all 8 cells different. In cell 3 the lighter near leg is in front, in cell 5 the darker far leg is in front. Exactly two arms and two legs in each cell, both hands on the gun. Remove every muzzle flash, smoke and shadow. Keep the slate blue-gray raincoat, the pixel art style and the flat green background the same."),

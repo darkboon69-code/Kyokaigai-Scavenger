@@ -2,12 +2,14 @@ import type { Rng } from "../rng";
 import type { Box, TileMap } from "./tilemap";
 
 export interface ItemDef {
-  kind: "junk" | "relic" | "consumable" | "key";
+  kind: "junk" | "relic" | "consumable" | "key" | "ammo";
   rarity: number;
   /** 基本売値（C） */
   value: number;
   /** seconds は、次に使えるまでの時間 */
   use?: { effect: "heal"; amount: number; seconds: number };
+  /** 弾の数。拾うと荷物に入らず、手持ちの弾になる */
+  rounds?: number;
   icon: { sheet: string; index: number };
 }
 

@@ -41,3 +41,18 @@ export function dogFrame(e: Enemy): number {
   }
   return Math.floor(e.time / 0.55) % 2;
 }
+
+/** 人が1コマで進む距離。4コマで2歩 */
+const WALK = 28;
+
+/** コマの並び：0-1 見張る、2-5 歩く、6 狙う、7 撃った反動。後ずさりは逆回しになる */
+export function raiderFrame(e: Enemy): number {
+  if (e.state === "windup") return 6;
+  if (e.state === "attack" || (e.state === "recover" && e.time < 0.12)) return 7;
+  if (!e.grounded) return 2;
+  if (Math.abs(e.vx) > 5) {
+    const n = Math.floor((e.x * e.facing) / WALK) % 4;
+    return 2 + (n < 0 ? n + 4 : n);
+  }
+  return Math.floor(e.time / 0.7) % 2;
+}

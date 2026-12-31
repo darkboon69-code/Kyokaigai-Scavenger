@@ -1,6 +1,7 @@
 import type { Texture } from "pixi.js";
 import { Container, Sprite } from "pixi.js";
 import atlas from "../../assets/fx.json";
+import { muzzleOf } from "../core/sim/enemy";
 import type { Spark, World } from "../core/sim/world";
 import { itemCell, ITEMS } from "../ui/icons";
 
@@ -37,6 +38,7 @@ export class FxView {
     s.visible = true;
     s.alpha = 1;
     s.rotation = 0;
+    s.tint = 0xffffff;
     return s;
   }
 
@@ -78,7 +80,12 @@ export class FxView {
     for (const b of world.bullets) {
       const x = lerp(b.prevX, b.x, alpha);
       const y = lerp(b.prevY, b.y, alpha);
-      this.put(b.hostile ? "bolt.0" : "tracer.0", x + (b.hostile ? 8 : 4) * Math.sign(b.vx), y, 1, Math.atan2(b.vy, b.vx));
+      const s = this.put(b.hostile && !b.round ? "bolt.0" : "tracer.0", x + (b.hostile ? 8 : 4) * Math.sign(b.vx), y, b.round ? 1.6 : 1, Math.atan2(b.vy, b.vx));
+      if (s && b.round) s.tint = 0xff9a6a; // 自分の弾と見分けられる色
+    }
+    for (const e of world.enemies) if (e.def.ai === "raider" && e.state === "attack" && e.time < 0.07) { // 人の敵の銃口の火
+      const m = muzzleOf(e);
+      this.put(`muzzle.${e.slot % 2}`, m.x - e.aimX * 10, m.y - e.aimY * 10 - 4, 1.1, Math.atan2(e.aimY, Math.abs(e.aimX)) * e.facing, e.facing);
     }
     // 燃えている敵。銃口の炎の絵を上向きに立て、揺らす
     for (const e of world.enemies) if (e.burn > 0) for (let i = 0; i < 3; i++) {

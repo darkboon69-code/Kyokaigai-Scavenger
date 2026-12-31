@@ -6,6 +6,7 @@ import type { TextKey } from "./text";
 import { t } from "./text";
 
 export const itemName = (id: string): string => (ITEMS[id] ? t(`item.${id}` as TextKey) : t("bag.unknown"));
+export const isAmmo = (id: string): boolean => ITEMS[id]?.kind === "ammo";
 export const itemValue = (id: string): number => ITEMS[id]?.value ?? 0;
 export const totalValue = (bag: string[]): number => bag.reduce((n, id) => n + itemValue(id), 0);
 

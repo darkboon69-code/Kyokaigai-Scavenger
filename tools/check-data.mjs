@@ -35,8 +35,9 @@ for (const [id, d] of Object.entries(items)) {
 const loot = json("src/data/loot.json");
 for (const [name, t] of Object.entries(loot.tables)) for (const [id, w] of Object.entries(t)) need(id in items && w > 0, `loot.json: ${name} の ${id} が正しくありません`);
 for (const [id, f] of Object.entries(loot.foes)) need(id in foes && f.table in loot.tables, `loot.json: 敵 ${id} が正しくありません`);
-for (const f of readdirSync("src/data").filter((n) => n.startsWith("room-"))) {
-  const r = json(`src/data/${f}`);
+const region = json("src/data/region-r1.json");
+const roomFiles = [...readdirSync("src/data").filter((n) => n.startsWith("room-")).map((f) => [f, json(`src/data/${f}`)]), ...region.rooms.map((r) => [`region-r1.json ${r.id}`, r])];
+for (const [f, r] of roomFiles) {
   const w = r.solid[0].length;
   need(r.solid.every((l) => l.length === w), `${f}: 行の長さが揃っていません`);
   need(r.solid.every((l) => /^[#=.]+$/.test(l)), `${f}: 知らない記号があります`);
@@ -54,6 +55,19 @@ for (const f of readdirSync("src/data").filter((n) => n.startsWith("room-"))) {
   if (r.gate) standing(r.gate, "昇降機");
   if (r.safe) standing(r.safe.at, "セーフゾーン");
   if (r.crate) { standing(r.crate.at, "箱"); need(`key_${r.crate.skill}` in items && `skill.${r.crate.skill}` in texts, `${f}: スキル ${r.crate.skill} の品か文言がありません`); }
+  for (const e of r.exits ?? []) {
+    const [to, id] = e.to.split(":"), back = region.rooms.find((o) => o.id === to)?.exits.find((o) => o.id === id);
+    need(back?.to === `${r.id}:${e.id}` && back.side !== e.side, `${f}: 出口 ${e.id} の行き先 ${e.to} とつながっていません`);
+    const c = e.side === "l" ? 0 : w - 1;
+    need(r.solid[e.at]?.[c] === "#" && [1, 2, 3, 4].every((i) => r.solid[e.at - i]?.[c] === "."), `${f}: 出口 ${e.id} が開いていません`);
+  }
+  if (f.startsWith("region")) {
+    need(w >= 32 && r.solid.length >= 12, `${f}: 画面より小さい部屋です`);
+    need(r.map?.length === 4 && r.exits?.length, `${f}: 地図の位置か出口がありません`);
+    if (r.gate) need(r.gateId && r.spawn, `${f}: 昇降機のIDか出現位置がありません`);
+    if (r.barrier) standing(r.barrier.at, "格子戸");
+  }
+  if (!r.spawn) continue;
   const [c, y] = r.spawn;
   need("#=".includes(r.solid[y]?.[c] ?? "."), `${f}: 出現位置の足元に床がありません`);
   for (let i = 1; i <= 3; i++) need(r.solid[y - i]?.[c] === ".", `${f}: 出現位置に立てる空間がありません`);
@@ -116,7 +130,7 @@ for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {
   need(id in foes, `foes.json: ${id} の定義がありません`);
   for (let i = 0; i < 8; i++) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
 }
-for (const f of ["player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "TL-R1-GND.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
+for (const f of ["player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`データ検査 OK（素材 ${assets.length} 件、文言 ${Object.keys(texts).length} 件）`);

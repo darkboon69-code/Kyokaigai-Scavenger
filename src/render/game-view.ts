@@ -8,13 +8,13 @@ import type { World } from "../core/sim/world";
 import { turnUp } from "../core/sim/world";
 import { TILE } from "../core/sim/tilemap";
 import type { ViewSize } from "../core/view";
-import { VIEW_H } from "../core/view";
+import { VIEW_H, VIEW_W_MAX } from "../core/view";
 import { loadBitmap } from "../platform/assets";
 import type { Joint, Point } from "./bend";
 import { bendPoint } from "./bend";
 import { FoeView } from "./foe-view";
 import { FX_FRAMES, FxView } from "./fx-view";
-import { LAYERS, Stage, TILE_FRAMES } from "./stage";
+import { LAYERS, MARGIN, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
 import { choosePose } from "./pose";
 import { reloadPose } from "./reload";
@@ -74,6 +74,8 @@ export class GameView {
   private width = 640;
   private camX = 0;
   private camY = 0;
+  /** 部屋を移ったときの暗転 */
+  private readonly fade = new Graphics().rect(0, 0, VIEW_W_MAX, VIEW_H).fill(0x0c0e10);
   readonly missing = new Set<string>();
 
   async init(canvas: HTMLCanvasElement, icons: ImageBitmap | null): Promise<void> {
@@ -108,7 +110,7 @@ export class GameView {
       const { cell, cols } = iconAtlas;
       for (let n = 0; n < cols * (icons.height / cell); n++) this.fx.icons.push(new Texture({ source, frame: new Rectangle((n % cols) * cell, Math.floor(n / cols) * cell, cell, cell) }));
     }
-    for (const id of [...LAYERS.map((l) => l.id), "TL-R1-GND"]) {
+    for (const id of [...LAYERS.map((l) => l.id), "TL-R1-GND", "TL-R1-WAL"]) {
       const img = await loadBitmap(`${id}.webp`);
       if (img) this.stage.textures.set(id, Texture.from(img));
       else this.missing.add(id);
@@ -118,7 +120,7 @@ export class GameView {
       const { source } = Texture.from(tiles);
       for (const [name, [x, y, w, h]] of Object.entries(TILE_FRAMES)) this.stage.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
     }
-    this.app.stage.addChild(this.stage.back, this.world);
+    this.app.stage.addChild(this.stage.back, this.world, this.fade);
     const { legs, torso, gun, fists } = this.melee;
     this.upper.addChild(torso, gun, fists);
     this.hero.addChild(...Object.values(this.parts), legs, this.upper, this.trail);
@@ -174,6 +176,7 @@ export class GameView {
     this.world.addChild(this.stage.front, edges, this.fx.items, this.foes.root, this.dropped, this.hero, this.fx.root);
     for (const e of world.enemies) if (!hasFoeArt(e.id)) this.missing.add(e.id);
     this.camX = NaN;
+    this.fade.alpha = 1.3;
   }
 
   /** camp は、簡易拠点を設営してあるか */
@@ -183,7 +186,7 @@ export class GameView {
     const py = lerp(p.prevY, p.y, alpha);
     this.fx.begin();
     this.fx.drawItems(world);
-    this.stage.show(world.spot === "gate", camp, world.skills);
+    this.stage.show(world.spot === "gate", camp, world.skills, world.map.barrierOpen);
     this.follow(world, px, py, dt);
     this.foes.render(world, alpha);
     this.drawHero(world, Math.round(px), Math.round(py));
@@ -191,13 +194,17 @@ export class GameView {
 
     this.fx.drawShots(world, alpha);
     this.fx.end();
+    this.fade.alpha = Math.max(0, this.fade.alpha - dt * 4.5);
     this.app.render();
   }
 
   private follow(world: World, px: number, py: number, dt: number): void {
-    const maxX = Math.max(0, world.map.width - this.width);
+    // 出口のある側だけ、部屋の外まで少し映す
+    const beyond = (side: "l" | "r"): number => (world.map.room.exits?.some((e) => e.side === side) ? MARGIN[side] * TILE : 0);
+    const minX = -beyond("l");
+    const maxX = Math.max(0, world.map.width + beyond("r") - this.width);
     const maxY = Math.max(0, world.map.height - VIEW_H);
-    const tx = Math.max(0, Math.min(maxX, px + world.player.facing * 130 - this.width / 2));
+    const tx = Math.max(minX, Math.min(maxX, px + world.player.facing * 130 - this.width / 2));
     const ty = Math.max(0, Math.min(maxY, py - 235));
     if (Number.isNaN(this.camX)) {
       this.camX = tx;
@@ -210,7 +217,7 @@ export class GameView {
     const x = Math.round(this.camX);
     const y = Math.round(this.camY);
     this.world.position.set(-x, -y);
-    this.stage.scroll(x, maxY - y, this.width, world.map.height - TILE * 2 - maxY);
+    this.stage.scroll(x, y, this.width);
   }
 
   /** 絵の基準点が to に来るように、上へ deg 度傾けて置く */

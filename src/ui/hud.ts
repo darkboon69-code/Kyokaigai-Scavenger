@@ -39,7 +39,7 @@ export class Hud {
   private readonly toastText = el("div", { class: "toast", id: "hud-toast" });
   private toastTimer = 0;
 
-  constructor(private readonly root: HTMLElement, onPause: () => void, private readonly onBag: () => void) {
+  constructor(private readonly root: HTMLElement, onPause: () => void, onMap: () => void, private readonly onBag: () => void) {
     for (const b of (config as PadConfig).buttons) {
       const node = el("div", { class: "pad", id: `pad-${b.id}` }, b.id === "reload" || b.id === "swap" ? "" : uiIcon(b.id));
       node.setAttribute("aria-label", LABEL[b.id]);
@@ -54,6 +54,9 @@ export class Hud {
     this.nodes.get("fire")?.append(blade());
     this.bag.append(uiIcon("bag"), this.bagText);
     this.bag.setAttribute("aria-label", t("hud.bag"));
+    const map = button("", onMap, "btn-map");
+    map.append(uiIcon("map"));
+    map.setAttribute("aria-label", t("map.title"));
     const pause = button("", onPause, "btn-pause");
     pause.append(uiIcon("pause"));
     pause.setAttribute("aria-label", t("menu.pause"));
@@ -62,7 +65,7 @@ export class Hud {
       el("div", { class: "top l" },
         el("div", { class: "meter" }, t("hud.hp"), el("div", { class: "bar hp" }, this.hpFill), this.hpText),
         el("div", { class: "meter" }, t("hud.stamina"), el("div", { class: "bar" }, this.fill), this.kills)),
-      el("div", { class: "top r" }, this.bag, pause),
+      el("div", { class: "top r" }, this.bag, map, pause),
       this.nearText, this.toastText,
     );
 

@@ -1,5 +1,5 @@
 import "../ui/style.css";
-import room from "../data/room-test.json";
+import region from "../data/region-r1.json";
 import items from "../data/items.json";
 import tables from "../data/loot.json";
 import enemies from "../data/enemies.json";
@@ -17,11 +17,12 @@ import { FixedLoop, STEP } from "../core/loop";
 import { decode } from "../core/save/codec";
 import type { SaveData } from "../core/save/schema";
 import { newSave } from "../core/save/schema";
+import type { Region } from "../core/region";
+import { Atlas, openBarrier, openedBarriers } from "../core/region";
 import { SaveStore } from "../core/save/store";
 import type { EnemyDef } from "../core/sim/enemy";
 import type { Drop, LootData } from "../core/sim/loot";
-import type { RoomData } from "../core/sim/tilemap";
-import type { MeleeDef } from "../core/sim/world";
+import type { MeleeDef, WorldStart } from "../core/sim/world";
 import { TILE, TileMap } from "../core/sim/tilemap";
 import { World } from "../core/sim/world";
 import { computeView } from "../core/view";
@@ -36,6 +37,7 @@ import { byId, el } from "../ui/dom";
 import { ITEMS, loadIcons } from "../ui/icons";
 import { Hud } from "../ui/hud";
 import { HubScreen, loadHubArt } from "../ui/hub-screen";
+import { mapScreen } from "../ui/map-screen";
 import { Screens } from "../ui/screens";
 import type { TextKey } from "../ui/text";
 import { t } from "../ui/text";
@@ -60,13 +62,17 @@ const audio = new AudioEngine(volumes);
 const sound = new Soundscape(audio);
 const loop = new FixedLoop();
 const stats = new FrameStats();
-const map = new TileMap(room as unknown as RoomData);
+const atlas = new Atlas(region as unknown as Region);
+/** 今いる部屋 */
+let map: TileMap;
+/** この出撃の、前の部屋までに倒した数 */
+let killed = 0;
 
 let save: SaveData;
 let loaded = store.load(SLOT);
 let world: World;
 let rng: Rng;
-let mode: "title" | "play" | "pause" | "bag" | "camp" | "down" | "home" | "hub" = "title";
+let mode: "title" | "play" | "pause" | "bag" | "camp" | "down" | "home" | "hub" | "map" = "title";
 let hubScreen: HubScreen | null = null;
 let bootMs = 0;
 let last = 0;
@@ -79,13 +85,17 @@ const boots = (): number => Number(save.world.flags.boots) || 0;
 const MELEES = melees as unknown as Record<string, MeleeDef>;
 const hubOf = (): Hub => new Hub(save, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax);
 /** この部屋で簡易拠点を設営できる場所の名前 */
-const campId = map.room.safe?.id ?? "";
-const campBuilt = (): boolean => campId in save.world.camps;
+const campId = (): string => map.room.safe?.id ?? "";
+const campBuilt = (): boolean => campId() in save.world.camps;
 
-function newWorld(): void {
-  const at = save.run?.room === map.room.id ? save.run : undefined;
+/** 今の部屋を組み立てる。carry は、前の部屋から歩いて入ったときの動き */
+function newWorld(carry?: WorldStart["carry"]): void {
+  if (save.run && !atlas.has(save.run.room)) save.run = { ...save.run, ...entrance(atlas.region.start), rooms: {} };
+  const at = save.run ?? undefined;
+  map = new TileMap(atlas.room(at?.room ?? atlas.region.start), openedBarriers(save));
+  if (!carry) killed = 0;
   rng = new Rng(save.rng.loot ?? 1);
-  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at && { ...at, reserve: Math.max(0, save.ammo - at.ammo), skills: save.skills }, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
+  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at && { ...at, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), reserve: Math.max(0, save.ammo - at.ammo), skills: save.skills }, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
   view.setWorld(world);
   downSec = 0;
 }
@@ -99,7 +109,7 @@ function persist(): TextKey {
     save.ammo = world.rounds;
     save.run = {
       room: map.room.id, x: world.player.x, y: world.player.y, hp: world.player.hp, ammo: world.player.ammo,
-      bag: [...world.bag], drops: world.drops.map(({ item, x, y }) => ({ item, x, y })),
+      bag: [...world.bag], rooms: { ...save.run?.rooms, [map.room.id]: { drops: world.drops.map(({ item, x, y }) => ({ item, x, y })), dead: [...world.dead] } },
       hungry: save.run?.hungry ?? false, thirsty: save.run?.thirsty ?? false, rested: save.run?.rested ?? false,
     };
   }
@@ -143,20 +153,49 @@ function goHub(): void {
   mode = "hub";
   sound.setScene("room", !save.arrears.power);
   setPlaying(false);
-  hubScreen = new HubScreen(hubOf(), tuning, { changed: persist, depart, toTitle: showTitle });
+  hubScreen = new HubScreen(hubOf(), tuning, { changed: persist, depart, toTitle: showTitle, gates: () => atlas.gates(save).map(({ id, room }) => ({ id, name: t(room.name as TextKey) })) });
   hubScreen.draw();
 }
 
-/** 1日分の支払いを済ませて出撃する */
-function depart(plan: Plan): void {
+/** 部屋の出現位置 */
+function entrance(id: string): { room: string; x: number; y: number } {
+  const spawn = atlas.room(id).spawn ?? [0, 0];
+  return { room: id, x: (spawn[0] + 0.5) * TILE, y: spawn[1] * TILE };
+}
+
+/** 歩いた部屋と、たどり着いた昇降機を記録する。倒れても残る */
+function discover(): void {
+  const { visitedRooms } = save.world;
+  if (!visitedRooms.includes(map.room.id)) visitedRooms.push(map.room.id);
+}
+
+/** 出口を抜けて、隣の部屋へ */
+function enterRoom(exit: string): void {
+  persist();
+  const p = world.player;
+  const to = atlas.beyond(map.room, exit, p.w);
+  if (!save.run) return;
+  save.run = { ...save.run, room: to.room.id, x: to.x, y: to.y };
+  const kills = killed + world.kills;
+  newWorld({ facing: p.facing, vx: p.vx, stamina: p.stamina, mode: p.mode, runTime: p.runTime, aim: p.aim });
+  killed = kills;
+  discover();
+  persist();
+  hud.toast(t(map.room.name as TextKey));
+}
+
+/** 1日分の支払いを済ませて、選んだ昇降機から出撃する */
+function depart(plan: Plan, gate: string): void {
   const hub = hubOf();
   const state = hub.settle(plan);
   const tune = hub.tune(tuning, state);
   save.run = {
-    room: map.room.id, x: (map.room.spawn[0] + 0.5) * TILE, y: map.room.spawn[1] * TILE,
-    hp: tune.hpMax, ammo: Math.min(tune.magazine, save.ammo), bag: save.pack.splice(0), drops: null, rested: false, ...state,
+    ...entrance(atlas.gates(save).find((g) => g.id === gate)?.room.id ?? atlas.region.start),
+    hp: tune.hpMax, ammo: Math.min(tune.magazine, save.ammo), bag: save.pack.splice(0), rooms: {}, rested: false, ...state,
   };
   newWorld();
+  discover();
+  if (map.room.gateId && !save.world.gates.includes(map.room.gateId)) save.world.gates.push(map.room.gateId);
   play();
   persist(); // 支払いと出撃を一緒に残す。ここで閉じても、二重に払わない
 }
@@ -204,10 +243,10 @@ function openCamp(note = ""): void {
   const close = (): void => { play(); persist(); };
   if (!campBuilt()) {
     return safeZone(world.bag.includes(CAMP_KIT), () => {
-      if (buildCamp(save, campId, world.bag, economy.camp.slots)) openCamp(t("camp.built"));
+      if (buildCamp(save, campId(), world.bag, economy.camp.slots)) openCamp(t("camp.built"));
     }, close);
   }
-  const camp = new Camp(save, campId, world.bag, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax);
+  const camp = new Camp(save, campId(), world.bag, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax);
   new CampScreen(camp, {
     changed() {
       world.setRounds(save.ammo);
@@ -246,12 +285,30 @@ function drainEvents(): void {
     }
     if (e.type === "camp") return openCamp();
     if (e.type === "crate") return openCrate();
+    if (e.type === "exit") return enterRoom(e.item);
+    if (e.type === "barrier" && map.room.barrier) {
+      openBarrier(save, map.room.barrier.id);
+      map.open(map.room.barrier.id);
+      audio.play("gate", { v: 0.6, echo: 0.3, rate: 1.15 });
+      hud.toast(t("hud.opened"));
+      persist();
+      continue;
+    }
     if (e.type === "pick" || e.type === "heal") sound.cue({ id: e.type, x: world.player.x, y: world.player.y, v: 1 }, world);
     if (e.type === "empty") hud.toast(t("hud.noAmmo"));
     else if (e.type === "noRoom") hud.toast(t("hud.noRoom"));
     else if (e.type === "full") openBag(world.near);
     else hud.toast(t(e.type === "pick" ? "hud.got" : "hud.healed", { name: itemName(e.item) }));
   }
+}
+
+/** 地図を開いている間は時間を止める */
+function openMap(): void {
+  if (mode !== "play" || !world.alive) return;
+  mode = "map";
+  persist();
+  setPlaying(false);
+  mapScreen(atlas, save, { room: map.room.id, x: world.player.x, y: world.player.y }, play);
 }
 
 function pause(): void {
@@ -263,9 +320,9 @@ function pause(): void {
   screens.pause();
 }
 
-const keyboard = new Keyboard(window, () => (mode === "play" ? pause() : (mode === "pause" || mode === "bag" || mode === "camp") && !rotated() && play()),
-  () => (mode === "bag" || mode === "camp" ? play() : openBag()));
-const hud = new Hud(byId("hud"), pause, openBag);
+const keyboard = new Keyboard(window, () => (mode === "play" ? pause() : (mode === "pause" || mode === "bag" || mode === "camp" || mode === "map") && !rotated() && play()),
+  () => (mode === "bag" || mode === "camp" ? play() : openBag()), () => (mode === "map" ? play() : openMap()));
+const hud = new Hud(byId("hud"), pause, openMap, openBag);
 const screens = new Screens({
   start: enter,
   resume: enter,
@@ -372,9 +429,15 @@ function frame(now: number): void {
       persist();
     }
     const p = world.player;
-    hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: p.reserve, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: world.kills,
+    hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: p.reserve, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: killed + world.kills,
       bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near,
       spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "camp" && !campBuilt() ? "hud.safe" : `hud.${world.spot}`) } });
+    const { gateId } = map.room;
+    if (world.spot === "gate" && gateId && !save.world.gates.includes(gateId)) {
+      save.world.gates.push(gateId);
+      hud.toast(t("hud.gateOpen"));
+      persist();
+    }
     drainEvents();
     if (downSec > 1.2) down();
   }
@@ -415,7 +478,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, played: Object.fromEntries(audio.played) }, spot: world.spot, skills: [...save.skills], camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
+    return { mode, room: map.room.id, visited: [...save.world.visitedRooms], gates: [...save.world.gates], opened: [...openedBarriers(save)], missing: [...view.missing], x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, played: Object.fromEntries(audio.played) }, spot: world.spot, skills: [...save.skills], camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: killed + world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

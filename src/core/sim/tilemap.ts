@@ -3,13 +3,26 @@ export const TILE = 32;
 export interface RoomData {
   id: string;
   name: string;
-  spawn: [number, number];
+  /** 出撃で現れる位置。昇降機のある部屋だけが持つ */
+  spawn?: [number, number];
   /** # 地形、= 下から抜けられる足場、. 空間 */
   solid: string[];
   /** 全滅してから敵が再び現れるまでの秒数（テスト用の部屋だけ） */
   respawnSec?: number;
   /** 帰還できる昇降機の足元のマス */
   gate?: [number, number];
+  /** 昇降機のID。開通すると、出撃地点に選べる */
+  gateId?: string;
+  /** 左右の端の出口。at は床の行、to は「部屋:出口」 */
+  exits?: { id: string; side: "l" | "r"; at: number; to: string }[];
+  /** 通路をふさぐ格子。from の側からだけ開く。none は今は開かない */
+  barrier?: { id: string; at: [number, number]; h: number; from: "l" | "r" | "none" };
+  /** 奥の壁を描く屋内の範囲（左上と右下のマス） */
+  walls?: [number, number, number, number][];
+  /** 屋外の地面の行。背景の高さをここに合わせる。なければ、下から2行目 */
+  ground?: number;
+  /** 地図での位置と大きさ */
+  map?: [x: number, y: number, w: number, h: number];
   /** 簡易拠点を設営できる場所 */
   safe?: { id: string; at: [number, number] };
   /** 探索スキルの装備が入った箱 */
@@ -17,7 +30,7 @@ export interface RoomData {
   /** 飾り。当たり判定はない */
   props?: { prop: number; at: [number, number]; flip?: boolean }[];
   /** 品の置き場所と抽選表 */
-  loot?: { at: [number, number]; table: string }[];
+  loot?: { at: [number, number]; table: string; /** 今はまだ届かない品が必要とするスキル */ needs?: string }[];
   /** 敵のIDと、足元のマス */
   enemies?: { id: string; at: [number, number] }[];
 }
@@ -38,18 +51,45 @@ export class TileMap {
   readonly width: number;
   readonly height: number;
 
-  constructor(readonly room: RoomData) {
+  constructor(readonly room: RoomData, private readonly opened = new Set<string>()) {
     this.rows = room.solid.length;
     this.cols = room.solid[0]?.length ?? 0;
     this.width = this.cols * TILE;
     this.height = this.rows * TILE;
   }
 
-  /** 左右と下の外側は壁、上は空間として扱う */
+  /** 閉じた格子も含めた地形 */
   tile(col: number, row: number): string {
-    if (row < 0) return col < 0 || col >= this.cols ? "#" : ".";
-    if (col < 0 || col >= this.cols || row >= this.rows) return "#";
+    const b = this.room.barrier;
+    if (b && col === b.at[0] && row < b.at[1] && row >= b.at[1] - b.h && !this.opened.has(b.id)) return "#";
+    return this.raw(col, row);
+  }
+
+  open(id: string): void {
+    this.opened.add(id);
+  }
+
+  get barrierOpen(): boolean {
+    return !!this.room.barrier && this.opened.has(this.room.barrier.id);
+  }
+
+  /** 部屋の地形。出口のある側の外は端の列と同じ、ほかの外側は壁、上は空間として扱う */
+  raw(col: number, row: number): string {
+    const side = col < 0 ? "l" : col >= this.cols ? "r" : null;
+    if (side) {
+      if (!this.room.exits?.some((e) => e.side === side)) return "#";
+      col = side === "l" ? 0 : this.cols - 1;
+    }
+    if (row < 0) return ".";
     return this.room.solid[row]?.[col] ?? "#";
+  }
+
+  /** 端から出たときの出口 */
+  exitAt(x: number, y: number): string | null {
+    const side = x < 0 ? "l" : x > this.width ? "r" : null;
+    if (!side) return null;
+    const list = (this.room.exits ?? []).filter((e) => e.side === side).sort((a, b) => a.at - b.at);
+    return (list.find((e) => y <= e.at * TILE + 1) ?? list.at(-1))?.id ?? null;
   }
 
   solidAt(x: number, y: number): boolean {

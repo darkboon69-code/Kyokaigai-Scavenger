@@ -44,6 +44,13 @@ export const MIGRATIONS: Record<number, Migration> = {
     const data = d as { gear: Record<string, object> };
     return { ...data, gear: Object.fromEntries(Object.entries(data.gear).map(([id, g]) => [id, { ...g, pending: null }])) };
   },
+  // 7版：試験用の1部屋をR1の地図に替えた。出撃中だった場合は、荷物を倉庫に入れて拠点へ戻す
+  6: (d) => {
+    const data = d as { run: { bag: string[] } | null; storage: { stacks: Record<string, number> } };
+    const stacks = { ...data.storage.stacks };
+    for (const id of data.run?.bag ?? []) stacks[id] = (stacks[id] ?? 0) + 1;
+    return { ...data, storage: { ...data.storage, stacks }, run: null };
+  },
 };
 
 /** FNV-1a（32bit）。破損の検出だけが目的 */

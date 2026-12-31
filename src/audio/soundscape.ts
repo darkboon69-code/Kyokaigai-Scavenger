@@ -25,7 +25,7 @@ export function cover(world: World): number {
   let n = 0;
   for (const dx of [-1.5, 0, 1.5]) {
     const col = Math.floor(p.x / TILE + dx), row = Math.floor((p.y - 4) / TILE);
-    for (let up = 2; up <= 5; up++) if (row - up >= 0 && world.map.tile(col, row - up) === "#") { n++; break; }
+    for (let up = 2; up <= 7; up++) if (row - up >= 0 && world.map.tile(col, row - up) === "#") { n++; break; }
   }
   return n / 3;
 }

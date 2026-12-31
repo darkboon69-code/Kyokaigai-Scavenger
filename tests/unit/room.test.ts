@@ -29,14 +29,15 @@ function reach(room: RoomData, from: [number, number], skills: string[] = []): {
 
 describe("部屋の通り抜け", () => {
   const room = testRoom as unknown as RoomData;
-  const early = reach(room, room.spawn);
-  const spots = reach(room, room.spawn, ["slide"]);
+  const spawn = room.spawn ?? [0, 0];
+  const early = reach(room, spawn);
+  const spots = reach(room, spawn, ["slide"]);
   const near = (list: { x: number; y: number }[], [c, r]: [number, number], by: number): boolean => list.some((s) => s.y === r * TILE && Math.abs(s.x - (c + 0.5) * TILE) < by);
   const right = (room.solid[0]?.length ?? 0) - 3;
   it("右の端まで行けて、そこから出発点へ戻れる", () => {
     expect(Math.max(...spots.map((s) => s.x)) / TILE).toBeGreaterThan(right);
     const back = reach(room, [right, 9], ["slide"]);
-    expect(Math.min(...back.map((s) => s.x)) / TILE).toBeLessThan(room.spawn[0]);
+    expect(Math.min(...back.map((s) => s.x)) / TILE).toBeLessThan(4);
   });
   it("昇降機の前に立てる", () => {
     expect(near(early, room.gate ?? [0, 0], 60)).toBe(true);

@@ -73,10 +73,15 @@ export interface InputFrame {
 }
 
 /** 前回の続き。無いものは初期値から始める */
-export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[] }
+export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[];
+  /** この部屋でもう倒した敵の番号 */
+  dead?: number[];
+  /** 前の部屋から引き継ぐ動き */
+  carry?: Partial<Pick<Player, "facing" | "vx" | "vy" | "stamina" | "mode" | "runTime" | "aim">>;
+}
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom"; item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "barrier" | "exit"; /** 品のID。exit では出口のID */ item: string }
 
 /** 音を鳴らすための出来事。1計算ごとに作り直す。v は強さ */
 export interface Cue { id: string; x: number; y: number; v: number }
@@ -146,7 +151,11 @@ export class World {
   /** 手の届く所にある品 */
   near: Drop | null = null;
   /** 目の前にある物。品が手元にあるときは、先に品を拾う */
-  spot: "gate" | "camp" | "crate" | null = null;
+  spot: "gate" | "camp" | "crate" | "barrier" | "locked" | null = null;
+  /** この部屋で倒した敵の番号 */
+  dead: number[];
+  /** 部屋を出た後。次の部屋に替わるまで、続けて知らせない */
+  private left = false;
   /** 覚えた探索スキル */
   readonly skills: Set<string>;
   events: WorldEvent[] = [];
@@ -168,9 +177,11 @@ export class World {
   constructor(readonly map: TileMap, readonly tune: PlayerTuning, private readonly defs: Record<string, EnemyDef> = {}, at?: WorldStart, private readonly loot?: LootData & { rng: Rng }) {
     this.gravity = (2 * tune.jumpHeight) / tune.jumpApexSec ** 2;
     this.jumpSpeed = (2 * tune.jumpHeight) / tune.jumpApexSec;
-    const spawn = { x: (map.room.spawn[0] + 0.5) * TILE, y: map.room.spawn[1] * TILE };
+    const cell = map.room.spawn ?? [1, map.room.exits?.[0]?.at ?? map.rows - 2];
+    const spawn = { x: (cell[0] + 0.5) * TILE, y: cell[1] * TILE };
     let start = spawn;
     this.skills = new Set(at?.skills);
+    this.dead = [...at?.dead ?? []];
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y) && at.y > 0 && at.y <= map.height
       && !map.overlaps({ ...at, w: tune.width, h: tune.slideH })) start = { x: at.x, y: at.y };
     this.player = {
@@ -185,6 +196,7 @@ export class World {
     if (at?.hp && at.hp > 0) this.player.hp = Math.min(tune.hpMax, at.hp);
     if (at?.ammo !== undefined) this.player.ammo = Math.max(0, Math.min(tune.magazine, at.ammo));
     if (at?.reserve !== undefined) this.player.reserve = Math.max(0, at.reserve);
+    if (at?.carry) Object.assign(this.player, at.carry);
     this.bag.push(...at?.bag ?? []);
     if (at?.drops) this.drops.push(...at.drops.map((d) => makeDrop(d.item, d.x, d.y)));
     else for (const s of map.room.loot ?? []) this.scatter(s.table, (s.at[0] + 0.5) * TILE, s.at[1] * TILE);
@@ -199,10 +211,11 @@ export class World {
   }
 
   private spawnEnemies(): void {
-    for (const e of this.map.room.enemies ?? []) {
+    for (const [slot, e] of (this.map.room.enemies ?? []).entries()) {
+      if (this.dead.includes(slot)) continue;
       const def = this.defs[e.id];
       if (!def) throw new Error(`敵の定義がありません: ${e.id}`);
-      this.enemies.push(createEnemy(e.id, def, (e.at[0] + 0.5) * TILE, e.at[1] * TILE));
+      this.enemies.push(createEnemy(e.id, def, (e.at[0] + 0.5) * TILE, e.at[1] * TILE, slot));
     }
   }
 
@@ -263,6 +276,11 @@ export class World {
     this.updateItems(input, dt);
     this.updateEnemies(dt);
     this.updateShots(dt);
+    const exit = this.left || !this.alive ? null : this.map.exitAt(p.x, p.y);
+    if (exit) {
+      this.left = true;
+      this.events.push({ type: "exit", item: exit });
+    }
   }
 
   private canStand(): boolean {
@@ -516,11 +534,12 @@ export class World {
     this.near = null;
     this.spot = null;
     if (!this.alive) return;
-    const { gate, safe, crate } = this.map.room;
+    const { gate, safe, crate, barrier } = this.map.room;
     const by = (at: [number, number] | undefined, reach: number): boolean => !!at && p.grounded && !p.sliding && Math.abs((at[0] + 0.5) * TILE - p.x) < reach && Math.abs(at[1] * TILE - p.y) < 1;
     if (by(gate, 60)) this.spot = "gate";
     else if (by(safe?.at, 80)) this.spot = "camp";
     else if (crate && !this.skills.has(crate.skill) && by(crate.at, 50)) this.spot = "crate";
+    else if (barrier && !this.map.barrierOpen && by(barrier.at, 64)) this.spot = barrier.from === (p.x > (barrier.at[0] + 0.5) * TILE ? "r" : "l") ? "barrier" : "locked";
     let best = Infinity;
     for (const d of this.drops) {
       const dx = Math.abs(d.x - p.x);
@@ -534,7 +553,7 @@ export class World {
       if (this.bag.length < this.tune.bagSize) this.pick(this.near);
       else this.events.push({ type: "noRoom", item: this.near.item });
     }
-    else if (input.use && this.spot) this.events.push({ type: this.spot, item: "" });
+    else if (input.use && this.spot && this.spot !== "locked") this.events.push({ type: this.spot, item: "" });
     if (input.heal) this.useItem(this.quickHeal());
   }
 
@@ -650,6 +669,7 @@ export class World {
     }
     this.cue(`${e.def.ai}.die`, e);
     this.kills++;
+    this.dead.push(e.slot);
     this.enemies = this.enemies.filter((o) => o !== e);
     if (this.target === e) this.target = null;
     const drop = this.loot?.foes[e.id];
@@ -684,7 +704,10 @@ export class World {
     const alive = this.alive && !this.hidden;
     const wait = this.map.room.respawnSec;
     this.emptySec = wait && this.enemies.length === 0 ? this.emptySec + dt : 0;
-    if (wait && this.emptySec > wait) this.spawnEnemies();
+    if (wait && this.emptySec > wait) {
+      this.dead = [];
+      this.spawnEnemies();
+    }
     for (const e of this.enemies) {
       if (e.burn > 0) {
         e.burn = Math.max(0, e.burn - dt);
@@ -697,6 +720,7 @@ export class World {
       }
       const { state, x } = e;
       const shot = stepEnemy(e, { x: p.x, y: p.y, h: p.h, alive }, this.map, dt);
+      e.x = Math.max(e.w / 2, Math.min(this.map.width - e.w / 2, e.x)); // 出口から外へは出ない
       if (e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(`${e.def.ai}.${e.state}`, e);
       if (e.def.ai === "dog" && e.grounded && Math.floor(e.x / DOG_STEP) !== Math.floor(x / DOG_STEP)) this.cue("dog.step", e);
       if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, pierce: 0, through: new Set() });

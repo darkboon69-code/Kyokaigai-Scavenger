@@ -180,3 +180,27 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 #forge-new { border-color: var(--lamp); }
 .forge-go { flex-wrap: nowrap; }
 .forge-go button { flex: 1; padding-inline: 4px; white-space: nowrap; }
+
+/* 地図。出入り口や印は、色だけでなく形と文字でも分かるようにする */
+.map-panel { width: min(760px, 100%); padding: 10px 14px; }
+.map-panel .head { display: flex; justify-content: space-between; align-items: center; }
+.map-panel h2 { display: inline; margin-right: 12px; }
+.map-box { margin: 6px 0; }
+.map { display: block; width: 100%; max-height: calc(100dvh - 150px); }
+.map .known { fill: #3a4447; stroke: #7b8a8c; stroke-width: .8; }
+.map .here { fill: #5c4c2c; stroke: var(--lamp); stroke-width: 1.2; }
+.map .unknown { fill: none; stroke: #6c787a; stroke-width: .7; stroke-dasharray: 2.5 2; }
+.map text { text-anchor: middle; font: 700 10px system-ui, sans-serif; fill: #8d999b; }
+.map .sign { font-size: 7.5px; fill: #14171a; }
+.map .door { fill: #cfd8d6; }
+.map .gate { fill: #ffd48f; } .map .camp { fill: #b9d3a3; }
+.map .off { fill: #8d999b; }
+.map .shut { fill: #e0644a; } .map .open { fill: none; }
+.map .me { fill: #fff; stroke: #14171a; }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.dot { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font: 700 10px system-ui, sans-serif; color: #14171a; }
+.dot.me { width: 10px; height: 10px; background: #fff; } .dot.gate { background: #ffd48f; } .dot.camp { background: #b9d3a3; }
+.dot.shut { width: 3px; border-radius: 0; background: #e0644a; } .dot.unknown { border: 1px dashed #6c787a; border-radius: 3px; color: #8d999b; }
+.hub-panel .head .from { flex: 1; margin: 0; flex-wrap: nowrap; }
+.hub-panel .head h2 { white-space: nowrap; }

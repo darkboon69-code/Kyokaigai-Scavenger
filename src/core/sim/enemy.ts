@@ -24,6 +24,8 @@ export type EnemyState = "idle" | "chase" | "windup" | "attack" | "recover";
 
 export interface Enemy extends Box {
   id: string;
+  /** 部屋の敵の一覧での番号 */
+  slot: number;
   def: EnemyDef;
   prevX: number; prevY: number;
   vx: number; vy: number;
@@ -52,9 +54,9 @@ const GRAVITY = 1700;
 /** 狙いを固定してから撃つまでの時間。見てから避けられるようにする */
 export const LOCK_SEC = 0.25;
 
-export function createEnemy(id: string, def: EnemyDef, x: number, y: number): Enemy {
+export function createEnemy(id: string, def: EnemyDef, x: number, y: number, slot = 0): Enemy {
   return {
-    id, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: -1, hp: def.hp,
+    id, slot, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: -1, hp: def.hp,
     state: "idle", time: 0, homeX: x, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0, burn: 0, burnPower: 0,
   };
 }

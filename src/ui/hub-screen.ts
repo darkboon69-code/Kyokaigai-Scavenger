@@ -35,7 +35,9 @@ type Face = 0 | 1 | 2 | 3; // 普通、笑顔、不機嫌、心配
 export interface HubActions {
   /** 何かが変わるたびに呼ぶ。保存に使う */
   changed(): void;
-  depart(plan: Plan): void;
+  depart(plan: Plan, gate: string): void;
+  /** 出撃地点に選べる昇降機 */
+  gates(): { id: string; name: string }[];
   toTitle(): void;
 }
 
@@ -45,6 +47,7 @@ export class HubScreen {
   private picked: string | null = null;
   /** 再構築に入れた素材 */
   private mats: string[] = [];
+  private from: string | null = null;
   private want: Partial<Record<Need, Pay>> = {};
   private say: { face: Face; text: string } | null = null;
   private readonly canvas = el("canvas", { class: "hub-room" });
@@ -387,13 +390,26 @@ export class HubScreen {
         b.setAttribute("aria-pressed", String(pay === o));
         return b;
       }))));
-    return this.frame(t("go.title", { day: hub.save.day }),
+    const gates = this.act.gates(), from = gates.find((g) => g.id === this.from) ?? gates[0];
+    // 出撃地は、昇降機が2つ以上使えるときだけ見出しの横で選ぶ
+    const pick = gates.length > 1 && el("div", { class: "row pays from" }, ...gates.map((g) => {
+      const b = button(g.name, () => { this.from = g.id; this.draw(); }, `from-${g.id}`, g === from ? "on" : "");
+      b.setAttribute("aria-pressed", String(g === from));
+      return b;
+    }));
+    const panel = this.frame(t("go.title", { day: hub.save.day }),
       el("div", { class: "hub-scroll wide" }, ...lines),
       el("div", { class: "line go-foot" },
         el("div", { class: "grow" },
           plan.rent > 0 && el("div", { id: "go-rent", class: "warnText" }, `${t("need.rent")}　${plan.rentLent ? t("go.lent", { n: plan.rent }) : `${plan.rent}C`}`),
           el("div", { id: "go-total" }, t("go.total", { n: plan.total, left: hub.save.credits - plan.total })),
           el("div", { class: "dim" }, t("go.body", { hp: tune.hpMax, stamina: tune.staminaMax, n: hub.save.pack.length, max: tune.bagSize, ammo: hub.save.ammo, ammoMax: hub.ammoMax() }))),
-        button(t("go.depart"), () => this.act.depart(plan), "btn-depart", "main")));
+        button(t("go.depart"), () => this.act.depart(plan, from?.id ?? ""), "btn-depart", "main")));
+    if (pick) {
+      pick.setAttribute("role", "group");
+      pick.setAttribute("aria-label", t("go.from"));
+      panel.querySelector(".head h2")?.after(pick);
+    }
+    return panel;
   }
 }

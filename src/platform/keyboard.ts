@@ -11,10 +11,11 @@ export class Keyboard {
   private readonly pressed = new Set<ButtonId>();
   enabled = false;
 
-  constructor(target: Window, onEscape: () => void, onBag: () => void) {
+  constructor(target: Window, onEscape: () => void, onBag: () => void, onMap: () => void) {
     target.addEventListener("keydown", (e) => {
       if (e.code === "Escape") return onEscape();
       if (e.code === "KeyI" && !(e.target as Element).closest?.("textarea")) return e.repeat ? undefined : onBag();
+      if (e.code === "KeyM" && !(e.target as Element).closest?.("textarea")) return e.repeat ? undefined : onMap();
       if (!this.enabled || !(e.code in BUTTONS || e.code in AXES)) return;
       e.preventDefault();
       const id = BUTTONS[e.code];

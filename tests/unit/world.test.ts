@@ -210,7 +210,7 @@ describe("射撃としゃがみ", () => {
 describe("再開位置", () => {
   it("壁の中や部屋の外なら、出現位置に戻す", () => {
     const map = new TileMap(testRoom as unknown as RoomData);
-    const spawnX = (map.room.spawn[0] + 0.5) * TILE;
+    const spawnX = ((map.room.spawn?.[0] ?? 0) + 0.5) * TILE;
     for (const at of [{ x: 10, y: 400 }, { x: -500, y: 100 }, { x: NaN, y: 100 }, { x: 200, y: 99_999 }]) expect(new World(map, tuning, defs, at).player.x).toBe(spawnX);
     expect(new World(map, tuning, defs, { x: 200, y: 384 }).player.x).toBe(200);
   });

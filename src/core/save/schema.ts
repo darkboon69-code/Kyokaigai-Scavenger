@@ -1,5 +1,5 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface Affix { id: string; value: number }
 /** 再構築の結果。等級と特性 */
@@ -7,13 +7,15 @@ export interface Roll { rarity: number; affixes: Affix[] }
 /** pending は、採用するか決めていない再構築の結果。pity は逸品以上が出なかった回数 */
 export interface GearItem extends Roll { def: string; level: number; pity: number; pending: Roll | null }
 
-/** 出撃中の中断データ。drops が null なら、部屋の品をまだ並べていない */
-export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; bag: string[]; drops: { item: string; x: number; y: number }[] | null; hungry: boolean; thirsty: boolean; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean }
+/** 部屋の状態。落ちている品と、倒した敵の番号 */
+export interface RoomState { drops: { item: string; x: number; y: number }[]; dead: number[] }
+/** 出撃中の中断データ。rooms にない部屋は、この出撃でまだ入っていない */
+export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; bag: string[]; rooms: Record<string, RoomState>; hungry: boolean; thirsty: boolean; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean }
 
 const DROP = { item: "", x: 0, y: 0 };
 const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, bag: [], hungry: false, thirsty: false, rested: false })
   && (v as RunState).bag.every((id) => typeof id === "string")
-  && ((v as RunState).drops === null || (Array.isArray((v as RunState).drops) && (v as RunState).drops!.every((d) => sameShape(d, DROP))));
+  && isObj((v as RunState).rooms) && Object.values((v as RunState).rooms).every((r) => sameShape(r, { drops: [], dead: [] }) && r.drops.every((d) => sameShape(d, DROP)) && r.dead.every((n) => Number.isInteger(n)));
 
 export interface SaveData {
   day: number;

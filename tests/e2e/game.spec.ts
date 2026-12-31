@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; camps: Record<string, { slots: number; items: string[] }> }
+interface State { room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -98,7 +98,7 @@ test("閉じて開き直しても、場所と起動回数が残る", async ({ pa
   await open(page);
   await start(page);
   await page.keyboard.down("d");
-  await expect.poll(async () => (await state(page)).x).toBeGreaterThan(300);
+  await expect.poll(async () => (await state(page)).x).toBeGreaterThan(500);
   await page.keyboard.up("d");
   await page.keyboard.press("Escape");
   await expect(page.locator("#btn-resume")).toBeVisible();
@@ -146,11 +146,10 @@ test("段差を越えて進み、敵を倒せる", async ({ page }) => {
 
 test("倒れると荷物を失い、やり直せる", async ({ page }) => {
   const data = newSave(1);
-  data.run = { room: "test_p0", x: 1700, y: 384, hp: 8, ammo: 12, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false, rested: false };
+  data.run = { room: "r1_street", x: 1000, y: 384, hp: 8, ammo: 12, bag: ["itm_can", "itm_copper"], rooms: {}, hungry: false, thirsty: false, rested: false };
   const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
   await page.addInitScript((v) => localStorage.setItem("kyokaigai:auto:a", v), text);
   await open(page);
-  const all = (await state(page)).enemies;
   await start(page);
   await expect(page.locator("#btn-retry")).toBeVisible({ timeout: 20_000 }); // 野犬の前に立ち続ける
   expect((await state(page)).day).toBe(2);
@@ -159,14 +158,14 @@ test("倒れると荷物を失い、やり直せる", async ({ page }) => {
   expect((await state(page)).mode).toBe("hub");
   await depart(page);
   const s = await state(page);
-  expect([s.mode, s.hp, s.enemies, s.bag]).toEqual(["play", 100, all, []]);
+  expect([s.mode, s.hp, s.room, s.bag]).toEqual(["play", 100, "r1_start", []]);
   await page.waitForTimeout(500);
   expect((await state(page)).mode).toBe("play");
 });
 
 test("帰還して売り、設備を強化し、荷造りして次の日に出る", async ({ page }) => {
   await seed(page, (d) => {
-    d.run = { room: "test_p0", x: 2410, y: 384, hp: 70, ammo: 12, bag: ["itm_can", "itm_can", "rel_plush", "itm_cloth", "itm_cloth", "itm_cloth", "use_bandage"], drops: [], hungry: false, thirsty: false, rested: false };
+    d.run = { room: "r1_start", x: 304, y: 384, hp: 70, ammo: 12, bag: ["itm_can", "itm_can", "rel_plush", "itm_cloth", "itm_cloth", "itm_cloth", "use_bandage"], rooms: {}, hungry: false, thirsty: false, rested: false };
   });
   await start(page);
   await page.keyboard.press("e");
@@ -244,7 +243,7 @@ test("弾は減ったまま残り、店と作業台で補充できる。弾帯�
 });
 
 test("近接に切り替えて、弾を使わずに敵を倒せる", async ({ page }) => {
-  await seed(page, (d) => { d.run = { room: "test_p0", x: 1700, y: 384, hp: 100, ammo: 12, bag: [], drops: [], hungry: false, thirsty: false, rested: false }; });
+  await seed(page, (d) => { d.run = { room: "r1_street", x: 1000, y: 384, hp: 100, ammo: 12, bag: [], rooms: {}, hungry: false, thirsty: false, rested: false }; });
   await start(page);
   const [x, y] = await centerOf(page, "#pad-swap");
   await touch(page, "pointerdown", 1, x, y);
@@ -255,14 +254,14 @@ test("近接に切り替えて、弾を使わずに敵を倒せる", async ({ pa
   expect(await state(page)).toMatchObject({ rounds: 50, shots: 0, weapon: "melee" });
 });
 
-const atCamp = (x: number, bag: string[], hp = 40): SaveData["run"] => ({ room: "test_p0", x, y: 288, hp, ammo: 5, bag, drops: [], hungry: false, thirsty: false, rested: false });
+const atCamp = (x: number, bag: string[], hp = 40): SaveData["run"] => ({ room: "r1_office", x, y: 384, hp, ammo: 5, bag, rooms: {}, hungry: false, thirsty: false, rested: false });
 
 for (const [width, height] of [[844, 390], [568, 320]] as const) {
   test(`簡易拠点を設営し、休み、預け、弾をそろえる（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await seed(page, (d) => {
       d.ammo = 10; d.credits = 500; d.melees = ["mel_pipe", "mel_knife"];
-      d.run = atCamp(3344, ["itm_can", "itm_lighter", "rel_camera", "use_campkit", ...Array.from({ length: 8 }, () => "itm_cloth")]);
+      d.run = atCamp(688, ["itm_can", "itm_lighter", "rel_camera", "use_campkit", ...Array.from({ length: 8 }, () => "itm_cloth")]);
     });
     const seen = async (...ids: string[]): Promise<void> => { for (const id of ids) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 }); };
     await start(page);
@@ -297,7 +296,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 }
 
 test("キットがなければ設営できない。倒れても、預けた品と覚えた技は残る", async ({ page }) => {
-  await seed(page, (d) => { d.run = atCamp(3344, []); });
+  await seed(page, (d) => { d.run = atCamp(688, []); });
   await start(page);
   await page.keyboard.press("e");
   await expect(page.locator("#btn-build")).toBeDisabled();
@@ -305,21 +304,93 @@ test("キットがなければ設営できない。倒れても、預けた品�
 
   await seed(page, (d) => {
     d.skills = ["slide"]; d.world.camps.r1_safe_a = { slots: 8, items: ["rel_watch"] };
-    d.run = { ...atCamp(1700, ["itm_can"], 8)!, y: 384 };
+    d.run = { ...atCamp(1000, ["itm_can"], 8)!, room: "r1_street" };
   });
   await start(page);
   await page.locator("#btn-retry").click({ timeout: 20_000 });
   expect(await state(page)).toMatchObject({ mode: "hub", stored: {}, skills: ["slide"], camps: { r1_safe_a: { items: ["rel_watch"] } } });
 });
 
+const run = (room: string, x: number, y = 384, more: Partial<NonNullable<SaveData["run"]>> = {}): SaveData["run"] => ({ ...atCamp(x, [], 100)!, room, y, ...more });
+
+test("隣の部屋へ歩いて移り、倒した敵と置いた品は、戻っても開き直しても変わらない", async ({ page }) => {
+  await seed(page, (d) => { d.run = run("r1_start", 1300, 384, { rooms: { r1_start: { drops: [{ item: "rel_camera", x: 800, y: 384 }], dead: [] }, r1_street: { drops: [], dead: [0, 2] } } }); });
+  await start(page);
+  await page.keyboard.down("d");
+  await expect.poll(async () => (await state(page)).room).toBe("r1_street");
+  await page.keyboard.up("d");
+  await expect(page.locator("#hud-toast")).toHaveText("シャッター通り");
+  let s = await state(page);
+  expect(s).toMatchObject({ enemies: 1, drops: 0, visited: ["r1_street"], missing: [] });
+  expect(s.x).toBeLessThan(200);
+  await page.reload();
+  await start(page);
+  expect(await state(page)).toMatchObject({ room: "r1_street", enemies: 1 });
+  await page.keyboard.down("a");
+  await expect.poll(async () => (await state(page)).room).toBe("r1_start");
+  await page.keyboard.up("a");
+  s = await state(page);
+  expect(s.drops).toBe(1);
+  expect(s.x).toBeGreaterThan(1200);
+});
+
+test("奥の昇降機に着くと開通し、次の出撃地に選べる", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await seed(page, (d) => { d.run = run("r1_north", 650); });
+  await start(page);
+  await expect.poll(async () => (await state(page)).gates).toEqual(["r1_gate_b"]);
+  await expect(page.locator("#hud-toast")).toContainText("昇降機が開通した");
+  await page.keyboard.press("e");
+  await page.locator("#btn-next").click();
+  await page.locator("#btn-go").click();
+  await expect(page.locator("#from-r1_gate_a")).toHaveAttribute("aria-pressed", "true");
+  for (const id of ["from-r1_gate_b", "btn-back", "pay-power-free", "btn-depart"]) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 });
+  await page.locator("#from-r1_gate_b").click();
+  await page.locator("#btn-depart").click();
+  expect(await state(page)).toMatchObject({ mode: "play", room: "r1_north", day: 2 });
+});
+
+test("格子戸は決まった側からだけ開き、開いた近道は残る", async ({ page }) => {
+  await seed(page, (d) => { d.run = run("r1_office", 230); });
+  await start(page);
+  await expect(page.locator("#hud-near")).toContainText("こちら側からは開かない");
+  await page.keyboard.press("e");
+  expect((await state(page)).opened).toEqual([]);
+  await seed(page, (d) => { d.run = run("r1_office", 314); });
+  await start(page);
+  await page.keyboard.press("e");
+  await expect.poll(async () => (await state(page)).opened).toEqual(["r1_short_a"]);
+  await page.keyboard.down("a");
+  await expect.poll(async () => (await state(page)).room).toBe("r1_plaza");
+  await page.keyboard.up("a");
+  expect((await state(page)).y).toBe(160);
+});
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`地図に、歩いた部屋とその先だけが出る（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => { d.world.visitedRooms = ["r1_start", "r1_street", "r1_plaza"]; d.run = run("r1_plaza", 800); });
+    await start(page);
+    await page.locator("#btn-map").click();
+    await expect(page.locator("#map-here")).toContainText("自販機の広場　歩いた部屋 3/12");
+    await expect(page.locator(".map .known, .map .here")).toHaveCount(3);
+    await expect(page.locator(".map .unknown")).toHaveCount(3);
+    for (const sel of ["#btn-map-close", ".map", ".legend"]) await expect(page.locator(sel)).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#btn-map-close").click();
+    expect((await state(page)).mode).toBe("play");
+  });
+}
+
 test("膝当てを手に入れると、指の操作で狭い通路を滑り抜けられる", async ({ page }) => {
-  await seed(page, (d) => { d.run = atCamp(3568, [], 100); });
+  await seed(page, (d) => { d.run = { ...atCamp(144, [], 100)!, room: "r1_apt2", y: 736 }; });
   await start(page);
   await page.keyboard.press("e");
   await expect(page.locator("#screen")).toContainText("補強した膝当てを手に入れた");
   await page.locator("#btn-learned").click();
   expect((await state(page)).skills).toEqual(["slide"]);
   await expect(page.locator("#pad-use")).toBeHidden();
+  await seed(page, (d) => { d.skills = ["slide"]; d.run = { ...atCamp(58 * 32, [], 100)!, room: "r1_tunnel", y: 18 * 32 }; });
+  await start(page);
   const [x, y] = await centerOf(page, "#pad-dodge");
   await touch(page, "pointerdown", 1, 150, 250);
   await touch(page, "pointermove", 1, 200, 300);
@@ -327,7 +398,7 @@ test("膝当てを手に入れると、指の操作で狭い通路を滑り抜�
     await touch(page, "pointerdown", 2, x, y);
     await touch(page, "pointerup", 2, x, y);
     return (await state(page)).x / 32;
-  }, { timeout: 10_000 }).toBeGreaterThan(121);
+  }, { timeout: 10_000 }).toBeGreaterThan(72);
 });
 
 for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] as const) {
@@ -376,7 +447,7 @@ test("品を拾い、荷物の画面で見て、置ける。開き直しても�
   await start(page);
   await expect(page.locator("#pad-use")).toBeHidden();
   await page.keyboard.down("d");
-  await expect.poll(async () => (await state(page)).near).not.toBeNull();
+  await page.waitForFunction(() => (window as unknown as { kyokaigai: { state: { near: string | null } } }).kyokaigai.state.near !== null); // 通り過ぎないよう、毎フレーム見る
   await page.keyboard.up("d");
   await expect(page.locator("#hud-near")).toBeVisible();
   await touch(page, "pointerdown", 1, 150, 200); // スティックを下へ倒して拾う
@@ -405,7 +476,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
   test(`満杯で拾うと入れ替えになり、品の数は変わらない（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const data = newSave(1);
-    data.run = { room: "test_p0", x: 200, y: 384, hp: 60, ammo: 12, bag: Array.from({ length: 12 }, () => "itm_can"), drops: [{ item: "rel_camera", x: 200, y: 384 }], hungry: false, thirsty: false, rested: false };
+    data.run = { room: "r1_start", x: 200, y: 384, hp: 60, ammo: 12, bag: Array.from({ length: 12 }, () => "itm_can"), rooms: { r1_start: { drops: [{ item: "rel_camera", x: 200, y: 384 }], dead: [] } }, hungry: false, thirsty: false, rested: false };
     const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
     await page.addInitScript((v) => localStorage.setItem("kyokaigai:auto:a", v), text);
     await open(page);

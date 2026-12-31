@@ -369,6 +369,7 @@ for (const [id, b] of Object.entries(recipe.back)) {
   await sharp(out, { raw: { width: img.w, height: img.h, channels: 4 } }).webp({ quality: 78, alphaQuality: 90, effort: 6 }).toFile(`assets/${id}.webp`);
 }
 await sharp(`${RAW}/TL-R1-GND.jpg`).resize(512, 512).webp({ quality: 80, effort: 6 }).toFile("assets/TL-R1-GND.webp");
+await sharp(`${RAW}/TL-R1-WAL.jpg`).resize(512, 512).webp({ quality: 72, effort: 6 }).toFile("assets/TL-R1-WAL.webp");
 
 // 地面の端、足場、小物、昇降機
 const tiles = [], keyed = {};

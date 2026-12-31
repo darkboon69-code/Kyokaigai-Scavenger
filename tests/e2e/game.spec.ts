@@ -149,8 +149,11 @@ test("昇降機から帰還すると、荷物が倉庫に入り、次の日に�
   const data = newSave(1);
   data.run = { room: "test_p0", x: 2410, y: 384, hp: 70, ammo: 12, bag: ["itm_can", "itm_can", "rel_plush"], drops: [] };
   const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
-  await page.addInitScript((v) => { if (!localStorage.length) localStorage.setItem("kyokaigai:auto:a", v); }, text);
   await open(page);
+  // 開くたびに仕込むと帰還後の保存を上書きするので、最初に1度だけ置き換えて開き直す
+  await page.evaluate((v) => { localStorage.clear(); localStorage.setItem("kyokaigai:auto:a", v); }, text);
+  await page.reload();
+  await expect(page.locator("#btn-start")).toBeVisible({ timeout: 30_000 });
   await start(page);
   const [x, y] = await centerOf(page, "#pad-use");
   await touch(page, "pointerdown", 1, x, y);

@@ -8,6 +8,9 @@ export interface EnemyDef {
   w: number; h: number; hp: number;
   /** 弱点の四角 [x, y, 幅, 高さ]。右向き、足元の中央が原点 */
   weak: [number, number, number, number];
+  /** 予備動作と攻撃で頭の位置が変わる敵の弱点 */
+  weakWindup?: [number, number, number, number];
+  weakAttack?: [number, number, number, number];
   sight: number; walk: number; speed: number;
   /** この距離まで近づくと攻撃に移る */
   near: number;
@@ -53,7 +56,7 @@ export function createEnemy(id: string, def: EnemyDef, x: number, y: number): En
 }
 
 export function weakRect(e: Enemy): Rect {
-  const [x, y, w, h] = e.def.weak;
+  const [x, y, w, h] = (e.state === "windup" && e.def.weakWindup) || (e.state === "attack" && e.def.weakAttack) || e.def.weak;
   const x0 = e.facing === 1 ? e.x + x : e.x - x - w;
   return { x0, y0: e.y + y, x1: x0 + w, y1: e.y + y + h };
 }
@@ -91,7 +94,8 @@ function stepDog(e: Enemy, t: Target, map: TileMap, dt: number): null {
   if (e.state === "idle") {
     if (Math.abs(e.x - e.homeX) > 90) e.facing = e.x > e.homeX ? -1 : 1;
     else if (e.grounded && !hasFloor(e, e.facing, map)) e.facing = e.facing === 1 ? -1 : 1;
-    e.vx = e.facing * d.walk;
+    // 立ち止まって様子を見ては、少し走る
+    e.vx = e.time % 3 > 2.3 ? e.facing * d.walk : 0;
   } else if (e.state === "chase") {
     const gap = Math.abs(t.x - e.x);
     if (gap > 12) e.facing = towards(e, t);

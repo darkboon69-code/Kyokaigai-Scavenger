@@ -1,18 +1,24 @@
-import { Container, Graphics, Text } from "pixi.js";
+import type { Texture } from "pixi.js";
+import { Container, Graphics, Sprite, Text } from "pixi.js";
 import type { Enemy } from "../core/sim/enemy";
 import { LOCK_SEC, weakRect } from "../core/sim/enemy";
 import type { World } from "../core/sim/world";
+import { FOE_DENSITY, FOE_FRAMES, dogFrame, hasFoeArt } from "./foe-pose";
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** 敵の表示。素材が届くまでは、動きと弱点が分かる仮の図形で描く。 */
+/** 敵の表示。素材のない敵は、動きと弱点が分かる仮の図形で描く。 */
 export class FoeView {
   readonly root = new Container();
   private readonly shapes = new Graphics();
   private readonly labels = new Map<Enemy, Text>();
+  private readonly sprites = new Map<Enemy, { body: Sprite; flash: Sprite }>();
+  private readonly art = new Container();
+  /** 「ID.コマ番号」の絵 */
+  readonly textures = new Map<string, Texture>();
 
   constructor() {
-    this.root.addChild(this.shapes);
+    this.root.addChild(this.art, this.shapes);
   }
 
   render(world: World, alpha: number): void {
@@ -21,20 +27,30 @@ export class FoeView {
       label.destroy();
       this.labels.delete(e);
     }
+    for (const [e, s] of this.sprites) if (!world.enemies.includes(e)) {
+      s.body.destroy();
+      s.flash.destroy();
+      this.sprites.delete(e);
+    }
     for (const e of world.enemies) {
       const x = Math.round(lerp(e.prevX, e.x, alpha));
       const y = Math.round(lerp(e.prevY, e.y, alpha));
       const warn = e.state === "windup";
-      const color = e.flash > 0 ? 0xffffff : warn ? 0xc9743a : e.def.ai === "dog" ? 0x6d5b49 : 0x5d6a70;
-      const line = { width: 2, color: warn ? 0xffd27a : 0x24211d };
-      if (e.def.ai === "dog") this.dog(g, e, x, y, color, line);
-      else this.drone(g, e, x, y, color, line, world);
-
+      const art = hasFoeArt(e.id) && this.textures.size > 0;
+      const top = art ? (FOE_FRAMES[`${e.id}.0`]?.[5] ?? 0) / FOE_DENSITY : e.h;
       const w = weakRect(e);
-      g.roundRect(w.x0 - e.x + x + 6, w.y0 - e.y + y + 6, w.x1 - w.x0 - 12, w.y1 - w.y0 - 12, 5).fill({ color: 0xe8b04c, alpha: 0.75 });
-      if (e.hp < e.def.hp) g.rect(x - 24, y - e.h - 16, 48, 5).fill(0x1c1c1c).rect(x - 23, y - e.h - 15, (46 * e.hp) / e.def.hp, 3).fill(0xd0603f);
-      if (warn) g.rect(x - 2, y - e.h - 40, 5, 13).fill(0xffd27a).rect(x - 2, y - e.h - 24, 5, 4).fill(0xffd27a);
-      if (world.target === e) this.mark(g, x, y - e.h / 2, e.w / 2 + 6, e.h / 2 + 6);
+      if (art) this.picture(e, x, y, warn);
+      else {
+        const color = e.flash > 0 ? 0xffffff : warn ? 0xc9743a : e.def.ai === "dog" ? 0x6d5b49 : 0x5d6a70;
+        const line = { width: 2, color: warn ? 0xffd27a : 0x24211d };
+        if (e.def.ai === "dog") this.dog(g, e, x, y, color, line);
+        else this.drone(g, e, x, y, color, line, world);
+        g.roundRect(w.x0 - e.x + x + 6, w.y0 - e.y + y + 6, w.x1 - w.x0 - 12, w.y1 - w.y0 - 12, 5).fill({ color: 0xe8b04c, alpha: 0.75 });
+      }
+      if (e.hp < e.def.hp) g.rect(x - 24, y - top - 16, 48, 5).fill(0x1c1c1c).rect(x - 23, y - top - 15, (46 * e.hp) / e.def.hp, 3).fill(0xd0603f);
+      if (warn) g.rect(x - 2, y - top - 40, 5, 13).fill(0xffd27a).rect(x - 2, y - top - 24, 5, 4).fill(0xffd27a);
+      if (world.target === e) this.mark(g, x, y - top / 2, e.w / 2 + (art ? 18 : 6), top / 2 + 6);
+      if (art) continue;
 
       let label = this.labels.get(e);
       if (!label) {
@@ -45,6 +61,28 @@ export class FoeView {
       }
       label.position.set(x, y + 3);
     }
+  }
+
+  private picture(e: Enemy, x: number, y: number, warn: boolean): void {
+    let s = this.sprites.get(e);
+    if (!s) {
+      s = { body: new Sprite(), flash: new Sprite() };
+      s.flash.blendMode = "add"; // 当たった瞬間だけ、同じ絵を重ねて明るくする
+      this.art.addChild(s.body, s.flash);
+      this.sprites.set(e, s);
+    }
+    const name = `${e.id}.${dogFrame(e)}`;
+    const f = FOE_FRAMES[name];
+    const texture = this.textures.get(name);
+    if (!f || !texture) return;
+    for (const p of [s.body, s.flash]) {
+      p.texture = texture;
+      p.pivot.set(f[4], f[5]);
+      p.scale.set(e.facing / FOE_DENSITY, 1 / FOE_DENSITY);
+      p.position.set(x, y);
+    }
+    s.body.tint = warn ? 0xffc890 : 0xffffff;
+    s.flash.visible = e.flash > 0;
   }
 
   private dog(g: Graphics, e: Enemy, x: number, y: number, color: number, line: { width: number; color: number }): void {

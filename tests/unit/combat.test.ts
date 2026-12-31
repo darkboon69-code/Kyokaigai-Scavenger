@@ -57,6 +57,15 @@ describe("自動照準", () => {
       expect(w.target).toBeNull();
     }
   });
+  it("段差の真下にいる敵も、狙いがぶれずに当たる", () => {
+    const ledge = FLAT.map((l, i) => (i >= 9 && i < 12 ? "#".repeat(22) + l.slice(22) : l));
+    for (const x of [23, 24, 25]) {
+      const w = still(make([[DOG, x, 12]], [21, 9], ledge));
+      const e = first(w);
+      run(w, 60, { fire: true }, () => { if (e.hp > 0) expect(w.target).toBe(e); });
+      expect(e.hp).toBeLessThan(e.def.hp);
+    }
+  });
   it("後ろにしか敵がいなければ、そちらを向いたまま後ずさりする", () => {
     const w = still(make([[DOG, 16, 12]]));
     const x = w.player.x;
@@ -105,8 +114,9 @@ describe("武器", () => {
   });
   it("銃口より内側に入られても当たる", () => {
     const w = still(make([[DOG, 21, 12]]));
+    const e = first(w);
     run(w, 40, { fire: true }); // 銃を下へ向ける時間を含む
-    expect(first(w).hp).toBeLessThan(first(w).def.hp);
+    expect(e.hp).toBeLessThan(e.def.hp);
   });
   it("弱点に当てると傷が大きい", () => {
     const w = still(make([[DOG, 26, 12]]));
@@ -122,6 +132,16 @@ describe("武器", () => {
     o.def = { ...o.def, weak: [0, -500, 1, 1] };
     run(v, 40, { fire: true });
     expect((max - e.hp) / (max - o.hp)).toBeCloseTo(tuning.weakRate, 5);
+  });
+  it("体の判定より上へ出ている頭にも当たる", () => {
+    const w = still(make([[DOG, 26, 12]]));
+    const e = first(w);
+    e.facing = -1;
+    e.vx = 0;
+    // 胴の上（高さ60）と頭のてっぺん（高さ74）の間を水平に通す
+    w.bullets.push({ x: e.x - 100, y: e.y - 68, prevX: e.x - 100, prevY: e.y - 68, vx: 900, vy: 0, left: 300, damage: 10, hostile: false });
+    run(w, 10);
+    expect(e.def.hp - e.hp).toBeCloseTo(10 * tuning.weakRate, 5);
   });
   it("倒すと消え、撃破数が増える", () => {
     const w = still(make([[DOG, 26, 12]]));

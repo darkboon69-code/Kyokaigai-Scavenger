@@ -30,8 +30,9 @@ export function pickTarget(q: AimQuery, enemies: Enemy[], map: TileMap): Enemy |
     const dist = Math.hypot(e.x - q.x, cy - q.y);
     if (dist > q.range + e.w / 2) continue;
     const deg = angleTo(q.x, q.y, e);
-    // 足元に入り込んだ敵は、銃を向けきれなくても標的にする
-    if (Math.abs(deg) > (dist < 110 ? 90 : q.maxDeg)) continue;
+    // 中心へ向けきれなくても、体の遠い側に弾が届くなら標的にする。足元に入り込んだ敵も同じ
+    const edge = (Math.atan2(Math.abs(q.y - cy), Math.abs(e.x - q.x) + e.w / 2 - 6) * 180) / Math.PI;
+    if (dist >= 110 && edge > q.maxDeg) continue;
     const behind = (e.x - q.x) * q.side < 0;
     if (q.stick !== null && (behind || Math.abs(q.stick - deg) > IGNORE_DEG)) continue;
     if (map.raycast(q.x, q.y, e.x, cy)) continue;

@@ -1,5 +1,6 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, Graphics, Mesh, MeshGeometry, Rectangle, Sprite, Texture } from "pixi.js";
+import foeAtlas from "../../assets/foes.json";
 import atlas from "../../assets/player.json";
 import manifest from "../data/assets.json";
 import type { World } from "../core/sim/world";
@@ -11,6 +12,7 @@ import { loadBitmap } from "../platform/assets";
 import type { Joint, Point } from "./bend";
 import { bendPoint } from "./bend";
 import { FoeView } from "./foe-view";
+import { hasFoeArt } from "./foe-pose";
 import { choosePose } from "./pose";
 
 type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
@@ -68,6 +70,13 @@ export class GameView {
       source.scaleMode = "linear"; // 2倍の細かさで持つ絵を、傾けながら縮めて描く
       for (const [name, [x, y, w, h]] of Object.entries(FRAMES))
         this.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
+    }
+    const foes = await loadBitmap("foes.webp");
+    if (foes) {
+      const source = Texture.from(foes).source;
+      source.scaleMode = "linear";
+      for (const [name, [x, y, w, h]] of Object.entries(foeAtlas.frames as unknown as Record<string, Frame>))
+        this.foes.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
     }
     const bg = await loadBitmap("bg-test.webp");
     if (bg) {
@@ -143,7 +152,7 @@ export class GameView {
       } else if (kind === "=") edges.rect(c * TILE, r * TILE, TILE, 6).fill(0x8c5a3a).rect(c * TILE, r * TILE, TILE, 2).fill(0xc08a5a);
     }
     this.world.addChild(edges, this.foes.root, this.hero, this.shots);
-    for (const e of world.enemies) if (!this.textures.has(e.id)) this.missing.add(e.id);
+    for (const e of world.enemies) if (!hasFoeArt(e.id)) this.missing.add(e.id);
     this.camX = NaN;
   }
 

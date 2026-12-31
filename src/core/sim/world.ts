@@ -123,10 +123,10 @@ export class World {
   }
 
   /** 上半身の傾きを含めた肩の位置 */
-  shoulder(): { x: number; y: number } {
+  shoulder(aim = this.player.aim): { x: number; y: number } {
     const p = this.player;
     const k = this.tune;
-    const [dx, dy] = turnUp(-k.waistX, -k.waistUp, p.aim * k.leanRatio);
+    const [dx, dy] = turnUp(-k.waistX, -k.waistUp, aim * k.leanRatio);
     return { x: p.x + (k.waistX + dx) * p.facing, y: p.y - (p.crouching ? k.shoulderCrouch : k.shoulderStand) + k.waistUp + dy };
   }
 
@@ -248,7 +248,7 @@ export class World {
     let want = !input.fire || (p.crouching && stick < 0) ? 0 : Math.sign(stick) * bent;
     this.target = null;
     if (input.fire && !this.dodging) {
-      const from = this.shoulder();
+      const from = this.shoulder(0); // 傾きで肩が動いても、標的の選び方が揺れないようにする
       const side = Math.abs(input.x) < 0.2 ? p.facing : input.x > 0 ? 1 : -1;
       const tilt = bent === 0 || (p.crouching && stick < 0) ? null : want;
       this.target = pickTarget({ ...from, range: k.bulletRange, maxDeg: k.aimMaxDeg, side, stick: tilt, current: before }, this.enemies, this.map);
@@ -302,8 +302,9 @@ export class World {
     let first: Enemy | null = null;
     let at = Infinity;
     for (const e of this.enemies) {
-      const t = segmentRect(x0, y0, x1, y1, rectOf(e));
-      if (t !== null && t < at) {
+      // 頭は体の判定より前や上へ出ているので、弱点にも当たる
+      const t = Math.min(segmentRect(x0, y0, x1, y1, rectOf(e)) ?? Infinity, segmentRect(x0, y0, x1, y1, weakRect(e)) ?? Infinity);
+      if (t < at) {
         at = t;
         first = e;
       }

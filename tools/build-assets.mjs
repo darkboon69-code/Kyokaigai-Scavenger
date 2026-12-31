@@ -207,6 +207,19 @@ const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [
 }]));
 await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, joints, suits, weapons, frames: atlas.frames }) + "\n");
 
+// 敵：コマの同じ位置を足元の基準にして、並び順のまま切り出す
+const foes = [];
+for (const [id, f] of Object.entries(recipe.foes)) {
+  const img = keyGreen(await load(id)), w = Math.floor(img.w / f.cols), h = Math.floor(img.h / f.rows);
+  for (let i = 0; i < f.cols * f.rows; i++) {
+    const cell = crop(img, (i % f.cols) * w, Math.floor(i / f.cols) * h, w, h);
+    foes.push({ name: `${id}.${i}`, img: render(cell, f.at, f.scale * D, 0, f.size * D, f.foot[0] * D, f.foot[1] * D) });
+  }
+}
+const foeAtlas = pack(foes, 1024);
+await sharp(foeAtlas.buf, { raw: { width: foeAtlas.width, height: foeAtlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/foes.webp");
+await writeFile("assets/foes.json", JSON.stringify({ size: [foeAtlas.width, foeAtlas.height], density: D, frames: foeAtlas.frames }) + "\n");
+
 // 操作テスト用の仮背景。ST-00 から人物のいない範囲を取り、淡くする
 const bg = await sharp(`${RAW}/ST-00.png`).extract({ left: 560, top: 315, width: 784, height: 441 }).resize(768, 432).modulate({ saturation: 0.55 }).removeAlpha().raw().toBuffer();
 const haze = [168, 166, 152];

@@ -48,7 +48,12 @@ for (const suit of Object.keys(atlas.suits)) {
   need(split.filter((n) => n.includes("-ACT.")).length === 7, `${suit}: ACT.0〜5 と 7 の支点が必要です`);
   for (const [id, w] of Object.entries(atlas.weapons)) for (const n of [id, `${suit}-ARM.${w.near}`, `${suit}-ARM.${w.far}`]) has(n);
 }
-for (const f of ["player.webp", "bg-test.webp"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
+const foeFrames = json("assets/foes.json").frames;
+for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {
+  need(id in foes, `foes.json: ${id} の定義がありません`);
+  for (let i = 0; i < 8; i++) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
+}
+for (const f of ["player.webp", "foes.webp", "bg-test.webp"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`データ検査 OK（素材 ${assets.length} 件、文言 ${Object.keys(texts).length} 件）`);

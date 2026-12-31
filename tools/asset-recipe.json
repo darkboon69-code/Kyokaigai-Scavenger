@@ -1,4 +1,7 @@
 {
+  "foes": {
+    "EN-R1-01": { "cols": 4, "rows": 2, "at": [302, 590], "scale": 0.2056, "size": 180, "foot": [78, 130] }
+  },
   "playerHeight": 120,
   "density": 2,
   "sourceHeight": 325,

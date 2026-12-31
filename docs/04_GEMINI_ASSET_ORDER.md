@@ -254,7 +254,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | :--- | :--- | :--- | :-- | :--- |
 | `EN-R1-01` | G42・KG | 160×160 | B1 | ordinary lean stray dog, dusty tan-brown fur, worn red collar, realistic animal, not a monster (野犬。変異野犬から描き直し。文は [`gemini/BAG-DOG.md`](gemini/BAG-DOG.md)) |
 | `EN-R1-02` | G42・KG | 160×160 | B1 | small rusty hovering security drone with cracked lens and dangling cable (暴走警備ドローン) |
-| `EN-R1-03` | G42・KG | 160×160 | B2 | hostile scavenger in a hooded raincoat and dust mask holding a crude gun (敵対スカベンジャー) |
+| `EN-R1-03` | G42・KG | 160×160 | B2 | hostile scavenger in a slate-gray hooded raincoat and dust mask holding a crude pipe gun, realistic person (敵対スカベンジャー。文と見本は [`gemini/RAIDER.md`](gemini/RAIDER.md)) |
 | `EN-R2-01` | G42・KG | 160×160 | B3 | heavy bipedal security robot, riot shield arm, hazard paint worn away (強化警備ロボ) |
 | `EN-R2-02` | G42・KG | 160×160 | B3 | armored scavenger with welded plates and a heavy machine gun (重装スカベンジャー) |
 | `EN-R2-03` | G42・KG | 160×160 | B3 | early mutant, hunched, factory uniform fused to skin, one swollen arm, no gore (初期変異体) |

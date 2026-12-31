@@ -1,4 +1,4 @@
-"""BAG-DOG.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""RAIDER.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import re
 import shutil
@@ -6,22 +6,17 @@ from pathlib import Path
 
 OUT = Path("out/gemini-page")
 IMG = {
-    "BAG-GUIDE": ("docs/gemini/guide/BAG-GUIDE.png", "大きさと形の見本"),
-    "STRAY-GUIDE": ("docs/gemini/guide/STRAY-GUIDE.png", "姿勢の見本"),
-    "PL-A0-REF": ("assets-raw/PL-A0-REF.png", "主人公の見た目"),
+    "RAIDER-GUIDE": ("docs/gemini/guide/RAIDER-GUIDE.png", "姿勢の見本"),
     "ST-00": ("assets-raw/ST-00.png", "画風の見本"),
 }
 # ID: (名前, 確かめるところ)
 INFO = {
-    "PL-BAG": ("リュック5段階", ["6マスで、段階ごとに大きくなっている", "右側（背中側）が縦にまっすぐ", "人・地面・影が描かれていない", "背景が緑一色"]),
-    "EN-R1-01": ("普通の野犬", ["8コマの姿勢が見本と同じで、すべて違う", "どのコマも脚が4本", "肋骨・はげ・傷・大きな牙がなく、普通の犬に見える", "背景が緑一色"]),
+    "EN-R1-03": ("敵対スカベンジャー", ["8コマの姿勢が見本と同じで、すべて違う", "腕が2本、脚が2本。どのコマも両手で銃を持っている", "3と5で、前に出る足が入れ替わっている", "青灰色の雨具と白いマスクで、主人公と見間違えない", "銃口の火・煙・影がなく、背景が緑一色"]),
 }
-GROUPS = [("受け取り済みの2枚", "どちらも届きました。いま頼むものはありません。作り直したくなったときのために残しています。", "PL-BAG|EN-R1-01")]
+GROUPS = [("まず、この1枚", "できた画像は、Claudeのチャットへ送ってください。", "EN-R1-03")]
 FIX = {
-    "PL-BAG": ("大きさや向きが変わったとき", "同じチャットにそのまま送ります。",
-               "Compare with the first attached guide again. Keep every pack exactly as tall and wide as its guide shape and in the same place, with the flat back panel on the right side and the bottom on the same line. Exactly 6 cells. No person, no loose straps on the right. Keep the pixel art style and the flat green background the same."),
-    "EN-R1-01": ("怪物のように見えるとき・姿勢が変わったとき", "同じチャットにそのまま送ります。",
-                 "This must be an ordinary, realistic stray dog, not a monster. Remove all bare skin, visible ribs, wounds, scars and oversized teeth, and give it normal short tan-brown fur everywhere. Then compare with the first attached guide again and keep every pose, leg and head exactly where the guide shows it. All 8 cells different, exactly 4 legs in each. Keep the pixel art style and the flat green background the same."),
+    "EN-R1-03": ("姿勢が変わったとき・火や煙が付いたとき", "同じチャットにそのまま送ります。",
+                 "Compare with the first attached guide again. Keep every pose, elbow, hand, foot and the gun angle exactly where the guide shows them, and make all 8 cells different. In cell 3 the lighter near leg is in front, in cell 5 the darker far leg is in front. Exactly two arms and two legs in each cell, both hands on the gun. Remove every muzzle flash, smoke and shadow. Keep the slate blue-gray raincoat, the pixel art style and the flat green background the same."),
 }
 e = html.escape
 
@@ -50,7 +45,7 @@ def card(id_, refs, ratio, text, first_open):
 
 
 jobs = {}
-for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/BAG-DOG.md").read_text(), re.S | re.M):
+for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/RAIDER.md").read_text(), re.S | re.M):
     if m[1] in INFO:
         jobs[m[1]] = ([k for k in IMG if k in m[2]], m[3], m[4])
 assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
@@ -64,7 +59,7 @@ for title, note, pat in GROUPS:
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲームのリュック5段階と普通の野犬の素材をGeminiに1枚ずつ頼むためのページ。素材ごとに、添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲームの人間の敵（敵対スカベンジャー）の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}

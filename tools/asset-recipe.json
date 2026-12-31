@@ -53,6 +53,7 @@
   "icons": { "cell": 96, "cols": 8, "scale": 0.4, "sheets": ["IC-ITM-01", "IC-ITM-05", "IC-ITM-07", "UI-01"], "extra": [{ "sheet": "PL-A0-RLD", "cell": 7, "cols": 4, "rows": 2, "scale": 0.36 }] },
   "fx": {
     "muzzle": { "sheet": "FX-01", "cells": [0, 1], "at": [104, 194], "scale": 0.26, "solid": 170 },
+    "blast": { "sheet": "FX-01", "cells": [2, 3], "at": [130, 194], "scale": 0.26, "solid": 170 },
     "spark": { "sheet": "FX-02", "cells": [0, 1, 2, 3], "at": [168, 214], "scale": 0.15, "solid": 150 },
     "dust": { "sheet": "FX-02", "cells": [4, 5, 6, 7], "at": [168, 186], "scale": 0.32, "solid": 80 },
     "tracer": { "sheet": "FX-06", "cells": [0], "at": [297, 192], "scale": 0.13, "solid": 150, "fade": [90, 0] },
@@ -132,6 +133,7 @@
     }
   },
   "weapons": {
-    "W-HG-1": { "scale": 0.051, "grip": [235, 400], "muzzle": [1250, 248], "near": "near1", "far": "far2", "mag": [21, 2] }
+    "W-HG-1": { "scale": 0.051, "grip": [235, 400], "muzzle": [1250, 248], "near": "near1", "far": "far2", "mag": [21, 2], "reach": 0, "kick": 2.5, "flash": "muzzle" },
+    "W-SG-1": { "scale": 0.065, "grip": [160, 425], "muzzle": [1238, 288], "near": "near1", "far": "far2", "reach": 18, "kick": 6, "flash": "blast" }
   }
 }

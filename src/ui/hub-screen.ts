@@ -7,7 +7,7 @@ import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap } from "../platform/assets";
 import { itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
-import { ammoLine, costLine, craftLine, FRAMES, loadSheet, picture, sheet } from "./hub-parts";
+import { ammoLine, costLine, craftLine, FRAMES, gunLines, gunPower, loadSheet, picture, sheet } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
@@ -320,12 +320,19 @@ export class HubScreen {
       costLine(hub, hub.facilityCost(id), t("fac.upgrade"), "btn-upgrade", () => { hub.upgrade(id); this.commit(); }, null),
     ];
     if (id === "fac_bench" && hub.gun) {
+      const tune = hub.tune(this.base, null);
       const line = costLine(hub, hub.weaponCost(), t("fac.weaponUp"), "btn-weapon", () => { hub.upgradeWeapon(); this.commit(); }, hub.weaponCapped ? t("fac.capped") : null);
       const forge = button(t(hub.gun.pending ? "forge.choose" : "forge.go"), () => this.open("forge"), "btn-forge", hub.gun.pending ? "main" : "");
       parts.push(el("div", { class: "sub" },
-        el("b", {}, t("fac.weapon", { n: hub.weaponLevel, power: Math.round(hub.tune(this.base, null).power * 10) / 10 }), "　", this.badge(hub.gun.rarity)),
+        el("b", {}, t("fac.weapon", { name: this.gunName(), n: hub.weaponLevel, power: gunPower(tune.power, tune.pellets) }), "　", this.badge(hub.gun.rarity)),
         el("div", { class: "buy" }, line, forge)));
+      const plans = hub.plans().map((gun) => el("div", { class: "line gun-plan" }, picture(hub.guns[gun]?.art ?? "", "arms"), el("div", { class: "grow" },
+        el("b", {}, t(`gun.${gun}` as TextKey)), el("div", { class: "dim" }, t(`gun.${gun}.note` as TextKey, { n: hub.guns[gun]?.tune.shell ?? 1 })),
+        costLine(hub, hub.guns[gun]?.build ?? null, t("gun.assemble"), `btn-build-${gun}`, () => { hub.assemble(gun); this.commit(); }, null))));
+      const more = hub.owned().length > 1;
+      if (more || plans.length) parts.push(el("div", { class: "sub", id: "guns" }, ...plans, ...(more ? gunLines(hub, () => this.commit()) : [])));
       parts.push(craftLine(hub, () => this.commit()));
+      parts.push(el("p", { class: "dim" }, t("fac.weaponNote"), !more && !plans.length ? `。${t("gun.hint")}` : ""));
     }
     if (id === "fac_pc") {
       const hot = hub.hot();
@@ -336,6 +343,10 @@ export class HubScreen {
   }
 
   // ---- 再構築 ----
+
+  private gunName(): string {
+    return t(`gun.${this.hub.gun?.def ?? "wpn_hg_1"}` as TextKey);
+  }
 
   private badge(rarity: number): HTMLElement {
     return el("span", { class: `rar q${rarity}` }, t(`rar.${rarity}` as TextKey));
@@ -391,7 +402,7 @@ export class HubScreen {
     const fill = button(t("forge.fill"), () => { this.mats = filled; this.draw(); }, "btn-fill");
     fill.disabled = filled.length === mats.length;
     const now = gun && el("div", { class: "forge-now" }, this.badge(gun.rarity), el("span", { class: "dim" }, this.traits(gun).join("・") || t("forge.none")));
-    return this.frame(t("forge.title"), el("div", { class: "cols" },
+    return this.frame(t("forge.title", { name: this.gunName() }), el("div", { class: "cols" },
       el("div", { class: "hub-scroll" }, now ?? null, ids.length ? grid : el("p", { class: "dim" }, t("forge.empty"))),
       el("div", { class: "side" },
         slots, el("div", { class: "dim" }, mats.length ? `${t("forge.score", { n: score })}（${fixed ? t("forge.sure") : next === null ? t("forge.top") : t("forge.next", { n: next })}）` : t("forge.hint")), odds,
@@ -407,7 +418,7 @@ export class HubScreen {
         el("div", { class: "grow" }, ...(lines.length ? lines.map((v) => el("div", {}, v)) : [el("div", { class: "dim" }, t("forge.none"))])),
         button(t(label), () => { this.hub.settleReforge(adopt); this.commit(); }, adopt ? "btn-adopt" : "btn-keep", adopt ? "main" : ""));
     };
-    return this.frame(t("forge.title"), el("div", { class: "forge-cards" }, card(now, "forge.now", "forge.keep", false), card(got, "forge.new", "forge.adopt", true)), el("p", { class: "dim" }, t("forge.note")));
+    return this.frame(t("forge.title", { name: this.gunName() }), el("div", { class: "forge-cards" }, card(now, "forge.now", "forge.keep", false), card(got, "forge.new", "forge.adopt", true)), el("p", { class: "dim" }, t("forge.note")));
   }
 
   private go(): HTMLElement {

@@ -4,6 +4,7 @@ import { loadBitmap } from "../platform/assets";
 import { itemName } from "./bag-screen";
 import { button, el } from "./dom";
 import { itemIcon } from "./icons";
+import type { TextKey } from "./text";
 import { t } from "./text";
 
 // 拠点と簡易拠点の画面で、同じ物を使う部品
@@ -54,4 +55,21 @@ export function craftLine(hub: Hub, done: () => void): HTMLElement {
   const { yield: n, items } = hub.eco.ammo;
   return el("div", { class: "sub" }, el("b", {}, `${t("ammo.name")}　${t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() })}`),
     costLine(hub, { credits: 0, items }, t("ammo.craft", { n }), "btn-craft-ammo", () => { hub.craftAmmo(); done(); }, hub.ammoRoom < n ? t("ammo.full", { n: hub.ammoRoom }) : null));
+}
+
+/** 銃の威力。散弾は「1粒×粒の数」で書く */
+export function gunPower(power: number, pellets = 1): string {
+  const n = Math.round(power * 10) / 10;
+  return pellets > 1 ? t("gun.powerMany", { power: n, n: pellets }) : t("gun.power", { power: n });
+}
+
+/** 持っている銃の一覧。押すと持ち替える */
+export function gunLines(hub: Hub, done: () => void): HTMLElement[] {
+  return hub.owned().map(([key, id]) => {
+    const act = hub.save.equipment.weapon === key ? el("span", { class: "now" }, t("gear.now"))
+      : button(t("gear.equip"), () => { if (hub.takeGun(key)) done(); }, `gear-${id}`, "main");
+    const level = hub.save.gear[key]?.level ?? 0;
+    return el("div", { class: "line" }, picture(hub.guns[id]?.art ?? "", "arms"),
+      el("div", { class: "grow" }, el("b", {}, `${t(`gun.${id}` as TextKey)}${level ? ` +${level}` : ""}`), el("div", { class: "dim" }, t(`gun.${id}.note` as TextKey, { n: hub.guns[id]?.tune.shell ?? 1 }))), act);
+  });
 }

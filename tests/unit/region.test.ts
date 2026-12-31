@@ -74,7 +74,7 @@ function explore(start: string, opened0: string[] = [], skills0: string[] = [], 
       for (const e of w.exits) queue.push(room.exits?.find((o) => o.id === e)?.to ?? "");
       if (w.opens && room.barrier && !opened.has(room.barrier.id)) { opened.add(room.barrier.id); changed = true; }
       const { crate } = room;
-      if (learn && crate && !skills.includes(crate.skill) && near(w.spots, crate.at, 50)) { skills.push(crate.skill); changed = true; }
+      if (learn && crate?.skill && !skills.includes(crate.skill) && near(w.spots, crate.at, 50)) { skills.push(crate.skill); changed = true; }
     }
     if (!changed) return { rooms: new Set(spots.keys()), spots, opened, skills };
   }

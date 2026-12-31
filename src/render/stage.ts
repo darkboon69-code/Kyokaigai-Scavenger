@@ -38,7 +38,7 @@ export class Stage {
   private gate: Sprite | null = null;
   /** セーフゾーンの目印、設営した天幕、保管箱 */
   private camp: (Sprite | null)[] = [];
-  private crate: { view: Sprite; skill: string } | null = null;
+  private crate: Sprite | null = null;
   private barrier: Sprite | null = null;
   /** 切り出した絵。部屋を替えても使い回す */
   private readonly crops = new Map<string, Texture>();
@@ -90,7 +90,7 @@ export class Stage {
     const { safe, crate } = map.room;
     if (safe) this.camp = [0, 0, 4].map((dx, i) => this.put(`camp.${i}`, (safe.at[0] + dx + 0.5) * TILE, safe.at[1] * TILE + 2));
     const box = crate && this.put("crate.0", (crate.at[0] + 0.5) * TILE, crate.at[1] * TILE + 2);
-    if (box) this.crate = { view: box, skill: crate.skill };
+    if (box) this.crate = box;
 
     const { barrier } = map.room;
     if (barrier) {
@@ -197,11 +197,11 @@ export class Stage {
   }
 
   /** 昇降機の扉、設営の有無、開けた箱を、今の状態に合わせる */
-  show(gate: boolean, camp: boolean, skills: ReadonlySet<string>, open: boolean): void {
+  show(gate: boolean, camp: boolean, emptied: boolean, open: boolean): void {
     if (this.barrier) this.barrier.visible = !open;
     this.swap(this.gate, `gate.${gate ? 1 : 0}`);
     this.camp.forEach((s, i) => { if (s) s.visible = camp === i > 0; });
-    if (this.crate) this.swap(this.crate.view, `crate.${skills.has(this.crate.skill) ? 1 : 0}`);
+    this.swap(this.crate, `crate.${emptied ? 1 : 0}`);
   }
 
   private swap(sprite: Sprite | null, name: string): void {

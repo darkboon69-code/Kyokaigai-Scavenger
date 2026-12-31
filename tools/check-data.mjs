@@ -54,7 +54,7 @@ for (const [f, r] of roomFiles) {
   for (const p of r.props ?? []) { standing(p.at, "小物"); need(tileFrames[`prop.${p.prop}`], `${f}: 小物 ${p.prop} の絵がありません`); }
   if (r.gate) standing(r.gate, "昇降機");
   if (r.safe) standing(r.safe.at, "セーフゾーン");
-  if (r.crate) { standing(r.crate.at, "箱"); need(`key_${r.crate.skill}` in items && `skill.${r.crate.skill}` in texts, `${f}: スキル ${r.crate.skill} の品か文言がありません`); }
+  if (r.crate) { standing(r.crate.at, "箱"); const got = r.crate.blueprint ?? r.crate.skill; need((r.crate.blueprint ?? `key_${got}`) in items && `skill.${got}` in texts, `${f}: 箱の ${got} の品か文言がありません`); }
   for (const e of r.exits ?? []) {
     const [to, id] = e.to.split(":"), back = region.rooms.find((o) => o.id === to)?.exits.find((o) => o.id === id);
     need(back?.to === `${r.id}:${e.id}` && back.side !== e.side, `${f}: 出口 ${e.id} の行き先 ${e.to} とつながっていません`);
@@ -75,7 +75,7 @@ for (const [f, r] of roomFiles) {
 
 const eco = json("src/data/economy.json");
 const hubFrames = json("assets/hub.json").frames;
-const costs = [...Object.values(eco.facilities).flatMap((f) => f.next), ...eco.weapon.next];
+const costs = [...Object.values(eco.facilities).flatMap((f) => f.next), ...eco.weapon.next, ...Object.values(json("src/data/guns.json")).flatMap((g) => g.build ?? [])];
 for (const c of costs) for (const [id, n] of Object.entries(c.items)) {
   need(items[id] && Object.values(loot.tables).some((t) => id in t), `economy.json: 材料 ${id} が手に入りません`);
   need(n > 0 && c.credits > 0, `economy.json: ${id} の費用が正しくありません`);
@@ -90,6 +90,11 @@ for (const [id, m] of Object.entries(json("src/data/melee.json"))) {
   need(ids.has(m.art), `melee.json: ${m.art} が素材の一覧にありません`);
   need(`melee.${id}` in texts && `melee.${id}.note` in texts, `melee.json: 文言 melee.${id} がありません`);
   need(m.from < m.to && m.to < 1 && m.reach > 40, `melee.json: ${id} の当たる時間か距離が正しくありません`);
+}
+for (const [id, g] of Object.entries(json("src/data/guns.json"))) {
+  need(json("assets/player.json").weapons[g.art] && hubFrames[g.art] && ids.has(g.art), `guns.json: ${g.art} の絵か注文がありません`);
+  need(`gun.${id}` in texts && `gun.${id}.note` in texts, `guns.json: 文言 gun.${id} がありません`);
+  need(!g.blueprint || roomFiles.some(([, r]) => r.crate?.blueprint === g.blueprint), `guns.json: 設計図 ${g.blueprint} がどの箱にもありません`);
 }
 const { craft } = eco;
 craft.odds.forEach((o, i) => need(o.rates.length === 5 && o.rates.reduce((a, b) => a + b, 0) === 100 && o.from > (craft.odds[i - 1]?.from ?? -1), `economy.json: 再構築の確率 ${o.from}点〜 の合計が100%ではありません`));

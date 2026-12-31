@@ -5,12 +5,13 @@ import tables from "../data/loot.json";
 import enemies from "../data/enemies.json";
 import tuning from "../data/player.json";
 import economy from "../data/economy.json";
+import guns from "../data/guns.json";
 import melees from "../data/melee.json";
 import type { Volumes } from "../audio/engine";
 import { AudioEngine } from "../audio/engine";
 import { Soundscape } from "../audio/soundscape";
 import { buildCamp, Camp, CAMP_KIT } from "../core/camp";
-import type { Economy, Plan } from "../core/hub";
+import type { Economy, GunDef, Plan } from "../core/hub";
 import { Hub } from "../core/hub";
 import { Rng } from "../core/rng";
 import { FixedLoop, STEP } from "../core/loop";
@@ -82,8 +83,9 @@ let downSec = 0;
 const freshSave = (): SaveData => newSave(crypto.getRandomValues(new Uint32Array(1))[0] ?? 1);
 const boots = (): number => Number(save.world.flags.boots) || 0;
 
+const GUNS = guns as unknown as Record<string, GunDef>;
 const MELEES = melees as unknown as Record<string, MeleeDef>;
-const hubOf = (): Hub => new Hub(save, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax);
+const hubOf = (): Hub => new Hub(save, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax, GUNS);
 /** この部屋で簡易拠点を設営できる場所の名前 */
 const campId = (): string => map.room.safe?.id ?? "";
 const campBuilt = (): boolean => campId() in save.world.camps;
@@ -95,7 +97,8 @@ function newWorld(carry?: WorldStart["carry"]): void {
   map = new TileMap(atlas.room(at?.room ?? atlas.region.start), openedBarriers(save));
   if (!carry) killed = 0;
   rng = new Rng(save.rng.loot ?? 1);
-  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at && { ...at, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), reserve: Math.max(0, save.ammo - at.ammo), skills: save.skills }, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
+  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at && { ...at, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), skills: save.skills, blueprints: save.blueprints }, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
+  if (at) world.setRounds(save.ammo);
   view.setWorld(world);
   downSec = 0;
 }
@@ -191,7 +194,7 @@ function depart(plan: Plan, gate: string): void {
   const tune = hub.tune(tuning, state);
   save.run = {
     ...entrance(atlas.gates(save).find((g) => g.id === gate)?.room.id ?? atlas.region.start),
-    hp: tune.hpMax, ammo: Math.min(tune.magazine, save.ammo), bag: save.pack.splice(0), rooms: {}, rested: false, ...state,
+    hp: tune.hpMax, ammo: Math.min(tune.magazine, Math.floor(save.ammo / (tune.shell ?? 1))), bag: save.pack.splice(0), rooms: {}, rested: false, ...state,
   };
   newWorld();
   discover();
@@ -246,12 +249,11 @@ function openCamp(note = ""): void {
       if (buildCamp(save, campId(), world.bag, economy.camp.slots)) openCamp(t("camp.built"));
     }, close);
   }
-  const camp = new Camp(save, campId(), world.bag, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax);
+  const camp = new Camp(save, campId(), world.bag, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax, GUNS);
   new CampScreen(camp, {
     changed() {
       world.setRounds(save.ammo);
-      const melee = MELEES[save.equipment.melee];
-      if (melee) world.tune.melee = melee;
+      world.regun(hubOf().tune(tuning, save.run));
       persist();
     },
     close,
@@ -264,17 +266,19 @@ function openCamp(note = ""): void {
   }, note).draw();
 }
 
-/** 箱から探索スキルの装備を取る。荷物に入れず、その場で覚える */
+/** 箱から探索スキルの装備や設計図を取る。荷物に入れず、その場で覚える */
 function openCrate(): void {
-  const skill = map.room.crate?.skill;
-  if (!skill || world.skills.has(skill)) return;
+  const { crate } = map.room;
+  if (!crate || world.crateDone) return;
+  const { skill, blueprint } = crate, id = skill ?? blueprint ?? "";
   audio.play("crate", { v: 0.6, echo: 0.15 });
-  world.skills.add(skill);
-  if (!save.skills.includes(skill)) save.skills.push(skill);
+  (skill ? world.skills : world.blueprints).add(id);
+  const known = skill ? save.skills : save.blueprints;
+  if (!known.includes(id)) known.push(id);
   mode = "camp";
   persist();
   setPlaying(false);
-  learned(skill, () => { play(); });
+  learned(skill ? `key_${skill}` : id, () => { play(); });
 }
 
 function drainEvents(): void {
@@ -430,7 +434,7 @@ function frame(now: number): void {
       persist();
     }
     const p = world.player;
-    hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: p.reserve, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: killed + world.kills,
+    hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: Math.floor(p.reserve / world.shell), magazine: world.tune.magazine, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: killed + world.kills,
       bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near,
       spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "camp" && !campBuilt() ? "hud.safe" : `hud.${world.spot}`) } });
     const { gateId } = map.room;
@@ -479,7 +483,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, room: map.room.id, visited: [...save.world.visitedRooms], gates: [...save.world.gates], opened: [...openedBarriers(save)], missing: [...view.missing], x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, played: Object.fromEntries(audio.played) }, spot: world.spot, skills: [...save.skills], camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: killed + world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
+    return { mode, room: map.room.id, visited: [...save.world.visitedRooms], gates: [...save.world.gates], opened: [...openedBarriers(save)], missing: [...view.missing], x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, played: Object.fromEntries(audio.played) }, spot: world.spot, skills: [...save.skills], blueprints: [...save.blueprints], gunArt: world.tune.gunArt, camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: killed + world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

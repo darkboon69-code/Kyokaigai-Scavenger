@@ -14,6 +14,8 @@ const UI = data.ui as unknown as [string, string, number][];
 const HALF = 300;
 /** 装填の動きの、何割で何の音がするか（render/reload.ts の動きに合わせる） */
 export const RELOAD_SOUNDS: [number, string][] = [[0.166, "rel.out"], [0.4, "rel.drop"], [0.36, "rel.pouch"], [0.7, "rel.in"], [0.83, "rel.rack"]];
+/** 散弾を1発ずつ込める動きの音 */
+export const SHELL_SOUNDS: [number, string][] = [[0.08, "rel.pouch"], [0.24, "shell.in"], [0.36, "rel.pouch"], [0.49, "shell.in"], [0.61, "rel.pouch"], [0.74, "shell.in"], [0.82, "shell.pump"]];
 export type Scene = "menu" | "room" | "field";
 
 const between = ([a, b]: [number, number]): number => a + Math.random() * (b - a);
@@ -89,6 +91,7 @@ export class Soundscape {
       });
     }
     if (c.id === "shot") this.out.dip(0.55);
+    else if (c.id === "shot.wide") this.out.dip(0.75);
     else if (c.id === "drone.die" || c.id === "hurt") this.out.dip(0.35);
   }
 
@@ -96,7 +99,7 @@ export class Soundscape {
   step(world: World): void {
     for (const c of world.cues) this.cue(c, world);
     const p = world.player, now = p.reloadTime > 0 ? 1 - p.reloadTime / world.tune.reloadSec : 0;
-    for (const [at, id] of RELOAD_SOUNDS) if (this.reload < at && now >= at) this.cue({ id, x: p.x, y: p.y, v: 1 }, world);
+    for (const [at, id] of world.tune.reloadStyle === "shell" ? SHELL_SOUNDS : RELOAD_SOUNDS) if (this.reload < at && now >= at) this.cue({ id, x: p.x, y: p.y, v: 1 }, world);
     this.reload = now;
   }
 

@@ -1,4 +1,4 @@
-"""RAIDER.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""SHOTGUN.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import re
 import shutil
@@ -6,17 +6,18 @@ from pathlib import Path
 
 OUT = Path("out/gemini-page")
 IMG = {
-    "RAIDER-GUIDE": ("docs/gemini/guide/RAIDER-GUIDE.png", "姿勢の見本"),
-    "ST-00": ("assets-raw/ST-00.png", "画風の見本"),
+    "SHOTGUN-GUIDE": ("docs/gemini/guide/SHOTGUN-GUIDE.png", "形と位置の見本"),
+    "W-HG-1": ("assets-raw/W-HG-1.png", "画風の見本（今の拳銃）"),
 }
+HEAD = "assets-raw/ST-00.png"  # 見出しの背景
 # ID: (名前, 確かめるところ)
 INFO = {
-    "EN-R1-03": ("敵対スカベンジャー", ["8コマの姿勢が見本と同じで、すべて違う", "腕が2本、脚が2本。どのコマも両手で銃を持っている", "3と5で、前に出る足が入れ替わっている", "青灰色の雨具と白いマスクで、主人公と見間違えない", "銃口の火・煙・影がなく、背景が緑一色"]),
+    "W-SG-1": ("水道管散弾銃", ["真横から見た1丁だけで、銃口が右を向いている", "握り・引き金・木の先台・銃口の位置が、見本とほぼ同じ", "拳銃より太い水道管の銃身と、その下の細い筒が見える", "手・弾・火・煙・影・文字がない", "背景も、引き金の輪の中も、緑一色"]),
 }
-GROUPS = [("受け取り済み", "ゲームに組み込みました。作り直したいときだけ使います。", "EN-R1-03")]
+GROUPS = [("まず、この1枚", "ゲームではもう撃てます。今は下書きの絵なので、届いたら差し替えます。", "W-SG-1")]
 FIX = {
-    "EN-R1-03": ("姿勢が変わったとき・火や煙が付いたとき", "同じチャットにそのまま送ります。",
-                 "Compare with the first attached guide again. Keep every pose, elbow, hand, foot and the gun angle exactly where the guide shows them, and make all 8 cells different. In cell 3 the lighter near leg is in front, in cell 5 the darker far leg is in front. Exactly two arms and two legs in each cell, both hands on the gun. Remove every muzzle flash, smoke and shadow. Keep the slate blue-gray raincoat, the pixel art style and the flat green background the same."),
+    "W-SG-1": ("位置がずれたとき・余計な物が付いたとき", "同じチャットにそのまま送ります。",
+               "Compare with the first attached image again. Keep the grip, the trigger, the wooden fore-end and the muzzle exactly where that layout shows them, strict side view, muzzle pointing right. Keep one thick rusty water pipe barrel with one thinner tube below it. Remove every hand, shell, strap, flash, smoke, shadow and letter. No revolver cylinder, no shoulder stock. Keep the pixel art style and the flat green background the same, also inside the trigger guard."),
 }
 e = html.escape
 
@@ -45,7 +46,7 @@ def card(id_, refs, ratio, text, first_open):
 
 
 jobs = {}
-for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/RAIDER.md").read_text(), re.S | re.M):
+for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/SHOTGUN.md").read_text(), re.S | re.M):
     if m[1] in INFO:
         jobs[m[1]] = ([k for k in IMG if k in m[2]], m[3], m[4])
 assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
@@ -59,7 +60,7 @@ for title, note, pat in GROUPS:
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲームの人間の敵（敵対スカベンジャー）の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲームの新しい銃（水道管散弾銃）の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -106,4 +107,5 @@ OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "index.html").write_text(page)
 for k, (src, _) in IMG.items():
     shutil.copy(src, OUT / f"{k}.png")
+shutil.copy(HEAD, OUT / "ST-00.png")
 print(len(jobs), "件")

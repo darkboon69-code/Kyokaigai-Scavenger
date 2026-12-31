@@ -1,7 +1,7 @@
 import type { Camp } from "../core/camp";
 import { itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
-import { ammoLine, craftLine, picture } from "./hub-parts";
+import { ammoLine, craftLine, gunLines, picture } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
@@ -27,12 +27,11 @@ export function safeZone(hasKit: boolean, build: () => void, close: () => void):
     el("div", { class: "row" }, go, button(t("common.close"), close, "btn-camp-close"))));
 }
 
-/** 探索スキルを覚えたときの説明 */
-export function learned(skill: string, close: () => void): void {
-  const item = `key_${skill}`;
+/** 箱から探索スキルの装備や設計図を取ったときの説明 */
+export function learned(item: string, close: () => void): void {
   byId("screen").replaceChildren(el("div", { class: "panel" },
     el("h2", { class: "learned" }, itemIcon(item), t("skill.got", { name: itemName(item) })),
-    el("p", {}, t(`skill.${skill}` as TextKey)),
+    el("p", {}, t(`skill.${item.replace(/^key_(?!bp_)/, "")}` as TextKey)),
     el("div", { class: "row" }, button(t("common.close"), close, "btn-learned", "main"))));
 }
 
@@ -99,7 +98,7 @@ export class CampScreen {
 
   private gear(): HTMLElement {
     const { save, melees } = this.camp;
-    return el("div", { class: "hub-scroll wide" }, ...save.melees.filter((id) => melees[id]).map((id) => {
+    return el("div", { class: "hub-scroll wide" }, ...gunLines(this.camp, () => this.commit("")), ...save.melees.filter((id) => melees[id]).map((id) => {
       const act = save.equipment.melee === id ? el("span", { class: "now" }, t("gear.now"))
         : button(t("gear.equip"), () => { this.camp.takeMelee(id); this.commit(""); }, `gear-${id}`, "main");
       return el("div", { class: "line" }, picture(melees[id]?.art ?? "", "arms"),

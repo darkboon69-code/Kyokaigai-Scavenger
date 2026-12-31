@@ -96,7 +96,7 @@ export function isSaveData(v: unknown): v is SaveData {
   if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
   if (!Number.isInteger(v.ammo) || (v.ammo as number) < 0 || !(v.melees as unknown[]).includes((eq as { melee: string }).melee)) return false;
   const texts = (list: unknown): boolean => Array.isArray(list) && list.every((id) => typeof id === "string");
-  if (!texts(v.skills) || !Object.values((v.world as SaveData["world"]).camps).every((c) => sameShape(c, { slots: 0, items: [] }) && texts(c.items))) return false;
+  if (!texts(v.skills) || !texts(v.blueprints) || !Object.values((v.world as SaveData["world"]).camps).every((c) => sameShape(c, { slots: 0, items: [] }) && texts(c.items))) return false;
   if (!(v.pack as unknown[]).every((id) => typeof id === "string")) return false;
   if (!Object.values((v.storage as SaveData["storage"]).stacks).every((n) => Number.isInteger(n) && n >= 0)) return false;
   return v.run === null || isRun(v.run);

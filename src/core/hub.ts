@@ -30,6 +30,14 @@ export interface Economy {
   craft: CraftData;
 }
 
+/** 銃の種類。blueprint があるものは、設計図を見つけて作業台で組み立てる */
+export interface GunDef {
+  art: string;
+  blueprint?: string;
+  build?: Cost;
+  tune: Pick<PlayerTuning, "power" | "fireRate" | "magazine" | "reloadSec" | "bulletRange" | "muzzleReach" | "muzzleRise"> & Partial<PlayerTuning>;
+}
+
 export const FACILITIES: FacilityId[] = ["fac_bench", "fac_bed", "fac_pc", "fac_locker"];
 
 export type Need = "food" | "water" | "power";
@@ -39,7 +47,7 @@ export interface Plan { lines: Line[]; rent: number; rentLent: boolean; total: n
 
 /** 拠点での売買・設備・支払い。セーブの中身を直接書き換える。 */
 export class Hub {
-  constructor(readonly save: SaveData, readonly eco: Economy, readonly items: Record<string, ItemDef>, readonly melees: Record<string, MeleeDef>, private readonly baseAmmo = 50) {}
+  constructor(readonly save: SaveData, readonly eco: Economy, readonly items: Record<string, ItemDef>, readonly melees: Record<string, MeleeDef>, private readonly baseAmmo = 50, readonly guns: Record<string, GunDef> = {}) {}
 
   count(id: string): number {
     return this.save.storage.stacks[id] ?? 0;
@@ -78,7 +86,7 @@ export class Hub {
 
   /** 次の設備と武器の強化に使う数 */
   needed(id: string): number {
-    const costs = [...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost()];
+    const costs = [...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost(), ...this.plans().map((g) => this.guns[g]?.build ?? null)];
     return costs.reduce((n, c) => n + (c?.items[id] ?? 0), 0);
   }
 
@@ -215,6 +223,34 @@ export class Hub {
     return this.save.gear[this.save.equipment.weapon];
   }
 
+  /** 持っている銃。[装備の番号, 銃の種類] */
+  owned(): [key: string, def: string][] {
+    return Object.entries(this.save.gear).filter(([, g]) => g.def in this.guns).map(([key, g]) => [key, g.def]);
+  }
+
+  /** 設計図があり、まだ組み立てていない銃 */
+  plans(): string[] {
+    const have = new Set(this.owned().map(([, def]) => def));
+    return Object.entries(this.guns).filter(([id, g]) => g.blueprint && this.save.blueprints.includes(g.blueprint) && !have.has(id)).map(([id]) => id);
+  }
+
+  /** 設計図から組み立てて、そのまま装備する */
+  assemble(id: string): boolean {
+    const cost = this.guns[id]?.build ?? null;
+    if (!this.plans().includes(id) || !this.affordable(cost)) return false;
+    this.spend(cost);
+    let n = 1;
+    while (`g${n}` in this.save.gear) n++;
+    this.save.gear[`g${n}`] = { def: id, level: 0, rarity: 0, affixes: [], pity: 0, pending: null };
+    return this.takeGun(`g${n}`);
+  }
+
+  takeGun(key: string): boolean {
+    if (!this.owned().some(([k]) => k === key)) return false;
+    this.save.equipment.weapon = key;
+    return true;
+  }
+
   get weaponLevel(): number {
     return this.gun?.level ?? 0;
   }
@@ -331,7 +367,11 @@ export class Hub {
   /** 設備・武器・特性・不調を反映した主人公の性能 */
   tune(raw: PlayerTuning, state: { hungry: boolean; thirsty: boolean } | null): PlayerTuning {
     const { penalty, weapon } = this.eco;
-    const base = applyAffixes({ ...raw, power: raw.power + this.weaponLevel * weapon.powerPerLevel }, this.gun?.affixes ?? []);
+    const { gun, guns, save } = this, def = guns[gun?.def ?? ""];
+    // 強化の伸びは、どの銃でも同じ割合。近接は、いちばん強化した銃に合わせる
+    const lift = (level: number): number => 1 + (level * weapon.powerPerLevel) / raw.power;
+    const best = Math.max(this.weaponLevel, ...this.owned().map(([key]) => save.gear[key]?.level ?? 0));
+    const base = applyAffixes({ ...raw, ...def?.tune, ...(def ? { gunArt: def.art } : {}), power: (def?.tune.power ?? raw.power) * lift(this.weaponLevel), basePower: raw.power * lift(best) }, gun?.affixes ?? []);
     const hp = base.hpMax + this.effect("fac_bed");
     return {
       ...base,

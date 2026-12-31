@@ -218,7 +218,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | `W-HG-1` | S169・KG | 192×96 | B1 | crude pipe pistol made of junk, tape-wrapped grip (仮称：廃材拳銃) |
 | `W-HG-2` | S169・KG | 192×96 | B2 | practical custom pistol, machined slide, compact sight, worn finish (仮称：改修拳銃) |
 | `W-HG-3` | S169・KG | 192×96 | B5 | hybrid pistol, military frame grown together with teal crystal along the barrel (仮称：晶銃) |
-| `W-SG-1` | S169・KG | 192×96 | B2 | sawn-off double barrel shotgun of plumbing pipes and wood scrap (仮称：水道管散弾銃) |
+| `W-SG-1` | S169・KG | 192×96 | B2 | homemade pump-action shotgun of water pipes and wood scrap (水道管散弾銃。文と見本は `docs/gemini/SHOTGUN.md`) |
 | `W-SG-2` | S169・KG | 192×96 | B4 | pump-action combat shotgun with shell holder and patched stock (仮称：検問散弾銃) |
 | `W-SG-3` | S169・KG | 192×96 | B5 | heavy shotgun with a split crystal chamber, black resin reinforcement (仮称：破晶砲) |
 | `W-AR-1` | S169・KG | 192×96 | B2 | improvised automatic rifle of mismatched parts, bent magazine (仮称：寄せ集め小銃) |

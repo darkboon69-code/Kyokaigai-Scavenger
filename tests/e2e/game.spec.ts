@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; camps: Record<string, { slots: number; items: string[] }> }
+interface State { room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -417,6 +417,53 @@ test("補助スラスターを手に入れると、画面のボタンだけで�
   await expect.poll(async () => (await state(page)).y).toBe(4 * 32);
   expect((await state(page)).sound.played.boost).toBeGreaterThan(0);
 });
+
+test("屋上の道具箱から、ショットガンの設計図を取る", async ({ page }) => {
+  await seed(page, (d) => { d.run = { ...atCamp(62.6 * 32, [], 100)!, room: "r1_roof", y: 9 * 32, rooms: { r1_roof: { dead: [0, 1, 2, 3], drops: [] } } }; });
+  await start(page);
+  await page.keyboard.press("e");
+  await expect(page.locator("#screen")).toContainText("設計図：ショットガンを手に入れた");
+  await page.locator("#btn-learned").click();
+  expect((await state(page)).blueprints).toEqual(["key_bp_sg"]);
+  expect((await state(page)).spot).toBeNull();
+});
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`作業台でショットガンを組み立て、出撃して撃ち、簡易拠点で拳銃に戻せる（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const edit = (d: SaveData): void => {
+      d.credits = 900; d.blueprints = ["key_bp_sg"]; d.storage.stacks = { itm_faucet: 2, itm_screws: 2, itm_cord: 1 };
+    };
+    await seed(page, edit);
+    await page.locator("#btn-start").click();
+    await page.locator("#hub-fac_bench").click();
+    await page.locator("#btn-build-wpn_sg_1").click();
+    await expect(page.locator("#guns")).toContainText("装備中");
+    await expect(page.locator("#btn-build-wpn_sg_1")).toHaveCount(0);
+    expect((await state(page)).gun?.def).toBe("wpn_sg_1");
+    await page.locator("#btn-back").click();
+    await depart(page);
+    await page.keyboard.press("j");
+    await expect.poll(async () => (await state(page)).shots).toBe(1);
+    const now = await state(page);
+    expect([now.ammo, now.reserve, now.gunArt]).toEqual([4, 35, "W-SG-1"]);
+    await expect(page.locator("#pad-reload")).toHaveText("4/11");
+    await page.keyboard.press("r");
+    await expect.poll(async () => (await state(page)).ammo, { timeout: 8000 }).toBe(5);
+    expect((await state(page)).sound.played["shell.in"]).toBeGreaterThan(0);
+    await seed(page, (d) => {
+      edit(d); d.gear.g3 = { def: "wpn_sg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null }; d.equipment.weapon = "g3";
+      d.world.camps = { r1_safe_a: { slots: 12, items: [] } }; d.run = atCamp(688, [], 100);
+    });
+    await start(page);
+    await page.keyboard.press("e");
+    await page.locator("#camp-gear").click();
+    await page.locator("#gear-wpn_hg_1").click();
+    await page.locator("#btn-camp-close").click();
+    const back = await state(page);
+    expect([back.gunArt, back.ammo, back.reserve]).toEqual(["W-HG-1", 12, 38]);
+  });
+}
 
 for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] as const) {
   test(`拠点のボタンがすべて画面に収まり、押せる（${width}×${height}）`, async ({ page }) => {

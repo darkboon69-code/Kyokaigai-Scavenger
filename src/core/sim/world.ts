@@ -29,6 +29,16 @@ export interface PlayerTuning {
   /** 標的を狙っているときに、上下へずらせる角度 */
   aimOffsetMax: number;
   power: number; weakRate: number; magazine: number; reloadSec: number;
+  /** 銃の絵 */
+  gunArt?: string;
+  /** 1回の発射で出る弾の数、広がる角度の幅（度）、1発分に使う弾の数 */
+  pellets?: number; spread?: number; shell?: number;
+  /** 銃口から staggerRange までの間に当たった1粒がためるよろめき（1でよろめく） */
+  stagger?: number; staggerRange?: number;
+  /** 装填の動きと、発射の音 */
+  reloadStyle?: "mag" | "shell"; report?: string;
+  /** 近接武器と炎上の元になる威力。銃を替えても変わらない。なければ power */
+  basePower?: number;
   bagSize: number; /** リュックの段階。見た目に使う */ bagLevel?: number; pickReach: number;
   /** 持てる弾の上限。装填済みの分も数える */
   ammoMax: number;
@@ -73,7 +83,7 @@ export interface InputFrame {
 }
 
 /** 前回の続き。無いものは初期値から始める */
-export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[];
+export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[]; blueprints?: string[];
   /** この部屋でもう倒した敵の番号 */
   dead?: number[];
   /** 前の部屋から引き継ぐ動き */
@@ -164,6 +174,7 @@ export class World {
   private left = false;
   /** 覚えた探索スキル */
   readonly skills: Set<string>;
+  readonly blueprints: Set<string>;
   events: WorldEvent[] = [];
   cues: Cue[] = [];
   /** 今の一振りで当てた敵 */
@@ -187,6 +198,7 @@ export class World {
     const spawn = { x: (cell[0] + 0.5) * TILE, y: cell[1] * TILE };
     let start = spawn;
     this.skills = new Set(at?.skills);
+    this.blueprints = new Set(at?.blueprints);
     this.dead = [...at?.dead ?? []];
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y) && at.y > 0 && at.y <= map.height
       && !map.overlaps({ ...at, w: tune.width, h: tune.slideH })) start = { x: at.x, y: at.y };
@@ -196,7 +208,7 @@ export class World {
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
       dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0, boosted: false, jetTime: 0,
       runTime: 0, stateTime: 0, landTime: 0, flashTime: 0,
-      hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reserve: tune.ammoMax - tune.magazine, reloadTime: 0, mode: "gun", swing: 0,
+      hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reserve: tune.ammoMax - tune.magazine * (tune.shell ?? 1), reloadTime: 0, mode: "gun", swing: 0,
     };
     if (!this.canStand()) this.slide(1, 0); // 狭い所で中断したら、滑っている途中から続ける
     if (at?.hp && at.hp > 0) this.player.hp = Math.min(tune.hpMax, at.hp);
@@ -246,6 +258,7 @@ export class World {
   }
 
   private cue(id: string, at: { x: number; y: number } = this.player, v = 1): void {
+    if (this.cues.some((c) => c.id === id && c.x === at.x && c.y === at.y)) return; // 散弾が同時に当たっても、音は1つにする
     this.cues.push({ id, x: at.x, y: at.y, v });
   }
 
@@ -457,19 +470,45 @@ export class World {
 
   /** 持っている弾の総数 */
   get rounds(): number {
-    return this.player.ammo + this.player.reserve;
+    return this.player.ammo * this.shell + this.player.reserve;
   }
 
-  /** 簡易拠点で買ったり作ったりした弾を、残りの弾に加える */
+  /** 1発分に使う弾の数 */
+  get shell(): number {
+    return this.tune.shell ?? 1;
+  }
+
+  /** 弾の総数を合わせる。簡易拠点で買ったり作ったりした弾は、残りの弾に加わる */
   setRounds(total: number): void {
-    this.player.reserve = Math.max(0, total - this.player.ammo);
+    const p = this.player;
+    p.ammo = Math.min(p.ammo, Math.floor(total / this.shell));
+    p.reserve = total - p.ammo * this.shell;
+  }
+
+  /** 簡易拠点で銃を替えたとき。新しい銃は装填済みにする */
+  regun(tune: PlayerTuning): void {
+    const p = this.player, total = this.rounds, changed = tune.gunArt !== this.tune.gunArt;
+    Object.assign(this.tune, tune);
+    p.hp = Math.min(p.hp, tune.hpMax);
+    if (changed) {
+      p.ammo = tune.magazine;
+      p.reloadTime = 0;
+    }
+    p.ammo = Math.min(p.ammo, tune.magazine);
+    this.setRounds(total);
+  }
+
+  /** この部屋の箱の中身を、もう持っているか */
+  get crateDone(): boolean {
+    const { crate } = this.map.room;
+    return !crate || (crate.skill ? this.skills.has(crate.skill) : this.blueprints.has(crate.blueprint ?? ""));
   }
 
   /** 弾が尽きたまま撃とうとしたら、近接武器に持ち替える */
   private updateMode(input: InputFrame): void {
     const p = this.player;
     if (!this.tune.melee || p.swing > 0 || !this.alive) return;
-    const empty = p.mode === "gun" && input.fire && this.rounds === 0;
+    const empty = p.mode === "gun" && input.fire && this.rounds < this.shell;
     if (!input.swap && !empty) return;
     this.cue(empty ? "dry" : "swap");
     p.mode = p.mode === "gun" ? "melee" : "gun";
@@ -506,14 +545,19 @@ export class World {
       this.struck.add(e);
       this.sparks.push({ x, y: Math.min(y + 8, r.y1), time: 0.15, kind: "hit" });
       this.cue(e.def.ai === "drone" ? "metal.hit" : `flesh.${m.blow}`, e);
-      this.damageEnemy(e, this.tune.power * m.ratio);
-      e.stun += m.stun;
+      this.damageEnemy(e, (this.tune.basePower ?? this.tune.power) * m.ratio);
       this.map.moveX(e, p.facing * m.push * 0.06);
-      if (e.stun < 1) continue;
-      e.stun = 0;
-      enter(e, "recover");
-      e.vx = p.facing * m.push;
+      this.stagger(e, m.stun, p.facing * m.push);
     }
+  }
+
+  /** よろめきをため、いっぱいになったら隙を作って押す */
+  private stagger(e: Enemy, amount: number, push: number): void {
+    e.stun += amount;
+    if (e.stun < 0.999) return;
+    e.stun = 0;
+    enter(e, "recover");
+    e.vx = push;
   }
 
   private updateFire(input: InputFrame): void {
@@ -524,25 +568,28 @@ export class World {
     p.fireCooldown = 1 / k.fireRate;
     p.flashTime = 0.06;
     this.shots++;
-    this.cue("shot");
-    const rad = (p.aim * Math.PI) / 180;
-    const dx = Math.cos(rad) * p.facing;
-    const dy = -Math.sin(rad);
+    this.cue(k.report ?? "shot");
     const s = this.shoulder();
     const [mx, my] = turnUp(k.muzzleReach, -k.muzzleRise, p.aim);
     const x = s.x + mx * p.facing;
     const y = s.y + my;
     // 銃口より近い敵や壁には、その場で当てる
     const blocked = this.map.raycast(s.x, s.y, x, y);
-    const through = new Set<Enemy>();
-    let pierce = k.pierce ?? 0;
-    while (this.hitEnemy(s.x, s.y, blocked?.x ?? x, blocked?.y ?? y, k.power, through)) if (pierce-- <= 0) return;
-    if (blocked) {
-      this.sparks.push({ ...blocked, time: 0.15, kind: "wall" });
-      this.cue("bullet.stone", blocked);
-      return;
+    const pellets = k.pellets ?? 1;
+    pellet: for (let i = 0; i < pellets; i++) {
+      const through = new Set<Enemy>();
+      let pierce = k.pierce ?? 0;
+      while (this.hitEnemy(s.x, s.y, blocked?.x ?? x, blocked?.y ?? y, k.power, through, k.stagger)) if (pierce-- <= 0) continue pellet;
+      if (blocked) {
+        this.sparks.push({ x: blocked.x, y: blocked.y + (i - (pellets - 1) / 2) * 3, time: 0.15, kind: "wall" });
+        this.cue("bullet.stone", blocked);
+        continue;
+      }
+      // 散弾は扇形に広げ、1粒ごとに速さを少し変えて、かたまりに見えないようにする
+      const rad = ((p.aim + (pellets > 1 ? (i / (pellets - 1) - 0.5) * (k.spread ?? 0) : 0)) * Math.PI) / 180;
+      const speed = k.bulletSpeed * (pellets > 1 ? 0.9 + ((i * 5) % 8) * 0.03 : 1);
+      this.bullets.push({ x, y, prevX: x, prevY: y, vx: Math.cos(rad) * p.facing * speed, vy: -Math.sin(rad) * speed, left: k.bulletRange, damage: k.power, hostile: false, pierce, through });
     }
-    this.bullets.push({ x, y, prevX: x, prevY: y, vx: dx * k.bulletSpeed, vy: dy * k.bulletSpeed, left: k.bulletRange, damage: k.power, hostile: false, pierce, through });
   }
 
   private updateItems(input: InputFrame, dt: number): void {
@@ -560,7 +607,7 @@ export class World {
     const by = (at: [number, number] | undefined, reach: number): boolean => !!at && p.grounded && !p.sliding && Math.abs((at[0] + 0.5) * TILE - p.x) < reach && Math.abs(at[1] * TILE - p.y) < 1;
     if (by(gate, 60)) this.spot = "gate";
     else if (by(safe?.at, 80)) this.spot = "camp";
-    else if (crate && !this.skills.has(crate.skill) && by(crate.at, 50)) this.spot = "crate";
+    else if (crate && !this.crateDone && by(crate.at, 50)) this.spot = "crate";
     else if (barrier && !this.map.barrierOpen && by(barrier.at, 64)) this.spot = barrier.from === (p.x > (barrier.at[0] + 0.5) * TILE ? "r" : "l") ? "barrier" : "locked";
     let best = Infinity;
     for (const d of this.drops) {
@@ -656,14 +703,14 @@ export class World {
       p.reloadTime -= dt;
       if (p.reloadTime > 1e-9) return;
       p.reloadTime = 0;
-      const n = Math.min(k.magazine - p.ammo, p.reserve);
+      const n = Math.min(k.magazine - p.ammo, Math.floor(p.reserve / this.shell));
       p.ammo += n;
-      p.reserve -= n;
-    } else if (this.alive && p.mode === "gun" && p.reserve > 0 && (p.ammo <= 0 || (input.reload && p.ammo < k.magazine))) p.reloadTime = k.reloadSec;
+      p.reserve -= n * this.shell;
+    } else if (this.alive && p.mode === "gun" && p.reserve >= this.shell && (p.ammo <= 0 || (input.reload && p.ammo < k.magazine))) p.reloadTime = k.reloadSec;
   }
 
   /** 線分に最初に当たる敵へ傷を与える。弱点は体の内側にあるので、通り道が弱点を通れば弱点とみなす。 */
-  private hitEnemy(x0: number, y0: number, x1: number, y1: number, power: number, through: Set<Enemy>): boolean {
+  private hitEnemy(x0: number, y0: number, x1: number, y1: number, power: number, through: Set<Enemy>, stagger = 0): boolean {
     let first: Enemy | null = null;
     let at = Infinity;
     for (const e of this.enemies) {
@@ -685,9 +732,10 @@ export class World {
     if (this.tune.burn) {
       if (first.burn <= 0) this.cue("ignite", first);
       first.burn = BURN_SEC;
-      first.burnPower = this.tune.power * this.tune.burn;
+      first.burnPower = (this.tune.basePower ?? this.tune.power) * this.tune.burn;
     }
     this.damageEnemy(first, power * (weak ? this.tune.weakRate : 1));
+    if (stagger) this.stagger(first, stagger, Math.sign(x1 - x0) * 150);
     this.sparks.push({ x: x0 + (x1 - x0) * at, y: y0 + (y1 - y0) * at, time: 0.15, kind: weak ? "weak" : "hit" });
     return true;
   }
@@ -778,7 +826,7 @@ export class World {
       if (b.hostile) {
         // 回避や無敵の間は、弾が体を通り抜ける
         if (segmentRect(b.x, b.y, ex, ey, rectOf(this.player)) !== null && this.hurt(b.damage, b.x - b.vx)) return false;
-      } else while (this.hitEnemy(b.x, b.y, ex, ey, b.damage, b.through)) if (b.pierce-- <= 0) return false;
+      } else while (this.hitEnemy(b.x, b.y, ex, ey, b.damage, b.through, b.left > this.tune.bulletRange - (this.tune.staggerRange ?? 0) ? this.tune.stagger : 0)) if (b.pierce-- <= 0) return false;
       if (hit) {
         this.sparks.push({ ...hit, time: 0.15, kind: "wall" });
         this.cue("bullet.stone", hit);

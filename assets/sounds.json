@@ -133,5 +133,11 @@
   "wind": {"at": 1496994, "size": 153018, "sec": 12.4, "loop": 0.15},
   "town": {"at": 1650012, "size": 86771, "sec": 10.5, "loop": 0.15},
   "generator": {"at": 1736783, "size": 50827, "sec": 6.0, "loop": 0.15},
-  "fridge": {"at": 1787610, "size": 50827, "sec": 6.0, "loop": 0.15}
+  "fridge": {"at": 1787610, "size": 50827, "sec": 6.0, "loop": 0.15},
+  "shot.wide.0": {"at": 1838437, "size": 17286, "sec": 1.689},
+  "shot.wide.1": {"at": 1855723, "size": 16764, "sec": 1.622},
+  "shot.wide.2": {"at": 1872487, "size": 17286, "sec": 1.689},
+  "shell.in.0": {"at": 1889773, "size": 2658, "sec": 0.22},
+  "shell.in.1": {"at": 1892431, "size": 2396, "sec": 0.196},
+  "shell.pump.0": {"at": 1894827, "size": 5531, "sec": 0.503}
 }

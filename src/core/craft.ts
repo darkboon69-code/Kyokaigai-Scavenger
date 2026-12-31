@@ -59,6 +59,7 @@ export function applyAffixes(k: PlayerTuning, list: Affix[]): PlayerTuning {
   return {
     ...k,
     power: k.power * (1 + v("afx_power")),
+    ...(k.basePower === undefined ? {} : { basePower: k.basePower * (1 + v("afx_power")) }),
     reloadSec: k.reloadSec * (1 - v("afx_reload")),
     magazine: k.magazine + v("afx_mag"),
     weakRate: k.weakRate + v("afx_weak"),

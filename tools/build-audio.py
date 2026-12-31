@@ -255,6 +255,13 @@ LOOPS = {"wind", "town", "generator", "fridge", "drone.loop"}
 PAD = 0.15  # MP3は前後に無音が付くので、繰り返す音は両側に余分を持たせる
 
 
+# ---- 散弾銃：実射を低く太くし、腹に響く芯と、少し長い余韻を重ねる
+wide = lambda n, at, d: fade(mix((drive(src(G + n, at - 0.002, d, 0.74), 3.4), 1), (drive(src(G + "gunshot-2", 1.413, 0.5, 0.86), 2), 0.45, 0.004), (thump(105, 32, 0.26), 0.75)), 0.0003, d * 0.6)
+add("shot.wide", wide("gunshot-1", 2.06, 1.25), wide("gunshot-1", 3.435, 1.2), wide("gunshot-1", 0.002, 1.25))
+add("shell.in", mix((src(G + "reload-3", 0, 0.3, 1.18), 0.9), (src(P + "metalClick", 0.13, 0.12, 0.8), 0.7, 0.07)), mix((src(G + "reload-3", 0, 0.3, 1.08), 0.9), (src(P + "metalClick", 0.13, 0.12, 0.88), 0.7, 0.06)))
+add("shell.pump", mix((src(G + "reload-4", 0, 0.5, 0.86), 1), (src(G + "lever-2", 0, 0.3, 0.9), 0.6, 0.16), (src(I + "impactMetal_medium_001", 0, 0.2, 0.9), 0.35, 0.2)))
+
+
 def encode(item):
     name, x = item
     x = np.atleast_2d(x)

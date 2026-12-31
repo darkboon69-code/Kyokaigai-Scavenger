@@ -337,7 +337,7 @@ for (const suit of Object.keys(recipe.suits)) for (const [sheet, m] of Object.en
 for (const [id, w] of Object.entries(recipe.melee)) frames.push({ name: id, img: outline(render(keyGreen(await load(id)), w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D)) });
 for (const [id, w] of Object.entries(recipe.weapons)) {
   const img = keyGreen(await load(id));
-  frames.push({ name: id, img: render(img, w.grip, w.scale * D, 0, 140 * D, 70 * D, 70 * D) });
+  frames.push({ name: id, img: render(img, w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D) });
 }
 
 await mkdir("assets", { recursive: true });
@@ -345,7 +345,7 @@ const atlas = pack(frames, 2048);
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/player.webp");
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).png().toFile("out/atlas.png").catch(() => {});
 const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) => [id, {
-  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), near: w.near, far: w.far, mag: w.mag,
+  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), near: w.near, far: w.far, mag: w.mag, reach: w.reach, kick: w.kick, flash: w.flash,
 }]));
 const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [id, {
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
@@ -476,7 +476,7 @@ for (const id of [...recipe.hub.facilities, ...recipe.hub.people]) {
     hub.push({ name: `${id}.${i}`, img: render(cell, [middle(cell)[0], bottomOf(cell) + 1], recipe.hub.scale, 0, 420, 210, 400, true) });
   }
 }
-for (const id of Object.keys(recipe.melee)) { // 店の一覧に出す絵
+for (const id of [...Object.keys(recipe.melee), ...Object.keys(recipe.weapons)]) { // 店の一覧に出す絵
   const cell = keyGreen(await load(id));
   hub.push({ name: id, img: render(cell, middle(cell), 0.17, 0, 260, 130, 130, true) });
 }

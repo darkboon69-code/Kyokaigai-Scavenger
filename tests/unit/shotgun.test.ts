@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import type { Economy, GunDef } from "../../src/core/hub";
+import { Hub } from "../../src/core/hub";
+import { STEP } from "../../src/core/loop";
+import type { SaveData } from "../../src/core/save/schema";
+import { isSaveData, newSave } from "../../src/core/save/schema";
+import type { EnemyDef } from "../../src/core/sim/enemy";
+import type { ItemDef } from "../../src/core/sim/loot";
+import { TileMap } from "../../src/core/sim/tilemap";
+import type { InputFrame, MeleeDef, PlayerTuning } from "../../src/core/sim/world";
+import { NO_INPUT, World } from "../../src/core/sim/world";
+import economy from "../../src/data/economy.json";
+import enemies from "../../src/data/enemies.json";
+import guns from "../../src/data/guns.json";
+import items from "../../src/data/items.json";
+import melee from "../../src/data/melee.json";
+import tuning from "../../src/data/player.json";
+import { reloadPose } from "../../src/render/reload";
+
+const GUNS = guns as unknown as Record<string, GunDef>;
+const BP = "key_bp_sg", SG = "wpn_sg_1";
+const hubOf = (edit: (d: SaveData) => void = () => undefined): Hub => {
+  const save = newSave(3);
+  edit(save);
+  return new Hub(save, economy as unknown as Economy, items as unknown as Record<string, ItemDef>, melee as unknown as Record<string, MeleeDef>, 50, GUNS);
+};
+const rich = (d: SaveData): void => { d.credits = 1000; d.blueprints = [BP]; d.storage.stacks = { itm_faucet: 2, itm_screws: 2, itm_cord: 1 }; };
+const armed = (edit: (d: SaveData) => void = () => undefined): Hub => hubOf((d) => { rich(d); d.gear.g3 = { def: SG, level: 0, rarity: 0, affixes: [], pity: 0, pending: null }; d.equipment.weapon = "g3"; edit(d); });
+
+const FLAT = [...Array.from({ length: 12 }, () => ".".repeat(50)), "#".repeat(50)];
+function make(tune: PlayerTuning, foe?: [id: string, at: number], hp = 1e6): World {
+  const map = new TileMap({ id: "t", name: "t", spawn: [5, 12], solid: FLAT, enemies: foe ? [{ id: foe[0], at: [foe[1], 12] }] : [] });
+  const w = new World(map, tune, enemies as unknown as Record<string, EnemyDef>, { x: 176, y: 384 });
+  for (const e of w.enemies) { e.def = { ...e.def, sight: 0, walk: 0, speed: 0, near: 0 }; e.hp = hp; }
+  w.step(NO_INPUT, STEP);
+  return w;
+}
+const run = (w: World, frames: number, input: Partial<InputFrame> = {}): void => { for (let i = 0; i < frames; i++) w.step({ ...NO_INPUT, ...input }, STEP); };
+const lost = (w: World): number => 1e6 - (w.enemies[0]?.hp ?? 1e6);
+
+describe("銃の組み立て", () => {
+  it("設計図がないと組み立てられない", () => {
+    const hub = hubOf((d) => { rich(d); d.blueprints = []; });
+    expect([hub.plans(), hub.assemble(SG)]).toEqual([[], false]);
+  });
+  it("素材と所持金を使って作り、そのまま装備する。2丁目は作れない", () => {
+    const hub = hubOf(rich);
+    expect(hub.needed("itm_faucet")).toBe(2);
+    expect(hub.assemble(SG)).toBe(true);
+    expect([hub.save.credits, hub.count("itm_faucet"), hub.gun?.def, hub.owned().length]).toEqual([600, 0, SG, 2]);
+    expect([hub.assemble(SG), hub.needed("itm_faucet")]).toEqual([false, 0]);
+    expect(isSaveData(hub.save)).toBe(true);
+    expect([hub.takeGun("g1"), hub.gun?.def, hub.takeGun("g2")]).toEqual([true, "wpn_hg_1", false]);
+  });
+  it("素材が足りなければ、何も減らない", () => {
+    const hub = hubOf((d) => { rich(d); d.storage.stacks.itm_cord = 0; });
+    expect([hub.assemble(SG), hub.save.credits, hub.count("itm_faucet")]).toEqual([false, 1000, 2]);
+  });
+  it("強化と再構築は銃ごと。近接の威力は、銃を替えても落ちない", () => {
+    const hub = armed((d) => { if (d.gear.g1) d.gear.g1.level = 3; });
+    const shotgun = hub.tune(tuning, null);
+    hub.takeGun("g1");
+    const pistol = hub.tune(tuning, null);
+    expect([shotgun.power, shotgun.pellets, shotgun.magazine]).toEqual([6, 8, 5]);
+    expect([pistol.power, pistol.pellets, pistol.magazine]).toEqual([15, 1, 12]);
+    expect(shotgun.basePower).toBeCloseTo(pistol.basePower ?? 0);
+    hub.takeGun("g3");
+    if (hub.gun) hub.gun.level = 2;
+    expect(hub.tune(tuning, null).power).toBeCloseTo(7);
+  });
+});
+
+describe("散弾", () => {
+  const tune = (): PlayerTuning => armed().tune(tuning, null);
+  it("1回で8粒が広がり、弾を3つ使う", () => {
+    const w = make(tune());
+    run(w, 1, { fire: true });
+    expect([w.shots, w.bullets.length, w.player.ammo, w.rounds]).toEqual([1, 8, 4, 47]);
+    const deg = w.bullets.map((b) => (Math.atan2(b.vy, b.vx) * 180) / Math.PI);
+    expect(Math.max(...deg) - Math.min(...deg)).toBeCloseTo(16);
+    run(w, 40);
+    expect(w.bullets).toHaveLength(0);
+  });
+  it("近い敵にはすべて当たって、ひるませる。遠い敵には届かない", () => {
+    const near = make(tune(), ["EN-R1-03", 9]);
+    run(near, 20, { fire: true });
+    expect(lost(near)).toBeGreaterThanOrEqual(48);
+    expect(near.enemies[0]?.state).toBe("recover");
+    const far = make(tune(), ["EN-R1-03", 16]);
+    run(far, 40, { fire: true });
+    expect(lost(far)).toBe(0);
+  });
+  it("届くぎりぎりの敵は傷つくが、ひるまない", () => {
+    const w = make(tune(), ["EN-R1-03", 13]);
+    run(w, 30, { fire: true });
+    expect(lost(w)).toBeGreaterThan(0);
+    expect(w.enemies[0]?.state).not.toBe("recover");
+  });
+  it("端数の弾は残り、1発分に足りなければ近接に替わる", () => {
+    const w = make(tune());
+    w.player.ammo = 1;
+    w.setRounds(5);
+    expect([w.player.ammo, w.player.reserve]).toEqual([1, 2]);
+    run(w, 120, { fire: true });
+    expect([w.shots, w.rounds, w.player.mode]).toEqual([1, 2, "melee"]);
+  });
+  it("装填しても、弾の総数は変わらない", () => {
+    const w = make(tune());
+    run(w, 1, { fire: true });
+    run(w, 1, { reload: true });
+    run(w, 125);
+    expect([w.player.ammo, w.rounds]).toEqual([5, 47]);
+  });
+  it("持ち替えると装填済みになり、弾の総数は変わらない", () => {
+    const hub = armed(), w = make(hub.tune(tuning, null));
+    run(w, 1, { fire: true });
+    hub.takeGun("g1");
+    w.regun(hub.tune(tuning, null));
+    expect([w.player.ammo, w.rounds, w.tune.pellets, w.tune.bulletRange]).toEqual([12, 47, 1, 360]);
+  });
+  it("時間あたりの威力は、近くで全部当てたとき拳銃より少し高い", () => {
+    const dps = (k: PlayerTuning): number => (k.power * (k.pellets ?? 1) * k.magazine) / (k.magazine / k.fireRate + k.reloadSec);
+    const rate = dps(tune()) / dps(hubOf().tune(tuning, null));
+    expect(rate).toBeGreaterThan(1);
+    expect(rate).toBeLessThan(1.2);
+  });
+  it("1発ずつ込める動きのあいだ、弾倉は描かない", () => {
+    const poses = Array.from({ length: 60 }, (_, i) => reloadPose((i + 0.5) / 60, "shell"));
+    expect(new Set(poses.map((p) => p.arm))).toEqual(new Set([null, 2, 3]));
+    expect(poses.filter((p) => p.arm !== null).every((p) => !p.loaded)).toBe(true);
+    expect(Math.max(...poses.map((p) => p.pump))).toBeGreaterThan(0.9);
+  });
+});

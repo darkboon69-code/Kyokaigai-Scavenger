@@ -20,7 +20,7 @@ function blade(): SVGSVGElement {
   return svg;
 }
 
-export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; melee: boolean; reloading: boolean; kills: number; bag: number; bagSize: number; heals: number; near: Drop | null; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
+export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; bag: number; bagSize: number; heals: number; near: Drop | null; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -128,7 +128,7 @@ export class Hud {
     const reload = this.nodes.get("reload");
     if (reload) {
       reload.textContent = s0.reloading ? t("pad.reloading") : `${s0.ammo}/${s0.reserve}`;
-      reload.classList.toggle("low", !s0.reloading && (s0.ammo <= 3 || s0.ammo + s0.reserve <= 12));
+      reload.classList.toggle("low", !s0.reloading && (s0.ammo <= s0.magazine / 4 || s0.ammo + s0.reserve <= s0.magazine));
       reload.classList.toggle("off", s0.melee);
     }
     this.nodes.get("fire")?.classList.toggle("melee", s0.melee);

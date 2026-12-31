@@ -4,6 +4,9 @@ import items from "../data/items.json";
 import tables from "../data/loot.json";
 import enemies from "../data/enemies.json";
 import tuning from "../data/player.json";
+import economy from "../data/economy.json";
+import type { Economy, Plan } from "../core/hub";
+import { Hub } from "../core/hub";
 import { Rng } from "../core/rng";
 import { FixedLoop, STEP } from "../core/loop";
 import { decode } from "../core/save/codec";
@@ -13,7 +16,7 @@ import { SaveStore } from "../core/save/store";
 import type { EnemyDef } from "../core/sim/enemy";
 import type { Drop, LootData } from "../core/sim/loot";
 import type { RoomData } from "../core/sim/tilemap";
-import { TileMap } from "../core/sim/tilemap";
+import { TILE, TileMap } from "../core/sim/tilemap";
 import { World } from "../core/sim/world";
 import { computeView } from "../core/view";
 import { FrameStats, openedBy } from "../platform/diagnostics";
@@ -23,8 +26,9 @@ import { openStorage } from "../platform/storage";
 import { GameView } from "../render/game-view";
 import { BagScreen, itemName, totalValue } from "../ui/bag-screen";
 import { byId, el } from "../ui/dom";
-import { loadIcons } from "../ui/icons";
+import { ITEMS, loadIcons } from "../ui/icons";
 import { Hud } from "../ui/hud";
+import { HubScreen, loadHubArt } from "../ui/hub-screen";
 import { Screens } from "../ui/screens";
 import type { TextKey } from "../ui/text";
 import { t } from "../ui/text";
@@ -41,7 +45,8 @@ let save: SaveData;
 let loaded = store.load(SLOT);
 let world: World;
 let rng: Rng;
-let mode: "title" | "play" | "pause" | "bag" | "down" | "home" = "title";
+let mode: "title" | "play" | "pause" | "bag" | "down" | "home" | "hub" = "title";
+let hubScreen: HubScreen | null = null;
 let bootMs = 0;
 let last = 0;
 let sinceSave = 0;
@@ -50,10 +55,12 @@ let downSec = 0;
 const freshSave = (): SaveData => newSave(crypto.getRandomValues(new Uint32Array(1))[0] ?? 1);
 const boots = (): number => Number(save.world.flags.boots) || 0;
 
+const hubOf = (): Hub => new Hub(save, economy as unknown as Economy, ITEMS);
+
 function newWorld(): void {
   const at = save.run?.room === map.room.id ? save.run : undefined;
   rng = new Rng(save.rng.loot ?? 1);
-  world = new World(map, tuning, enemies as unknown as Record<string, EnemyDef>, at, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
+  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
   view.setWorld(world);
   downSec = 0;
 }
@@ -62,10 +69,11 @@ function persist(): TextKey {
   // 新しい版や壊れたセーブは、利用者が選ぶまで上書きしない
   if (loaded.status === "future") return "data.locked";
   save.rng.loot = rng.state;
-  if (mode === "down" || mode === "home") save.run = null;
+  if (mode === "down" || mode === "home" || mode === "hub") save.run = null;
   else if (mode !== "title") save.run = {
     room: map.room.id, x: world.player.x, y: world.player.y, hp: world.player.hp, ammo: world.player.ammo,
     bag: [...world.bag], drops: world.drops.map(({ item, x, y }) => ({ item, x, y })),
+    hungry: save.run?.hungry ?? false, thirsty: save.run?.thirsty ?? false,
   };
   const result = store.write(SLOT, save);
   if (result === "ok" && storage.ok) return "data.saved";
@@ -95,6 +103,32 @@ function play(): void {
   setPlaying(true);
 }
 
+/** 探索の途中ならその続き、そうでなければ拠点から始める */
+function enter(): void {
+  if (save.run) play();
+  else goHub();
+}
+
+function goHub(): void {
+  mode = "hub";
+  setPlaying(false);
+  hubScreen = new HubScreen(hubOf(), tuning, { changed: persist, depart, toTitle: showTitle });
+  hubScreen.draw();
+}
+
+/** 1日分の支払いを済ませて出撃する */
+function depart(plan: Plan): void {
+  const hub = hubOf();
+  const state = hub.settle(plan);
+  save.run = {
+    room: map.room.id, x: (map.room.spawn[0] + 0.5) * TILE, y: map.room.spawn[1] * TILE,
+    hp: hub.tune(tuning, state).hpMax, ammo: tuning.magazine, bag: save.pack.splice(0), drops: null, ...state,
+  };
+  newWorld();
+  play();
+  persist(); // 支払いと出撃を一緒に残す。ここで閉じても、二重に払わない
+}
+
 /** 倒れてから少し間を置いて、やり直しの画面を出す */
 function down(): void {
   const lost = { n: world.bag.length, value: totalValue(world.bag) };
@@ -103,7 +137,7 @@ function down(): void {
   persist();
   newWorld();
   setPlaying(false);
-  screens.down(play, lost);
+  screens.down(goHub, lost);
 }
 
 /** 荷物を倉庫へ移し、1日進める */
@@ -116,7 +150,7 @@ function goHome(): void {
   persist();
   newWorld();
   setPlaying(false);
-  screens.home(bag, save.day, totalValue(bag), play);
+  screens.home(bag, totalValue(bag), goHub);
 }
 
 /** 荷物を開いている間は時間を止める。found があれば入れ替え */
@@ -149,8 +183,8 @@ const keyboard = new Keyboard(window, () => (mode === "play" ? pause() : (mode =
   () => (mode === "bag" ? play() : openBag()));
 const hud = new Hud(byId("hud"), pause, openBag);
 const screens = new Screens({
-  start: play,
-  resume: play,
+  start: enter,
+  resume: enter,
   toTitle: showTitle,
   save: persist,
   exportText: () => store.export(save),
@@ -206,6 +240,7 @@ function replaceSave(data: SaveData, done: TextKey): TextKey {
     return result === "locked" ? "data.locked" : "data.saveFailed";
   }
   loaded = store.load(SLOT);
+  mode = "title"; // 読み込んだ中断データを、今の世界で上書きしない
   newWorld();
   return storage.ok ? done : "data.saveFailed";
 }
@@ -217,6 +252,7 @@ function layout(): void {
   if (rotated()) pause();
   else view.resize(computeView(innerWidth, innerHeight, devicePixelRatio));
   hud.layout();
+  if (mode === "hub") hubScreen?.layout();
 }
 
 function frame(now: number): void {
@@ -244,12 +280,12 @@ function frame(now: number): void {
       persist();
     }
     const p = world.player;
-    hud.update({ hp: p.hp, hpMax: tuning.hpMax, stamina: p.stamina, ammo: p.ammo, magazine: tuning.magazine, reloading: p.reloadTime > 0, kills: world.kills,
-      bag: world.bag.length, bagSize: tuning.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near, gate: world.atGate });
+    hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, magazine: tuning.magazine, reloading: p.reloadTime > 0, kills: world.kills,
+      bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near, gate: world.atGate });
     drainEvents();
     if (downSec > 1.2) down();
   }
-  if (!rotated()) view.render(world, alpha, ms / 1000);
+  if (!rotated() && mode !== "hub") view.render(world, alpha, ms / 1000);
 }
 
 async function boot(): Promise<void> {
@@ -260,7 +296,7 @@ async function boot(): Promise<void> {
   // 初回と正常なセーブだけ書く。壊れたセーブは消さずに残す
   if (loaded.status === "ok" || loaded.status === "empty") store.write(SLOT, save);
 
-  await view.init(byId("game") as HTMLCanvasElement, await loadIcons());
+  await Promise.all([loadIcons().then((icons) => view.init(byId("game") as HTMLCanvasElement, icons)), loadHubArt()]);
   newWorld();
   layout();
   addEventListener("resize", layout);
@@ -275,7 +311,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, hp: p.hp, ammo: p.ammo, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: save.storage.stacks, boots: boots(), credits: save.credits, bootMs };
+    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, hp: p.hp, ammo: p.ammo, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

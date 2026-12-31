@@ -24,6 +24,11 @@ export const MIGRATIONS: Record<number, Migration> = {
     const data = d as { run: object | null };
     return { ...data, run: data.run ? { ...data.run, hp: 100, ammo: 12, bag: [], drops: null } : null };
   },
+  // 3版：荷造りと、食事や水を抜いた出撃の不調を足した
+  2: (d) => {
+    const data = d as { run: object | null };
+    return { ...data, pack: [], run: data.run ? { ...data.run, hungry: false, thirsty: false } : null };
+  },
 };
 
 /** FNV-1a（32bit）。破損の検出だけが目的 */

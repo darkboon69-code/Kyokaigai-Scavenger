@@ -1,0 +1,32 @@
+{
+  "upkeep": { "food": 60, "water": 40, "power": 50, "rent": 700, "rentDays": 7 },
+  "penalty": { "hungryHp": 0.08, "thirstyStamina": 0.1 },
+  "repayRate": 0.1,
+  "hotRate": 1.5,
+  "shop": [{ "item": "use_bandage", "price": 40 }, { "item": "use_medkit", "price": 120 }, { "item": "use_canfood", "price": 60 }, { "item": "use_water", "price": 40 }],
+  "stock": { "use_canfood": "food", "use_water": "water" },
+  "facilities": {
+    "fac_bench": { "effect": [2, 3, 4, 5], "next": [
+      { "credits": 250, "items": { "itm_screws": 2, "itm_wrench": 1 } },
+      { "credits": 700, "items": { "itm_screws": 3, "itm_copper": 2, "itm_chain": 1 } },
+      { "credits": 1600, "items": { "itm_battery": 3, "itm_copper": 3, "itm_board": 2 } }] },
+    "fac_bed": { "effect": [0, 5, 10, 15], "next": [
+      { "credits": 200, "items": { "itm_cloth": 3 } },
+      { "credits": 600, "items": { "itm_cloth": 3, "itm_screws": 3, "itm_faucet": 1 } },
+      { "credits": 1400, "items": { "itm_cloth": 5, "itm_umbrella": 2, "itm_clock": 1 } }] },
+    "fac_pc": { "effect": [1, 2, 3, 4], "next": [
+      { "credits": 300, "items": { "itm_copper": 2, "itm_battery": 2 } },
+      { "credits": 800, "items": { "itm_board": 2, "itm_lcd": 1, "itm_cord": 1 } },
+      { "credits": 1800, "items": { "itm_board": 3, "itm_lcd": 2, "itm_cord": 2 } }] },
+    "fac_locker": { "effect": [0, 2, 4, 6], "next": [
+      { "credits": 200, "items": { "itm_screws": 2, "itm_cord": 1 } },
+      { "credits": 650, "items": { "itm_screws": 3, "itm_wrench": 1 } },
+      { "credits": 1500, "items": { "itm_chain": 2, "itm_screws": 4 } }] }
+  },
+  "weapon": { "powerPerLevel": 1, "next": [
+    { "credits": 120, "items": { "itm_screws": 1 } },
+    { "credits": 220, "items": { "itm_copper": 1, "itm_battery": 1 } },
+    { "credits": 380, "items": { "itm_wrench": 1, "itm_battery": 2 } },
+    { "credits": 600, "items": { "itm_copper": 2, "itm_board": 1 } },
+    { "credits": 900, "items": { "itm_board": 2, "itm_chain": 1 } }] }
+}

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checksum, decode, encode } from "../../src/core/save/codec";
-import { isSaveData, newSave } from "../../src/core/save/schema";
+import { isSaveData, newSave, SAVE_VERSION } from "../../src/core/save/schema";
 import type { KeyValue } from "../../src/core/save/store";
 import { SaveStore } from "../../src/core/save/store";
 
@@ -18,7 +18,7 @@ const withDay = (day: number) => ({ ...newSave(1), day });
 
 describe("セーブの形式", () => {
   it("書き出して読み込むと同じ内容になる", () => {
-    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2, hp: 80, ammo: 3, bag: ["itm_can"], drops: [{ item: "itm_copper", x: 4, y: 5 }] } };
+    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2, hp: 80, ammo: 3, bag: ["itm_can"], drops: [{ item: "itm_copper", x: 4, y: 5 }], hungry: true, thirsty: false } };
     const r = decode(encode(data, meta));
     expect(r.ok && r.data).toEqual(data);
   });
@@ -51,14 +51,14 @@ describe("セーブの形式", () => {
     const data = { ...newSave(1), run: { room: "a", x: 1, y: 2 } };
     const env = { format: "kyokaigai-save", version: 1, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));
-    expect(r.ok && r.data.run).toEqual({ room: "a", x: 1, y: 2, hp: 100, ammo: 12, bag: [], drops: null });
+    expect(r.ok && r.data.run).toEqual({ room: "a", x: 1, y: 2, hp: 100, ammo: 12, bag: [], drops: null, hungry: false, thirsty: false });
   });
   it("古い版は順番に変換して読む", () => {
     const text = encode(withDay(1), meta);
     const up = (d: unknown) => ({ ...(d as object), day: (d as { day: number }).day * 10 + 1 });
-    const r = decode(text, 4, { 2: up, 3: up });
+    const r = decode(text, SAVE_VERSION + 2, { [SAVE_VERSION]: up, [SAVE_VERSION + 1]: up });
     expect(r.ok && r.data.day).toBe(111);
-    expect(decode(text, 4, { 2: up }).ok).toBe(false);
+    expect(decode(text, SAVE_VERSION + 2, { [SAVE_VERSION]: up }).ok).toBe(false);
   });
 });
 

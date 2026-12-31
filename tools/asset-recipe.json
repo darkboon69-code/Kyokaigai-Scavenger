@@ -1,4 +1,5 @@
 {
+  "hub": { "scale": 0.72, "facilities": ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK"], "people": ["NP-SIS"] },
   "back": {
     "BG-R1-FAR": { "haze": 0.42, "saturation": 0.7 },
     "BG-R1-MID": { "haze": 0.4, "saturation": 0.65, "key": true },

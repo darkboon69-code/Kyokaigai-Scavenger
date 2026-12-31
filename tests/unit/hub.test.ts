@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import economy from "../../src/data/economy.json";
+import items from "../../src/data/items.json";
+import loot from "../../src/data/loot.json";
+import tuning from "../../src/data/player.json";
+import type { Economy } from "../../src/core/hub";
+import { FACILITIES, Hub } from "../../src/core/hub";
+import { Rng } from "../../src/core/rng";
+import { newSave } from "../../src/core/save/schema";
+import type { ItemDef } from "../../src/core/sim/loot";
+import { rollTable } from "../../src/core/sim/loot";
+
+const defs = items as unknown as Record<string, ItemDef>;
+const make = (edit: Partial<ReturnType<typeof newSave>> = {}): Hub => new Hub({ ...newSave(1), ...edit }, economy as unknown as Economy, defs);
+
+describe("売買", () => {
+  it("売ると品が減り、所持金が増える。持っていない品は売れない", () => {
+    const h = make();
+    h.add("rel_camera", 2);
+    expect(h.sell([["rel_camera", 1]])).toEqual({ gain: 260, repaid: 0 });
+    expect([h.save.credits, h.count("rel_camera")]).toEqual([760, 1]);
+    expect(() => h.sell([["rel_camera", 2]])).toThrow();
+  });
+  it("立て替えがあると、売値の1割を返す。返し終えたら引かれない", () => {
+    const h = make({ debt: 30 });
+    h.add("rel_camera", 3);
+    expect(h.sell([["rel_camera", 1]])).toEqual({ gain: 234, repaid: 26 });
+    expect(h.sell([["rel_camera", 1]])).toEqual({ gain: 256, repaid: 4 });
+    expect(h.sell([["rel_camera", 1]]).repaid).toBe(0);
+  });
+  it("高く売れる品は日ごとに決まり、電気が止まると分からない", () => {
+    const h = make({ day: 4 });
+    const [hot = ""] = h.hot();
+    expect(h.hot()).toEqual([hot]);
+    expect(h.price(hot)).toBe(Math.round((defs[hot]?.value ?? 0) * 1.5));
+    h.save.arrears.power = true;
+    expect(h.price(hot)).toBe(defs[hot]?.value);
+  });
+  it("まとめ売りは、次の強化に使う材料と消耗品を残す", () => {
+    const h = make();
+    h.add("itm_can", 3);
+    h.add("use_bandage", 2);
+    const need = h.needed("itm_screws");
+    h.add("itm_screws", need + 1);
+    h.sell(h.spare());
+    expect([h.count("itm_can"), h.count("use_bandage"), h.count("itm_screws")]).toEqual([0, 2, need]);
+  });
+  it("所持金が足りなければ買えない", () => {
+    const h = make({ credits: 50 });
+    expect([h.buy("use_bandage"), h.buy("use_bandage"), h.save.credits, h.count("use_bandage")]).toEqual([true, false, 10, 1]);
+  });
+});
+
+describe("荷造りと備蓄", () => {
+  it("品の数は変わらず、枠を超えて持てない", () => {
+    const h = make();
+    h.add("use_bandage", 3);
+    expect([h.packItem("use_bandage", 2), h.packItem("use_bandage", 2), h.packItem("use_bandage", 2)]).toEqual([true, true, false]);
+    h.unpack(0);
+    expect([h.count("use_bandage"), h.save.pack]).toEqual([2, ["use_bandage"]]);
+  });
+  it("缶詰と水は備蓄に回せる", () => {
+    const h = make();
+    h.add("use_canfood", 1);
+    expect([h.toStock("use_canfood"), h.toStock("use_canfood"), h.toStock("itm_can"), h.save.supplies.food]).toEqual([true, false, false, 2]);
+  });
+});
+
+describe("設備と武器", () => {
+  it("費用と材料を使い、最後の段階で止まる", () => {
+    for (const id of FACILITIES) {
+      const h = make({ credits: 10_000 });
+      for (const k of Object.keys(defs)) h.add(k, 50);
+      expect([h.upgrade(id), h.upgrade(id), h.upgrade(id), h.upgrade(id), h.stage(id)]).toEqual([true, true, true, false, 3]);
+    }
+  });
+  it("材料が1つでも足りなければ、何も減らない", () => {
+    const h = make({ credits: 10_000 });
+    h.add("itm_screws", 5);
+    expect([h.upgrade("fac_bench"), h.save.credits, h.count("itm_screws")]).toEqual([false, 10_000, 5]);
+  });
+  it("武器の強化は作業台の段階まで。性能に反映される", () => {
+    const h = make({ credits: 10_000 });
+    for (const k of Object.keys(defs)) h.add(k, 50);
+    expect([h.upgradeWeapon(), h.upgradeWeapon(), h.upgradeWeapon()]).toEqual([true, true, false]);
+    h.upgrade("fac_bench");
+    expect(h.upgradeWeapon()).toBe(true);
+    h.upgrade("fac_bed");
+    h.upgrade("fac_locker");
+    const t = h.tune(tuning, null);
+    expect([t.power, t.hpMax, t.bagSize]).toEqual([tuning.power + 3, 105, 14]);
+  });
+});
+
+describe("出撃前の支払い", () => {
+  it("備蓄から先に使い、なければ買う", () => {
+    const h = make();
+    const p = h.plan();
+    expect(p.lines.map((l) => l.pay)).toEqual(["stock", "stock", "buy"]);
+    expect(h.settle(p)).toEqual({ hungry: false, thirsty: false });
+    expect([h.save.credits, h.save.supplies]).toEqual([450, { food: 0, water: 0 }]);
+    expect(h.plan().total).toBe(150);
+  });
+  it("足りない分は食料→水→電気の順に払い、残りは無料の手段になる", () => {
+    const h = make({ credits: 70, supplies: { food: 0, water: 0 } });
+    const p = h.plan();
+    expect(p.lines.map((l) => l.pay)).toEqual(["buy", "free", "free"]);
+    expect([h.settle(p), h.save.credits, h.save.arrears.power]).toEqual([{ hungry: false, thirsty: true }, 10, true]);
+    h.save.credits = 500;
+    h.settle(h.plan());
+    expect(h.save.arrears.power).toBe(false);
+  });
+  it("節約して無料の手段を選べる", () => {
+    const h = make();
+    expect(h.plan({ food: "free", water: "free", power: "free" }).total).toBe(0);
+  });
+  it("7日ごとの家賃は、足りなければ姉御が立て替える", () => {
+    const rich = make({ day: 7, credits: 1000 });
+    expect(rich.plan()).toMatchObject({ rent: 700, rentLent: false, total: 750 });
+    const poor = make({ day: 7, credits: 300 });
+    poor.settle(poor.plan());
+    expect([poor.save.credits, poor.save.debt]).toEqual([250, 700]);
+    expect(make({ day: 8 }).plan().rent).toBe(0);
+  });
+  it("所持金も備蓄もゼロでも出撃でき、所持金は負にならない", () => {
+    const h = make({ day: 7, credits: 0, supplies: { food: 0, water: 0 } });
+    const state = h.settle(h.plan());
+    const t = h.tune(tuning, state);
+    expect([h.save.credits, t.hpMax, t.staminaMax]).toEqual([0, 92, 90]);
+  });
+  it("所持金ゼロから、毎日8個持ち帰るだけで立て直せる", () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const h = make({ credits: 0, debt: 700, supplies: { food: 0, water: 0 } });
+      const rng = new Rng(seed);
+      for (let d = 0; d < 28; d++) {
+        h.settle(h.plan());
+        for (let i = 0; i < 8; i++) h.add(rollTable(i === 0 ? loot.tables.r1_relic : loot.tables.r1, rng), 1);
+        h.save.day++;
+        h.sell(Object.entries(h.save.storage.stacks));
+      }
+      expect(h.save.credits - h.save.debt).toBeGreaterThan(0);
+    }
+  });
+});

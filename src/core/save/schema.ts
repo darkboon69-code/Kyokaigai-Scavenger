@@ -1,13 +1,13 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface GearItem { def: string; level: number; rarity: number; affixes: { id: string; value: number }[]; pity: number }
 
 /** 出撃中の中断データ。drops が null なら、部屋の品をまだ並べていない */
-export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; bag: string[]; drops: { item: string; x: number; y: number }[] | null }
+export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; bag: string[]; drops: { item: string; x: number; y: number }[] | null; hungry: boolean; thirsty: boolean }
 
 const DROP = { item: "", x: 0, y: 0 };
-const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, bag: [] })
+const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, bag: [], hungry: false, thirsty: false })
   && (v as RunState).bag.every((id) => typeof id === "string")
   && ((v as RunState).drops === null || (Array.isArray((v as RunState).drops) && (v as RunState).drops!.every((d) => sameShape(d, DROP))));
 
@@ -20,6 +20,8 @@ export interface SaveData {
   equipment: { weapon: string; armor: string; accessories: (string | null)[] };
   gear: Record<string, GearItem>;
   storage: { stacks: Record<string, number>; gear: string[] };
+  /** 次の出撃に持っていく品 */
+  pack: string[];
   accessorySlots: number;
   facilities: Record<string, number>;
   goods: string[];
@@ -50,6 +52,7 @@ export function newSave(seed: number): SaveData {
       g2: { def: "arm_0", level: 0, rarity: 0, affixes: [], pity: 0 },
     },
     storage: { stacks: {}, gear: [] },
+    pack: [],
     accessorySlots: 1,
     facilities: { fac_bench: 0, fac_bed: 0, fac_pc: 0, fac_locker: 0 },
     goods: [], skills: [], keyItems: [], blueprints: [],
@@ -76,5 +79,7 @@ export function isSaveData(v: unknown): v is SaveData {
   if (!isObj(v.gear) || !isObj(v.facilities) || !isObj(v.rng)) return false;
   const eq = v.equipment;
   if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
+  if (!(v.pack as unknown[]).every((id) => typeof id === "string")) return false;
+  if (!Object.values((v.storage as SaveData["storage"]).stacks).every((n) => Number.isInteger(n) && n >= 0)) return false;
   return v.run === null || isRun(v.run);
 }

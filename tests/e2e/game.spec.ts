@@ -3,17 +3,34 @@ import { pathToFileURL } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { encode } from "../../src/core/save/codec";
+import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number> }
+interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
   await expect(page.locator("#btn-start")).toBeVisible({ timeout: 30_000 });
 };
+/** 拠点から、選ばれている払い方のまま出撃する */
+const depart = async (page: Page): Promise<void> => {
+  await page.locator("#btn-go").click();
+  await page.locator("#btn-depart").click();
+};
+/** セーブを1度だけ置き換えて開き直す。開くたびに仕込むと、途中の保存を上書きしてしまう */
+const seed = async (page: Page, edit: (d: SaveData) => void): Promise<void> => {
+  const data = newSave(1);
+  edit(data);
+  const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
+  await open(page);
+  await page.evaluate((v) => { localStorage.clear(); localStorage.setItem("kyokaigai:auto:a", v); }, text);
+  await page.reload();
+  await expect(page.locator("#btn-start")).toBeVisible({ timeout: 30_000 });
+};
 const start = async (page: Page): Promise<void> => {
   await page.locator("#btn-start").click();
+  if ((await state(page)).mode === "hub") await depart(page);
   await expect.poll(async () => (await state(page)).grounded).toBe(true);
 };
 /** 指の動きを直接送る */
@@ -129,7 +146,7 @@ test("段差を越えて進み、敵を倒せる", async ({ page }) => {
 
 test("倒れると荷物を失い、やり直せる", async ({ page }) => {
   const data = newSave(1);
-  data.run = { room: "test_p0", x: 1700, y: 384, hp: 8, ammo: 12, bag: ["itm_can", "itm_copper"], drops: [] };
+  data.run = { room: "test_p0", x: 1700, y: 384, hp: 8, ammo: 12, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false };
   const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
   await page.addInitScript((v) => localStorage.setItem("kyokaigai:auto:a", v), text);
   await open(page);
@@ -139,33 +156,92 @@ test("倒れると荷物を失い、やり直せる", async ({ page }) => {
   expect((await state(page)).day).toBe(2);
   await expect(page.locator("#screen")).toContainText("荷物2個（60C分）");
   await page.locator("#btn-retry").click();
+  expect((await state(page)).mode).toBe("hub");
+  await depart(page);
   const s = await state(page);
   expect([s.mode, s.hp, s.enemies, s.bag]).toEqual(["play", 100, all, []]);
   await page.waitForTimeout(500);
   expect((await state(page)).mode).toBe("play");
 });
 
-test("昇降機から帰還すると、荷物が倉庫に入り、次の日になる", async ({ page }) => {
-  const data = newSave(1);
-  data.run = { room: "test_p0", x: 2410, y: 384, hp: 70, ammo: 12, bag: ["itm_can", "itm_can", "rel_plush"], drops: [] };
-  const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
-  await open(page);
-  // 開くたびに仕込むと帰還後の保存を上書きするので、最初に1度だけ置き換えて開き直す
-  await page.evaluate((v) => { localStorage.clear(); localStorage.setItem("kyokaigai:auto:a", v); }, text);
-  await page.reload();
-  await expect(page.locator("#btn-start")).toBeVisible({ timeout: 30_000 });
+test("帰還して売り、設備を強化し、荷造りして次の日に出る", async ({ page }) => {
+  await seed(page, (d) => {
+    d.run = { room: "test_p0", x: 2410, y: 384, hp: 70, ammo: 12, bag: ["itm_can", "itm_can", "rel_plush", "itm_cloth", "itm_cloth", "itm_cloth", "use_bandage"], drops: [], hungry: false, thirsty: false };
+  });
   await start(page);
-  const [x, y] = await centerOf(page, "#pad-use");
-  await touch(page, "pointerdown", 1, x, y);
-  await touch(page, "pointerup", 1, x, y);
-  await expect(page.locator("#btn-next")).toBeVisible();
-  await expect(page.locator("#screen")).toContainText("3個を倉庫に入れました");
-  const kept = { day: 2, stored: { itm_can: 2, rel_plush: 1 }, bag: [] };
+  await page.keyboard.press("e");
+  await expect(page.locator("#screen")).toContainText("7個を倉庫に入れました");
+  const kept = { day: 2, stored: { itm_can: 2, rel_plush: 1, itm_cloth: 3, use_bandage: 1 }, bag: [], credits: 500 };
   expect(await state(page)).toMatchObject(kept);
   await page.reload(); // 途中で閉じても、品は二重にも失われもしない
+  await page.locator("#btn-start").click();
+  expect(await state(page)).toMatchObject({ ...kept, mode: "hub" });
+
+  await page.locator("#btn-shop").click();
+  await page.locator("#btn-sell-spare").click(); // 強化に使う布と、包帯は残る
+  let s = await state(page);
+  expect(s.stored).toEqual({ itm_cloth: 3, use_bandage: 1 });
+  expect(s.credits).toBeGreaterThanOrEqual(644);
+  await page.locator("#btn-back").click();
+  await page.locator("#hub-fac_bed").click();
+  await page.locator("#btn-upgrade").click();
+  await page.locator("#btn-back").click();
+  await page.locator("#btn-store").click();
+  await page.locator("#st-use_bandage").click();
+  await page.locator("#btn-pack").click();
+  await page.locator("#btn-back").click();
+  const before = (await state(page)).credits;
+  expect(before).toBe(s.credits - 200);
+  await depart(page);
+  s = await state(page);
+  expect(s).toMatchObject({ mode: "play", hp: 105, hpMax: 105, bag: ["use_bandage"], pack: [], stored: {}, credits: before - 50 });
+  await page.reload(); // 出撃した直後に閉じても、二重に払わない
   await start(page);
-  expect(await state(page)).toMatchObject({ ...kept, hp: 100 });
+  expect(await state(page)).toMatchObject({ mode: "play", hpMax: 105, bag: ["use_bandage"], credits: before - 50, day: 2 });
 });
+
+test("所持金ゼロの家賃の日でも、無料の食事で出撃できる", async ({ page }) => {
+  await seed(page, (d) => { d.day = 7; d.credits = 0; d.supplies = { food: 0, water: 0 }; });
+  await page.locator("#btn-start").click();
+  await page.locator("#btn-go").click();
+  await expect(page.locator("#go-rent")).toContainText("姉御が立て替える");
+  await page.locator("#btn-depart").click();
+  expect(await state(page)).toMatchObject({ mode: "play", hp: 92, hpMax: 92, credits: 0, debt: 700 });
+});
+
+for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] as const) {
+  test(`拠点のボタンがすべて画面に収まり、押せる（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => {
+      d.day = 7; d.debt = 300; d.arrears.power = true;
+      d.pack = Array.from({ length: 12 }, () => "use_bandage");
+      for (const id of ["itm_can", "itm_copper", "itm_battery", "itm_wrench", "itm_board", "itm_lcd", "itm_screws", "itm_umbrella", "itm_bulb", "itm_faucet", "itm_chain", "itm_clock", "itm_cord", "itm_purse", "itm_cloth", "rel_watch", "use_canfood"]) d.storage.stacks[id] = 12;
+    });
+    await page.locator("#btn-start").click();
+    const seen = async (...ids: string[]): Promise<void> => { for (const id of ids) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 }); };
+    await seen("hub-fac_bed", "hub-fac_bench", "hub-fac_pc", "hub-fac_locker", "btn-shop", "btn-store", "btn-go", "btn-title");
+    for (const id of ["fac_bed", "fac_bench", "fac_pc", "fac_locker"]) {
+      await page.locator(`#hub-${id}`).click(); // 札どうしが重なっていると、別の画面が開く
+      await seen("btn-upgrade", "btn-back");
+      if (id === "fac_bench") await seen("btn-weapon");
+      await page.locator("#btn-back").click();
+    }
+    await page.locator("#btn-shop").click();
+    await seen("btn-sell-spare", "btn-back");
+    await page.locator("#st-itm_can").click();
+    await page.locator("#btn-sell-one").click();
+    expect((await state(page)).stored.itm_can).toBe(11);
+    await page.locator("#tab-buy").click();
+    await seen("buy-use_bandage", "btn-back");
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-store").click();
+    await page.locator("#st-use_canfood").click();
+    await seen("btn-pack", "btn-stock");
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-go").click();
+    await seen("btn-depart", "btn-back", "pay-food-free", "pay-power-free", "go-rent");
+  });
+}
 
 test("品を拾い、荷物の画面で見て、置ける。開き直しても残る", async ({ page }) => {
   await open(page);
@@ -201,7 +277,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
   test(`満杯で拾うと入れ替えになり、品の数は変わらない（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const data = newSave(1);
-    data.run = { room: "test_p0", x: 200, y: 384, hp: 60, ammo: 12, bag: Array.from({ length: 12 }, () => "itm_can"), drops: [{ item: "rel_camera", x: 200, y: 384 }] };
+    data.run = { room: "test_p0", x: 200, y: 384, hp: 60, ammo: 12, bag: Array.from({ length: 12 }, () => "itm_can"), drops: [{ item: "rel_camera", x: 200, y: 384 }], hungry: false, thirsty: false };
     const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
     await page.addInitScript((v) => localStorage.setItem("kyokaigai:auto:a", v), text);
     await open(page);

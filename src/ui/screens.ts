@@ -82,14 +82,14 @@ export class Screens {
   }
 
   /** 持ち帰った品の一覧 */
-  home(bag: string[], day: number, value: number, next: () => void): void {
+  home(bag: string[], value: number, next: () => void): void {
     this.root.replaceChildren(
       el("div", { class: "title" },
         el("h1", {}, t("home.title")),
         el("p", {}, bag.length ? t("home.body", { n: bag.length, value }) : t("home.none")),
         el("div", { class: "haul" }, ...bag.map((id) => itemIcon(id))),
         el("p", { class: "dim" }, t("home.note")),
-        el("div", { class: "row" }, button(t("home.next", { day }), next, "btn-next", "main"), button(t("menu.toTitle"), this.act.toTitle, "btn-title")),
+        el("div", { class: "row" }, button(t("home.next"), next, "btn-next", "main"), button(t("menu.toTitle"), this.act.toTitle, "btn-title")),
       ),
     );
   }

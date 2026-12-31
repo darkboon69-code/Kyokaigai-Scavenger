@@ -350,6 +350,20 @@ const tileAtlas = pack(tiles, 2048);
 await sharp(tileAtlas.buf, { raw: { width: tileAtlas.width, height: tileAtlas.height, channels: 4 } }).webp({ quality: 88, alphaQuality: 100, effort: 6 }).toFile("assets/tiles.webp");
 await writeFile("assets/tiles.json", JSON.stringify({ density: D, frames: tileAtlas.frames }) + "\n");
 
+// 拠点：部屋の絵、4段階の設備、姉御の表情
+await sharp(`${RAW}/HB-ROOM-1.jpg`).webp({ quality: 82, effort: 6 }).toFile("assets/HB-ROOM-1.webp");
+const hub = [];
+for (const id of [...recipe.hub.facilities, ...recipe.hub.people]) {
+  const img = keyGreen(await load(id)), half = img.w / 2;
+  for (let i = 0; i < 4; i++) {
+    const cell = crop(img, (i % 2) * half, Math.floor(i / 2) * half, half, half);
+    hub.push({ name: `${id}.${i}`, img: render(cell, [middle(cell)[0], bottomOf(cell) + 1], recipe.hub.scale, 0, 420, 210, 400, true) });
+  }
+}
+const hubAtlas = pack(hub, 2048);
+await sharp(hubAtlas.buf, { raw: { width: hubAtlas.width, height: hubAtlas.height, channels: 4 } }).webp({ quality: 86, alphaQuality: 95, effort: 6 }).toFile("assets/hub.webp");
+await writeFile("assets/hub.json", JSON.stringify({ scale: recipe.hub.scale, frames: hubAtlas.frames }) + "\n");
+
 // ホーム画面のアイコン
 const head = keyGreen(await load("PL-A0-REF"));
 for (const n of [180, 512]) {

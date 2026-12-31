@@ -3,7 +3,7 @@ import { Container, Graphics, Sprite, Text } from "pixi.js";
 import type { Enemy } from "../core/sim/enemy";
 import { LOCK_SEC, weakRect } from "../core/sim/enemy";
 import type { World } from "../core/sim/world";
-import { FOE_DENSITY, FOE_FRAMES, dogFrame, hasFoeArt } from "./foe-pose";
+import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, dogFrame, droneFrame, droneTilt, hasFoeArt } from "./foe-pose";
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -12,7 +12,7 @@ export class FoeView {
   readonly root = new Container();
   private readonly shapes = new Graphics();
   private readonly labels = new Map<Enemy, Text>();
-  private readonly sprites = new Map<Enemy, { body: Sprite; flash: Sprite }>();
+  private readonly sprites = new Map<Enemy, { box: Container; body: Sprite; flash: Sprite; blades: Sprite[] }>();
   private readonly art = new Container();
   /** 「ID.コマ番号」の絵 */
   readonly textures = new Map<string, Texture>();
@@ -28,8 +28,7 @@ export class FoeView {
       this.labels.delete(e);
     }
     for (const [e, s] of this.sprites) if (!world.enemies.includes(e)) {
-      s.body.destroy();
-      s.flash.destroy();
+      s.box.destroy({ children: true });
       this.sprites.delete(e);
     }
     for (const e of world.enemies) {
@@ -37,9 +36,12 @@ export class FoeView {
       const y = Math.round(lerp(e.prevY, e.y, alpha));
       const warn = e.state === "windup";
       const art = hasFoeArt(e.id) && this.textures.size > 0;
-      const top = art ? (FOE_FRAMES[`${e.id}.0`]?.[5] ?? 0) / FOE_DENSITY : e.h;
+      const top = art ? (FOE_FRAMES[`${e.id}.0`]?.[5] ?? 0) / FOE_DENSITY + (LIFT[e.id] ?? 0) : e.h;
       const w = weakRect(e);
-      if (art) this.picture(e, x, y, warn);
+      if (art) {
+        if (e.def.ai === "drone") this.beam(g, e, x, y, world);
+        this.picture(e, x, y, warn, world.time);
+      }
       else {
         const color = e.flash > 0 ? 0xffffff : warn ? 0xc9743a : e.def.ai === "dog" ? 0x6d5b49 : 0x5d6a70;
         const line = { width: 2, color: warn ? 0xffd27a : 0x24211d };
@@ -63,26 +65,41 @@ export class FoeView {
     }
   }
 
-  private picture(e: Enemy, x: number, y: number, warn: boolean): void {
+  private picture(e: Enemy, x: number, y: number, warn: boolean, time: number): void {
     let s = this.sprites.get(e);
     if (!s) {
-      s = { body: new Sprite(), flash: new Sprite() };
+      s = { box: new Container(), body: new Sprite(), flash: new Sprite(), blades: ROTORS[e.id] ? [new Sprite(), new Sprite()] : [] };
       s.flash.blendMode = "add"; // 当たった瞬間だけ、同じ絵を重ねて明るくする
-      this.art.addChild(s.body, s.flash);
+      s.box.addChild(...s.blades, s.body, s.flash);
+      this.art.addChild(s.box);
       this.sprites.set(e, s);
     }
-    const name = `${e.id}.${dogFrame(e)}`;
+    const drone = e.def.ai === "drone";
+    const n = drone ? droneFrame(e) : dogFrame(e);
+    s.box.position.set(x, y - (LIFT[e.id] ?? 0));
+    s.box.scale.x = e.facing;
+    s.box.rotation = drone ? (droneTilt(e) * e.facing * Math.PI) / 180 : 0;
+    for (const p of [s.body, s.flash]) this.place(p, `${e.id}.${n}`);
+    s.body.tint = warn && !drone ? 0xffc890 : 0xffffff;
+    s.flash.visible = e.flash > 0;
+    const hub = ROTORS[e.id]?.[n];
+    if (hub) s.blades.forEach((b, i) => {
+      this.place(b, `${e.id}.rotor`);
+      b.position.set(hub[0], hub[1]);
+      b.rotation = (-hub[2] * Math.PI) / 180;
+      // 回る羽根を横から見た幅。残像を1枚重ねて、なめらかに見せる
+      b.scale.x = i ? Math.cos(time * 38) / FOE_DENSITY : 1 / FOE_DENSITY;
+      b.alpha = i ? 1 : 0.3;
+    });
+  }
+
+  private place(p: Sprite, name: string): void {
     const f = FOE_FRAMES[name];
     const texture = this.textures.get(name);
     if (!f || !texture) return;
-    for (const p of [s.body, s.flash]) {
-      p.texture = texture;
-      p.pivot.set(f[4], f[5]);
-      p.scale.set(e.facing / FOE_DENSITY, 1 / FOE_DENSITY);
-      p.position.set(x, y);
-    }
-    s.body.tint = warn ? 0xffc890 : 0xffffff;
-    s.flash.visible = e.flash > 0;
+    p.texture = texture;
+    p.pivot.set(f[4], f[5]);
+    p.scale.set(1 / FOE_DENSITY);
   }
 
   private dog(g: Graphics, e: Enemy, x: number, y: number, color: number, line: { width: number; color: number }): void {
@@ -106,6 +123,10 @@ export class FoeView {
     g.rect(x - 2, y - 46, 4, 8).fill(color);
     g.roundRect(x - 26, y - 38, 52, 28, 9).fill(color).stroke(line);
     g.moveTo(x - 10 * f, y - 10).quadraticCurveTo(x - 16 * f, y + 4, x - 8 * f + Math.sin(world.time * 5) * 4, y + 12).stroke({ width: 2, color: 0x3a3a36 });
+    this.beam(g, e, x, y, world);
+  }
+
+  private beam(g: Graphics, e: Enemy, x: number, y: number, world: World): void {
     if (e.state !== "windup") return;
     // 狙っている線。固定されたら太くなり、そのあと弾が飛ぶ
     const locked = e.time >= e.def.windup - LOCK_SEC;

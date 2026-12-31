@@ -5,13 +5,11 @@ import shutil
 from pathlib import Path
 
 OUT = Path("out/gemini-page")
-IMG = {"ST-00": ("assets-raw/ST-00.png", "画風の見本"), "RELOAD-GUIDE": ("docs/gemini/guide/RELOAD-GUIDE.png", "装填のポーズ見本"), "PL-A0-ARM": ("assets-raw/PL-A0-ARM.png", "主人公の腕")}
+IMG = {"ST-00": ("assets-raw/ST-00.png", "画風の見本")}
 CELLS = "絵が{}個、重ならずに並んでいる"
 FLAT = "背景が緑一色"
 # ID: (名前, 確かめるところ)
 INFO = {
-    "PL-A0-RLD": ("装填の腕", ["1〜7コマは腕が1本だけ（銃や体がない）", "腕の曲がり方が見本どおりで、全部違う", "8コマ目は弾倉だけ", FLAT]),
-    "EN-R1-02": ("暴走警備ドローン", ["8コマとも同じ機体で右向き", "弾や光線が描かれていない", FLAT]),
     "BG-R1-FAR": ("遠くの背景（巨大な壁）", ["全体に淡く、かすんでいる", "人がいない"]),
     "BG-R1-MID": ("中ほどの背景（廃アパート）", ["主人公より淡い色", "人がいない"]),
     "BG-R1-NEAR": ("手前の背景（自販機や高架）", ["主人公より淡い色", "人がいない"]),
@@ -34,12 +32,12 @@ INFO = {
     "FX-02": ("着弾の火花と土ぼこり", [CELLS.format(8)]),
     "FX-06": ("弾と拾得の光", [CELLS.format(8)]),
 }
-GROUPS = [("いま頼む2枚", "装填の動きと、ドローンの絵です。", "PL-|EN-"), ("街の背景と地形", "", "BG-|TL-"), ("拠点", "", "HB-|NP-"), ("アイテム・記号・効果", "", "IC-|UI-|FX-")]
+GROUPS = [("いま頼む4枚", "テスト用の背景と地面を、本番の絵に替えます。", "BG-|TL-R1-GND"), ("街の地形と小物", "", "TL-(?!R1-GND)"), ("拠点", "", "HB-|NP-"), ("アイテム・記号・効果", "", "IC-|UI-|FX-")]
 FIX = {
-    "PL-A0-RLD": ("ポーズが見本と違うとき", "装填のポーズ見本をもう一度添付し、3 を直したいコマの番号に変えて送ります（上段が左から1〜4、下段が5〜8）。",
-                 "The arm in cell 3 does not match the pose guide. Redraw only cell 3 so that the shoulder, elbow, forearm and hand have exactly the same position and angle as in cell 3 of the attached guide. Keep all other cells exactly the same."),
-    "EN-R1-02": ("機体がコマごとに違うとき", "同じチャットにそのまま送ります。",
-                 "The drone must be exactly the same machine in all 8 cells: same size, same dents, same rust pattern, same lens. Use the drone in cell 1 as the reference and redraw the other cells to match it. Keep the poses, the layout and the flat green background."),
+    "TL-R1-GND": ("まわりに緑や余白があるとき", "同じチャットにそのまま送ります。",
+                  "Fill the entire image edge to edge with the ground texture. No empty background, no border, no margin, no objects. Keep the style and colors exactly the same."),
+    **{i: ("色が濃すぎるとき", "同じチャットにそのまま送ります。",
+           "Keep everything exactly the same, but make the whole image much paler, hazier and less saturated, like a distant view through dusty fog. No dark areas, no vivid orange or brown.") for i in ("BG-R1-FAR", "BG-R1-MID", "BG-R1-NEAR")},
 }
 e = html.escape
 
@@ -48,7 +46,7 @@ def copy(id_, text, label):
     return f'<button class="copy" data-for="{id_}">{label}</button><textarea id="{id_}" readonly rows="5" aria-label="{label}">{e(text)}</textarea>'
 
 
-def card(id_, refs, ratio, text, now):
+def card(id_, refs, ratio, text, first_open):
     name, checks = INFO[id_]
     if refs:
         multi = "この順で2枚" if len(refs) > 1 else "この1枚"
@@ -60,7 +58,7 @@ def card(id_, refs, ratio, text, now):
     if id_ in FIX:
         t, how, msg = FIX[id_]
         fix = f'<details class="fix"><summary>{t}</summary><p>{how}</p>{copy("fix-" + id_, msg, "直しの文をコピー")}</details>'
-    return f'''<details class="job" id="{id_.lower()}"{" open" if now else ""}><summary><span><strong>{name}</strong><small>{id_}・比率 {ratio}</small></span><em></em></summary>
+    return f'''<details class="job" id="{id_.lower()}"{" open" if first_open else ""}><summary><span><strong>{name}</strong><small>{id_}・比率 {ratio}</small></span><em></em></summary>
 <ol>{first}
 <li><b>文を貼って送る</b><p>比率を選べるときは <strong>{ratio}</strong>。</p>{copy("txt-" + id_, text, "依頼文をコピー")}</li>
 <li><b>できた絵を確かめる</b><ul>{"".join(f"<li>{c}</li>" for c in checks)}</ul>{fix}</li>
@@ -76,9 +74,9 @@ jobs = {i: jobs[i] for i in INFO}
 
 body = ""
 for title, note, pat in GROUPS:
-    now = "EN-" in pat
+    now = title.startswith("いま")
     ids = [i for i in jobs if re.match(pat, i)]
-    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], now) for i in ids)}</div></section>'
+    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], now and n == 0) for n, i in enumerate(ids))}</div></section>'
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>

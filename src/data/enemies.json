@@ -5,7 +5,7 @@
     "windup": 0.45, "attackSec": 0.5, "recover": 0.8, "damage": 16, "leapX": 380, "leapY": 230
   },
   "EN-R1-02": {
-    "name": "enemy.drone", "ai": "drone", "w": 60, "h": 46, "hp": 30, "weak": [6, -32, 26, 20],
+    "name": "enemy.drone", "ai": "drone", "w": 60, "h": 46, "hp": 30, "weak": [8, -40, 26, 26],
     "sight": 380, "walk": 30, "speed": 120, "near": 320,
     "windup": 0.65, "attackSec": 0.15, "recover": 1.5, "damage": 10, "shotSpeed": 330
   }

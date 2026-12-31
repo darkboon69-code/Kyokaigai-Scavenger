@@ -14,6 +14,7 @@ import { bendPoint } from "./bend";
 import { FoeView } from "./foe-view";
 import { hasFoeArt } from "./foe-pose";
 import { choosePose } from "./pose";
+import { reloadPose } from "./reload";
 
 type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
 const FRAMES = atlas.frames as unknown as Record<string, Frame>;
@@ -51,8 +52,12 @@ export class GameView {
   private readonly shots = new Graphics();
   private readonly foes = new FoeView();
   private readonly parts = {
-    far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), gun: new Sprite(), near: new Sprite(),
+    far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), near: new Sprite(),
   };
+  /** 装填で捨てた弾倉 */
+  private readonly dropped = new Sprite();
+  private drop: { x: number; y: number; vy: number; floor: number; time: number } | null = null;
+  private lastArm: number | null = null;
   private width = 640;
   private camX = 0;
   private camY = 0;
@@ -151,7 +156,8 @@ export class GameView {
         if (map.tile(c, r - 1) !== "#") edges.rect(c * TILE, r * TILE, TILE, 3).fill(0x9aa197);
       } else if (kind === "=") edges.rect(c * TILE, r * TILE, TILE, 6).fill(0x8c5a3a).rect(c * TILE, r * TILE, TILE, 2).fill(0xc08a5a);
     }
-    this.world.addChild(edges, this.foes.root, this.hero, this.shots);
+    this.drop = null;
+    this.world.addChild(edges, this.foes.root, this.dropped, this.hero, this.shots);
     for (const e of world.enemies) if (!hasFoeArt(e.id)) this.missing.add(e.id);
     this.camX = NaN;
   }
@@ -164,6 +170,7 @@ export class GameView {
     this.follow(world, px, py, dt);
     this.foes.render(world, alpha);
     this.drawHero(world, Math.round(px), Math.round(py));
+    this.fallMagazine(dt);
 
     for (const b of world.bullets) {
       const x = lerp(b.prevX, b.x, alpha);
@@ -229,7 +236,7 @@ export class GameView {
     const suit = atlas.suits[SUIT];
     const weapon = atlas.weapons[WEAPON];
     const pose = choosePose(world, suit.runMs);
-    const { far, body, gun, near } = this.parts;
+    const { far, body, mag, gun, near } = this.parts;
     this.hero.position.set(x, y);
     this.hero.scale.x = p.facing;
     // 傷を受けた直後は点滅し、続けて当たらないことを示す
@@ -238,7 +245,7 @@ export class GameView {
     body.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
     const name = `${SUIT}-${pose.frame}`;
     const j = JOINTS[name];
-    for (const s of [far, gun, near]) s.visible = pose.arms && !!j;
+    for (const s of [far, mag, gun, near]) s.visible = pose.arms && !!j;
     if (!pose.arms || !j) return this.putBody(name, undefined, 0);
 
     // 腰から上を照準の側へ傾け、頭はさらに同じだけ向ける
@@ -251,14 +258,39 @@ export class GameView {
       return [shoulder[0] + tx, shoulder[1] + ty];
     };
     const recoil = p.flashTime > 0 ? -2.5 : 0;
-    this.put(far, `${SUIT}-ARM.${weapon.far}`, bendPoint(j, [suit.farOffset, j.shoulder], lean), p.aim);
-    this.put(gun, WEAPON, reach(hand[0] + recoil, hand[1]), p.aim);
-    this.put(near, `${SUIT}-ARM.${weapon.near}`, shoulder, p.aim);
+    // 装填中は銃を胸元へ引き寄せ、奥の手で支えて、手前の手で弾倉を替える
+    const r = p.reloadTime > 0 ? reloadPose(1 - p.reloadTime / world.tune.reloadSec) : { arm: null, pull: 0, loaded: true };
+    const aimed = reach(hand[0] + recoil, hand[1]);
+    const grip: Point = [lerp(aimed[0], shoulder[0] + 15, r.pull), lerp(aimed[1], shoulder[1] + 5, r.pull)];
+    const angle = lerp(p.aim, 14, r.pull);
+    const [wx, wy] = turnUp(...(weapon.mag as Point), angle);
+    const well: Point = [grip[0] + wx, grip[1] + wy];
+    this.put(far, `${SUIT}-ARM.${weapon.far}`, bendPoint(j, [suit.farOffset, j.shoulder], lean), angle);
+    this.put(mag, `${SUIT}-MAG`, well, angle);
+    mag.visible = r.loaded;
+    this.put(gun, WEAPON, grip, angle);
+    if (r.arm === null) this.put(near, `${SUIT}-ARM.${weapon.near}`, shoulder, angle);
+    else this.put(near, `${SUIT}-RLD.${r.arm}`, shoulder, 0);
+    if (this.lastArm === 1 && r.arm === 2) this.drop = { x: x + (shoulder[0] + 30) * p.facing, y: y + shoulder[1] + 12, vy: -40, floor: y - 4, time: 0 };
+    this.lastArm = r.arm;
     if (p.flashTime > 0) {
       const m = weapon.muzzle as Point;
       const [mx, my] = reach(hand[0] + m[0] + 5, hand[1] + m[1]);
       this.shots.circle(x + mx * p.facing, y + my, 7).fill(0xf2b45a).circle(x + mx * p.facing, y + my, 3.5).fill(0xfff6d8);
     }
+  }
+
+  /** 捨てた弾倉が落ちて、床で消える */
+  private fallMagazine(dt: number): void {
+    const d = this.drop;
+    this.dropped.visible = d !== null;
+    if (!d) return;
+    d.time += dt;
+    d.vy += 900 * dt;
+    d.y = Math.min(d.floor, d.y + d.vy * dt);
+    this.put(this.dropped, `${SUIT}-MAG`, [Math.round(d.x), Math.round(d.y)], d.y < d.floor ? d.time * 300 : 90);
+    this.dropped.alpha = Math.min(1, (1.4 - d.time) * 3);
+    if (d.time > 1.4) this.drop = null;
   }
 
   get rendererName(): string {

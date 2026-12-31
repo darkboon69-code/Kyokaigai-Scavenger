@@ -46,6 +46,8 @@ for (const suit of Object.keys(atlas.suits)) {
   for (const n of split) has(n);
   need(split.filter((n) => n.includes("-RUN.")).length === 12 && atlas.suits[suit].runMs.length === 12, `${suit}: 走りは12コマと12個の時間が必要です`);
   need(split.filter((n) => n.includes("-ACT.")).length === 7, `${suit}: ACT.0〜5 と 7 の支点が必要です`);
+  for (let i = 0; i < 7; i++) has(`${suit}-RLD.${i}`);
+  has(`${suit}-MAG`);
   for (const [id, w] of Object.entries(atlas.weapons)) for (const n of [id, `${suit}-ARM.${w.near}`, `${suit}-ARM.${w.far}`]) has(n);
 }
 const foeFrames = json("assets/foes.json").frames;

@@ -4,11 +4,30 @@ import type { Enemy } from "../core/sim/enemy";
 export type FoeFrame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
 export const FOE_FRAMES = atlas.frames as unknown as Record<string, FoeFrame>;
 export const FOE_DENSITY = atlas.density;
+/** 羽根の付け根の位置（機体の中心から）と傾き */
+export const ROTORS = atlas.rotors as unknown as Record<string, [x: number, y: number, deg: number][]>;
+/** 絵の基準点から足元までの高さ（宙に浮く敵は機体の中心が基準） */
+export const LIFT = atlas.lift as Record<string, number>;
 export const hasFoeArt = (id: string): boolean => `${id}.0` in FOE_FRAMES;
 
 /** 走りの1コマで進む距離 */
 const STRIDE = 20;
 const STRETCHED = 4;
+
+/** コマの並び：0-1 浮く、2-5 進む、6 狙う、7 撃った反動 */
+export function droneFrame(e: Enemy): number {
+  if (e.state === "windup") return 6;
+  if (e.state === "attack" || (e.state === "recover" && e.time < 0.25)) return 7;
+  if (e.vx * e.facing > 35) return 2 + (Math.floor(e.time / 0.12) % 4);
+  return Math.floor(e.time / 0.6) % 2;
+}
+
+/** 撃つ前後は、銃口が狙う方向を向くように機体を傾ける（度、下が正） */
+export function droneTilt(e: Enemy): number {
+  if (e.state !== "windup" && e.state !== "attack") return 0;
+  const deg = (Math.atan2(e.aimY, Math.abs(e.aimX)) * 180) / Math.PI;
+  return Math.max(-35, Math.min(35, deg)) * Math.min(1, e.state === "attack" ? 1 : e.time / 0.15);
+}
 
 /** コマの並び：0-1 立つ、2-5 走る、6 身を低くする、7 飛びかかる */
 export function dogFrame(e: Enemy): number {

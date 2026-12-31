@@ -183,6 +183,18 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
       body(`${part}.${i}`, cell, p.at, p.deg, p.joint);
     });
   }
+  // 装填：手前の腕だけの7コマと、弾倉。肩が原点
+  const rl = sheets.reload, rld = keyGreen(await load(`${suit}-RLD`));
+  const rcell = Array.from({ length: 8 }, (_, i) => cellOf(rld, i));
+  for (const to of rl.patch.to) { // 描かれていない肩の当て布を、同じ位置から写す
+    const { at: [cx, cy], r, from } = rl.patch, a = rcell[from], b = rcell[to];
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      const i = (y * a.w + x) * 4, [p, q, s] = a.px.subarray(i, i + 3);
+      if (Math.hypot(x - cx, y - cy) <= r && a.px[i + 3] > 0.9 && b.px[i + 3] > 0.9 && p - s < 62 && q > 60) b.px.set([p, q, s], i);
+    }
+  }
+  for (let i = 0; i < 7; i++) frames.push({ name: `${suit}-RLD.${i}`, img: render(rcell[i], rl.at, rl.scale * D, 0, 140 * D, 70 * D, 70 * D) });
+  frames.push({ name: `${suit}-MAG`, img: render(rcell[rl.mag.cell], rl.mag.at, rl.mag.scale * D, 0, 60 * D, 30 * D, 30 * D) });
   const arm = keyGreen(await load(`${suit}-ARM`));
   for (const [name, p] of Object.entries(sheets.ARM)) {
     const half = arm.w / 2, cell = crop(arm, (p.cell % 2) * half, Math.floor(p.cell / 2) * half, half, half);
@@ -199,7 +211,7 @@ const atlas = pack(frames, 2048);
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/player.webp");
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).png().toFile("out/atlas.png").catch(() => {});
 const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) => [id, {
-  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), near: w.near, far: w.far,
+  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), near: w.near, far: w.far, mag: w.mag,
 }]));
 const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [id, {
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
@@ -208,17 +220,31 @@ const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [
 await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, joints, suits, weapons, frames: atlas.frames }) + "\n");
 
 // 敵：コマの同じ位置を足元の基準にして、並び順のまま切り出す
-const foes = [];
+const foes = [], rotors = {};
 for (const [id, f] of Object.entries(recipe.foes)) {
   const img = keyGreen(await load(id)), w = Math.floor(img.w / f.cols), h = Math.floor(img.h / f.rows);
   for (let i = 0; i < f.cols * f.rows; i++) {
     const cell = crop(img, (i % f.cols) * w, Math.floor(i / f.cols) * h, w, h);
-    foes.push({ name: `${id}.${i}`, img: render(cell, f.at, f.scale * D, 0, f.size * D, f.foot[0] * D, f.foot[1] * D) });
+    const at = f.centers?.[i] ?? f.at, box = f.size * D, ax = f.foot[0] * D, ay = f.foot[1] * D;
+    if (f.rotor) { // 羽根は機体から切り離し、ゲーム側で回す
+      const [hx, hy, deg] = f.rotor.hubs[i], t = (-deg * Math.PI) / 180, { half, blade } = f.rotor;
+      if (i === 0) {
+        const wing = { ...cell, px: cell.px.slice() };
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.abs(y - hy) > blade || Math.abs(x - hx) < half) wing.px[(y * w + x) * 4 + 3] = 0;
+        foes.push({ name: `${id}.rotor`, img: render(wing, [hx, hy], f.scale * D, 0, box, ax, ay) });
+      }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const dx = x - hx, dy = y - hy, along = dx * Math.cos(t) + dy * Math.sin(t), off = dy * Math.cos(t) - dx * Math.sin(t);
+        if (Math.abs(off) <= blade && Math.abs(along) >= half) cell.px[(y * w + x) * 4 + 3] = 0;
+      }
+      (rotors[id] ??= []).push([(hx - at[0]) * f.scale, (hy - at[1]) * f.scale, deg].map((v) => Math.round(v * 10) / 10));
+    }
+    foes.push({ name: `${id}.${i}`, img: render(cell, at, f.scale * D, 0, box, ax, ay) });
   }
 }
 const foeAtlas = pack(foes, 1024);
 await sharp(foeAtlas.buf, { raw: { width: foeAtlas.width, height: foeAtlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/foes.webp");
-await writeFile("assets/foes.json", JSON.stringify({ size: [foeAtlas.width, foeAtlas.height], density: D, frames: foeAtlas.frames }) + "\n");
+await writeFile("assets/foes.json", JSON.stringify({ size: [foeAtlas.width, foeAtlas.height], density: D, rotors, lift: Object.fromEntries(Object.entries(recipe.foes).map(([id, f]) => [id, f.lift ?? 0])), frames: foeAtlas.frames }) + "\n");
 
 // 操作テスト用の仮背景。ST-00 から人物のいない範囲を取り、淡くする
 const bg = await sharp(`${RAW}/ST-00.png`).extract({ left: 560, top: 315, width: 784, height: 441 }).resize(768, 432).modulate({ saturation: 0.55 }).removeAlpha().raw().toBuffer();

@@ -1,29 +1,25 @@
-"""MELEE.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""MELEE-MOTION.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import re
 import shutil
 from pathlib import Path
 
 OUT = Path("out/gemini-page")
-IMG = {"ST-00": ("assets-raw/ST-00.png", "画風の見本"), "W-HG-1": ("assets-raw/W-HG-1.png", "拳銃（細かさの見本）"), "PL-A0-ARM": ("assets-raw/PL-A0-ARM.png", "今の腕")}
-FLAT = "背景が緑一色"
-SIDE = ["柄が左、攻撃する側が右", "傾かず水平", "武器は1つだけで、手がない"]
+IMG = {
+    **{f"MELEE-{k}": (f"docs/gemini/guide/MELEE-{k}.png", f"姿勢の見本（{v}）") for k, v in {"SWING": "振り下ろし", "SPEAR": "槍", "KNIFE": "ナイフ"}.items()},
+    "PL-A0-REF": ("assets-raw/PL-A0-REF.png", "主人公の見た目"),
+    "ST-00": ("assets-raw/ST-00.png", "見出しの絵"),
+}
+CHECKS = ["6コマの姿勢が見本と同じで、すべて違う", "両手とも握りこぶし", "腕が2本、脚が2本", "桃色の線と武器が残っていない", "背景が緑一色"]
 # ID: (名前, 確かめるところ)
 INFO = {
-    "W-BL-1": ("水道管（鈍器）", [*SIDE, FLAT]),
-    "PL-A0-MLE": ("武器を握る腕", ["手が4つとも握りこぶし", "腕の場所と大きさが元の絵と同じ", FLAT]),
-    "W-KN-1": ("研ぎ直しナイフ（短剣）", [*SIDE, "刃が下を向いている", FLAT]),
-    "W-BD-1": ("板金ナタ（刃物）", [*SIDE, "刃が下を向いている", FLAT]),
-    "W-PL-1": ("標識の槍（長柄）", [*SIDE, "端が切れていない", FLAT]),
-    "W-HM-1": ("コンクリ大槌（大槌）", [*SIDE, "大きなかたまりが右にある", FLAT]),
+    "PL-A0-MSW": ("振り下ろし（水道管・ナタ・大槌）", CHECKS),
+    "PL-A0-MSP": ("槍の突き", CHECKS),
+    "PL-A0-MKN": ("ナイフの突き", CHECKS),
 }
-GROUPS = [("受け取り済みの6枚", "すべて届きました。いま頼むものはありません。作り直したくなったときのために残しています。", "W-|PL-")]
-FIX = {
-    "PL-A0-MLE": ("腕の位置や形が変わったとき", "同じチャットに、もう一度「今の腕」を付けて送ります。",
-                  "The arms moved or changed. Start again from the attached image and keep the sleeves, positions, sizes and angles exactly the same. Change only the four hands into closed fists."),
-    **{i: ("向きが逆、または斜めのとき", "同じチャットにそのまま送ります。",
-           "Redraw the same weapon perfectly horizontal, in strict side view, with no tilt and no perspective. The handle must be on the left and the striking end must point right. Keep the design, colors and background exactly the same.") for i in INFO if i.startswith("W-")},
-}
+GROUPS = [("まずこの1枚", "先にこの1枚を送ってもらえれば、ゲームに入れて動きを確かめます。", "PL-A0-MSW"), ("残りの2枚", "1枚目に問題がないと分かってからが安心です。", "PL-A0-MSP|PL-A0-MKN")]
+FIX = {i: ("桃色の線や武器が残ったとき・姿勢が変わったとき", "同じチャットにそのまま送ります。",
+           "Compare with the first attached guide again. Keep every pose, elbow, fist and foot exactly where the guide shows it, and make all 6 cells different. Erase every magenta line and every weapon. Both hands are closed fists around an invisible handle. Exactly two arms and two legs in each cell. Keep the pixel art style and the flat green background the same.") for i in INFO}
 e = html.escape
 
 
@@ -51,7 +47,7 @@ def card(id_, refs, ratio, text, first_open):
 
 
 jobs = {}
-for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/MELEE.md").read_text(), re.S | re.M):
+for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/MELEE-MOTION.md").read_text(), re.S | re.M):
     if m[1] in INFO:
         jobs[m[1]] = ([k for k in IMG if k in m[2]], m[3], m[4])
 assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
@@ -61,11 +57,11 @@ body = ""
 for title, note, pat in GROUPS:
     now = title.startswith("まず")
     ids = [i for i in jobs if re.match(pat, i)]
-    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], False) for n, i in enumerate(ids))}</div></section>'
+    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], now and n == 0) for n, i in enumerate(ids))}</div></section>'
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲームの近接武器の素材をGeminiに1枚ずつ頼むためのページ。素材ごとに、添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲームの両手の近接攻撃の素材をGeminiに1枚ずつ頼むためのページ。素材ごとに、添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}

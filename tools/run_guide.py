@@ -87,4 +87,5 @@ def main():
     seq[0].save("out/run_guide.gif", save_all=True, append_images=seq[1:], duration=50, loop=0)
 
 
-main()
+if __name__ == "__main__":
+    main()

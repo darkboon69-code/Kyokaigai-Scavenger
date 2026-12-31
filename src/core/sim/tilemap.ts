@@ -8,6 +8,8 @@ export interface RoomData {
   solid: string[];
   /** 全滅してから敵が再び現れるまでの秒数（テスト用の部屋だけ） */
   respawnSec?: number;
+  /** 品の置き場所と抽選表 */
+  loot?: { at: [number, number]; table: string }[];
   /** 敵のIDと、足元のマス */
   enemies?: { id: string; at: [number, number] }[];
 }

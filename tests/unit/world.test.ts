@@ -131,7 +131,7 @@ describe("地形", () => {
     const rnd = (): number => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296;
     let input = NO_INPUT;
     for (let i = 0; i < 120_000; i++) {
-      if (i % 9 === 0) input = { x: Math.round(rnd() * 2 - 1), y: Math.round(rnd() * 2 - 1), fire: rnd() < 0.4, jumpHeld: rnd() < 0.6, jump: rnd() < 0.3, dodge: rnd() < 0.15, reload: rnd() < 0.05 };
+      if (i % 9 === 0) input = { x: Math.round(rnd() * 2 - 1), y: Math.round(rnd() * 2 - 1), fire: rnd() < 0.4, jumpHeld: rnd() < 0.6, jump: rnd() < 0.3, dodge: rnd() < 0.15, reload: rnd() < 0.05, use: false, heal: false };
       w.step(input, STEP);
       if (w.map.overlaps(w.player)) throw new Error(`${i}回目に壁へ埋まりました: ${w.player.x},${w.player.y}`);
     }

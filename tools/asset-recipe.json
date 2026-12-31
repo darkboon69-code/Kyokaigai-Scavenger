@@ -1,4 +1,14 @@
 {
+  "icons": { "cell": 96, "cols": 8, "scale": 0.4, "sheets": ["IC-ITM-01", "IC-ITM-05", "IC-ITM-07", "UI-01"] },
+  "fx": {
+    "muzzle": { "sheet": "FX-01", "cells": [0, 1], "at": [104, 194], "scale": 0.26, "solid": 170 },
+    "spark": { "sheet": "FX-02", "cells": [0, 1, 2, 3], "at": [168, 214], "scale": 0.15, "solid": 150 },
+    "dust": { "sheet": "FX-02", "cells": [4, 5, 6, 7], "at": [168, 186], "scale": 0.32, "solid": 80 },
+    "tracer": { "sheet": "FX-06", "cells": [0], "at": [297, 192], "scale": 0.13, "solid": 150, "fade": [90, 0] },
+    "bolt": { "sheet": "FX-06", "cells": [2], "at": [308, 191], "scale": 0.16, "solid": 150, "fade": [90, 0], "red": true },
+    "glint": { "sheet": "FX-06", "cells": [6], "at": [168, 194], "scale": 0.12, "solid": 150 },
+    "pillar": { "sheet": "FX-06", "cells": [7], "at": [168, 372], "scale": 0.3, "solid": 230, "fade": [0, 170] }
+  },
   "foes": {
     "EN-R1-01": { "cols": 4, "rows": 2, "at": [302, 590], "scale": 0.2056, "size": 180, "foot": [78, 130] },
     "EN-R1-02": {

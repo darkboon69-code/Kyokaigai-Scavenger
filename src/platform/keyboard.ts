@@ -1,6 +1,6 @@
 import type { ButtonId } from "./pad-model";
 
-const BUTTONS: Record<string, ButtonId> = { Space: "jump", KeyJ: "fire", KeyK: "dodge", KeyR: "reload" };
+const BUTTONS: Record<string, ButtonId> = { Space: "jump", KeyJ: "fire", KeyK: "dodge", KeyR: "reload", KeyH: "heal", KeyE: "use" };
 const AXES: Record<string, [number, number]> = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
@@ -11,9 +11,10 @@ export class Keyboard {
   private readonly pressed = new Set<ButtonId>();
   enabled = false;
 
-  constructor(target: Window, onEscape: () => void) {
+  constructor(target: Window, onEscape: () => void, onBag: () => void) {
     target.addEventListener("keydown", (e) => {
       if (e.code === "Escape") return onEscape();
+      if (e.code === "KeyI" && !(e.target as Element).closest?.("textarea")) return e.repeat ? undefined : onBag();
       if (!this.enabled || !(e.code in BUTTONS || e.code in AXES)) return;
       e.preventDefault();
       const id = BUTTONS[e.code];

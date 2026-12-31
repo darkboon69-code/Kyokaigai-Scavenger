@@ -1,4 +1,5 @@
 // assets-raw/ の原画から、ゲーム用のアトラスを作る。結果は assets/ に入れてコミットする。
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import recipe from "./asset-recipe.json" with { type: "json" };
@@ -7,18 +8,18 @@ const RAW = "assets-raw";
 const Q = 5; // 縮小前に縦横5倍で標本を取る
 
 async function load(id) {
-  const { data, info } = await sharp(`${RAW}/${id}.png`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(`${RAW}/${id}.${existsSync(`${RAW}/${id}.png`) ? "png" : "jpg"}`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   return { data, w: info.width, h: info.height };
 }
 
 /** 緑の背景を透明にし、縁に残った緑を取り除く */
-function keyGreen(img) {
+function keyGreen(img, keepTeal = false) {
   const out = new Float32Array(img.w * img.h * 4);
   for (let i = 0, j = 0; i < img.data.length; i += 3, j += 4) {
     const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
     const m = Math.max(r, b);
     out[j] = r;
-    out[j + 1] = g > m ? (r + b) / 2 : g; // 緑がにじんだ所は茶色寄りに戻す
+    out[j + 1] = g > m ? (keepTeal ? m : (r + b) / 2) : g; // 緑がにじんだ所は茶色寄りに戻す
     out[j + 2] = b;
     out[j + 3] = Math.min(1, Math.max(0, (100 - (g - m)) / 70));
   }
@@ -35,8 +36,31 @@ function crop(src, x0, y0, w, h) {
   return { w, h, px };
 }
 
-/** anchor が出力の (ax, ay) に来るように、縮小と回転を1回で行う */
-function render(src, anchor, scale, deg, size, ax, ay) {
+/** 黒の背景の光や煙を、明るさに応じた透明度に直す */
+function keyBlack(cell, f) {
+  const [fx, fy] = f.fade ?? [0, 0];
+  for (let y = 0; y < cell.h; y++) for (let x = 0; x < cell.w; x++) {
+    const i = (y * cell.w + x) * 4, c = cell.px.subarray(i, i + 3), v = Math.max(...c);
+    const a = Math.min(1, Math.max(0, v - 14) / f.solid);
+    const edge = Math.min(1, fx ? x / fx : 1, fy ? y / fy : 1); // コマの端で切れた尾は、薄く消す
+    if (a > 0) for (let k = 0; k < 3; k++) c[k] = Math.min(255, c[k] / Math.min(1, v / f.solid));
+    if (f.red) c.set([c[2], c[0] * 0.75, c[0] * 0.6]); // 敵の弾は、狙うときのレンズと同じ赤にする
+    cell.px[i + 3] = a * edge;
+  }
+  return cell;
+}
+
+/** 絵のある範囲の中心 */
+function middle(c) {
+  let x0 = c.w, y0 = c.h, x1 = 0, y1 = 0;
+  for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) if (c.px[(y * c.w + x) * 4 + 3] > 0.6) {
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  return [(x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2];
+}
+
+/** anchor が出力の (ax, ay) に来るように、縮小と回転を1回で行う。soft なら縁の透明度を残す */
+function render(src, anchor, scale, deg, size, ax, ay, soft = false) {
   const out = Buffer.alloc(size * size * 4);
   const t = (deg * Math.PI) / 180, co = Math.cos(t) / scale, si = Math.sin(t) / scale;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -48,9 +72,9 @@ function render(src, anchor, scale, deg, size, ax, ay) {
       const i = (sy * src.w + sx) * 4, al = src.px[i + 3];
       r += src.px[i] * al; g += src.px[i + 1] * al; b += src.px[i + 2] * al; a += al;
     }
-    if (a / (Q * Q) > 0.47) {
+    if (soft ? a > 0.1 : a / (Q * Q) > 0.47) {
       const o = (y * size + x) * 4;
-      out[o] = Math.round(r / a); out[o + 1] = Math.round(g / a); out[o + 2] = Math.round(b / a); out[o + 3] = 255;
+      out[o] = Math.round(r / a); out[o + 1] = Math.round(g / a); out[o + 2] = Math.round(b / a); out[o + 3] = soft ? Math.round((a / (Q * Q)) * 255) : 255;
     }
   }
   return { px: out, size, ax, ay };
@@ -245,6 +269,36 @@ for (const [id, f] of Object.entries(recipe.foes)) {
 const foeAtlas = pack(foes, 1024);
 await sharp(foeAtlas.buf, { raw: { width: foeAtlas.width, height: foeAtlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/foes.webp");
 await writeFile("assets/foes.json", JSON.stringify({ size: [foeAtlas.width, foeAtlas.height], density: D, rotors, lift: Object.fromEntries(Object.entries(recipe.foes).map(([id, f]) => [id, f.lift ?? 0])), frames: foeAtlas.frames }) + "\n");
+
+// 光と煙
+const fx = [];
+for (const [name, f] of Object.entries(recipe.fx)) {
+  const img = await load(f.sheet), w = Math.floor(img.w / 4), h = Math.floor(img.h / 2);
+  const px = new Float32Array(img.w * img.h * 4);
+  for (let i = 0, j = 0; i < img.data.length; i += 3, j += 4) px.set([img.data[i], img.data[i + 1], img.data[i + 2], 1], j);
+  f.cells.forEach((c, i) => {
+    const cell = keyBlack(crop({ w: img.w, h: img.h, px }, (c % 4) * w, Math.floor(c / 4) * h, w, h), f);
+    fx.push({ name: `${name}.${i}`, img: render(cell, f.at, f.scale * D, 0, 520, 260, 260, true) });
+  });
+}
+const fxAtlas = pack(fx, 1024);
+await sharp(fxAtlas.buf, { raw: { width: fxAtlas.width, height: fxAtlas.height, channels: 4 } }).webp({ quality: 85, alphaQuality: 90, effort: 6 }).toFile("assets/fx.webp");
+await writeFile("assets/fx.json", JSON.stringify({ density: D, frames: fxAtlas.frames }) + "\n");
+
+// 品物と操作の絵記号。同じ大きさのマスに並べ、番号で引く
+const ic = recipe.icons, iconRows = (ic.sheets.length * 16) / ic.cols;
+const iconBuf = Buffer.alloc(ic.cell * ic.cols * ic.cell * iconRows * 4);
+for (const [s, id] of ic.sheets.entries()) {
+  const img = keyGreen(await load(id), true), w = Math.floor(img.w / 4), h = Math.floor(img.h / 4);
+  for (let i = 0; i < 16; i++) {
+    const cell = crop(img, (i % 4) * w, Math.floor(i / 4) * h, w, h);
+    const icon = render(cell, middle(cell), ic.scale, 0, ic.cell, ic.cell / 2, ic.cell / 2, id.startsWith("UI-"));
+    const n = s * 16 + i, x = (n % ic.cols) * ic.cell, y = Math.floor(n / ic.cols) * ic.cell;
+    for (let r = 0; r < ic.cell; r++) icon.px.copy(iconBuf, ((y + r) * ic.cell * ic.cols + x) * 4, r * ic.cell * 4, (r + 1) * ic.cell * 4);
+  }
+}
+await sharp(iconBuf, { raw: { width: ic.cell * ic.cols, height: ic.cell * iconRows, channels: 4 } }).webp({ quality: 88, alphaQuality: 100, effort: 6 }).toFile("assets/icons.webp");
+await writeFile("assets/icons.json", JSON.stringify({ cell: ic.cell, cols: ic.cols, sheets: Object.fromEntries(ic.sheets.map((id, i) => [id, i * 16])) }) + "\n");
 
 // 操作テスト用の仮背景。ST-00 から人物のいない範囲を取り、淡くする
 const bg = await sharp(`${RAW}/ST-00.png`).extract({ left: 560, top: 315, width: 784, height: 441 }).resize(768, 432).modulate({ saturation: 0.55 }).removeAlpha().raw().toBuffer();

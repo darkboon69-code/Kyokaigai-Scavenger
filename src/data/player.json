@@ -37,6 +37,8 @@
   "aimOffsetMax": 25,
   "power": 12,
   "weakRate": 1.6,
+  "bagSize": 12,
+  "pickReach": 46,
   "magazine": 12,
   "reloadSec": 1.2
 }

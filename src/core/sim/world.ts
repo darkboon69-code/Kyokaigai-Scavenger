@@ -2,6 +2,9 @@ import { angleTo, assist, pickTarget } from "./aim";
 import type { Enemy, EnemyDef } from "./enemy";
 import { createEnemy, enter, stepEnemy, weakRect } from "./enemy";
 import { rectOf, segmentRect, touches } from "./geom";
+import type { Drop, LootData } from "./loot";
+import { fall, makeDrop, rollTable } from "./loot";
+import type { Rng } from "../rng";
 import type { Box, TileMap } from "./tilemap";
 import { TILE } from "./tilemap";
 
@@ -24,6 +27,7 @@ export interface PlayerTuning {
   /** 標的を狙っているときに、上下へずらせる角度 */
   aimOffsetMax: number;
   power: number; weakRate: number; magazine: number; reloadSec: number;
+  bagSize: number; pickReach: number;
 }
 
 export interface InputFrame {
@@ -36,9 +40,17 @@ export interface InputFrame {
   jump: boolean;
   dodge: boolean;
   reload: boolean;
+  use: boolean;
+  heal: boolean;
 }
 
-export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false };
+/** 前回の続き。無いものは初期値から始める */
+export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null }
+
+/** 画面側に知らせる出来事 */
+export interface WorldEvent { type: "pick" | "full" | "heal"; item: string }
+
+export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, heal: false };
 
 export interface Player extends Box {
   prevX: number; prevY: number;
@@ -60,7 +72,7 @@ export interface Player extends Box {
 }
 
 export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean }
-export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" }
+export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" }
 
 const approach = (v: number, to: number, by: number): number =>
   v < to ? Math.min(to, v + by) : Math.max(to, v - by);
@@ -80,11 +92,18 @@ export class World {
   kills = 0;
   enemies: Enemy[] = [];
   target: Enemy | null = null;
+  /** 背負っている品。1マスに1つ */
+  readonly bag: string[] = [];
+  readonly drops: Drop[] = [];
+  /** 手の届く所にある品 */
+  near: Drop | null = null;
+  events: WorldEvent[] = [];
+  private healWait = 0;
   private emptySec = 0;
   private readonly gravity: number;
   private readonly jumpSpeed: number;
 
-  constructor(readonly map: TileMap, readonly tune: PlayerTuning, private readonly defs: Record<string, EnemyDef> = {}, at?: { x: number; y: number }) {
+  constructor(readonly map: TileMap, readonly tune: PlayerTuning, private readonly defs: Record<string, EnemyDef> = {}, at?: WorldStart, private readonly loot?: LootData & { rng: Rng }) {
     this.gravity = (2 * tune.jumpHeight) / tune.jumpApexSec ** 2;
     this.jumpSpeed = (2 * tune.jumpHeight) / tune.jumpApexSec;
     const spawn = { x: (map.room.spawn[0] + 0.5) * TILE, y: map.room.spawn[1] * TILE };
@@ -99,7 +118,19 @@ export class World {
       runTime: 0, stateTime: 0, landTime: 0, flashTime: 0,
       hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reloadTime: 0,
     };
+    if (at?.hp && at.hp > 0) this.player.hp = Math.min(tune.hpMax, at.hp);
+    if (at?.ammo !== undefined) this.player.ammo = Math.max(0, Math.min(tune.magazine, at.ammo));
+    this.bag.push(...at?.bag ?? []);
+    if (at?.drops) this.drops.push(...at.drops.map((d) => makeDrop(d.item, d.x, d.y)));
+    else for (const s of map.room.loot ?? []) this.scatter(s.table, (s.at[0] + 0.5) * TILE, s.at[1] * TILE);
     this.spawnEnemies();
+  }
+
+  private scatter(table: string, x: number, y: number, vy = 0): void {
+    if (!this.loot) return;
+    const t = this.loot.tables[table];
+    if (!t) throw new Error(`抽選表がありません: ${table}`);
+    this.drops.push(makeDrop(rollTable(t, this.loot.rng), x, y, vy));
   }
 
   private spawnEnemies(): void {
@@ -151,6 +182,7 @@ export class World {
     this.updateAim(input, dt);
     this.updateReload(input, dt);
     this.updateFire(input);
+    this.updateItems(input, dt);
     this.updateEnemies(dt);
     this.updateShots(dt);
   }
@@ -286,6 +318,79 @@ export class World {
     this.bullets.push({ x, y, prevX: x, prevY: y, vx: dx * k.bulletSpeed, vy: dy * k.bulletSpeed, left: k.bulletRange, damage: k.power, hostile: false });
   }
 
+  private updateItems(input: InputFrame, dt: number): void {
+    const p = this.player;
+    this.healWait = Math.max(0, this.healWait - dt);
+    for (const d of this.drops) fall(d, this.map, dt);
+    this.near = null;
+    if (!this.alive) return;
+    let best = Infinity;
+    for (const d of this.drops) {
+      const dx = Math.abs(d.x - p.x);
+      if (dx > this.tune.pickReach || d.y < p.y - p.h || d.y > p.y + 12 || dx >= best) continue;
+      best = dx;
+      this.near = d;
+    }
+    if (input.use && this.near) this.pick(this.near);
+    if (input.heal) this.useItem(this.quickHeal());
+  }
+
+  private pick(d: Drop): void {
+    if (this.bag.length >= this.tune.bagSize) {
+      this.events.push({ type: "full", item: d.item });
+      return;
+    }
+    this.bag.push(d.item);
+    this.take(d);
+  }
+
+  private take(d: Drop): void {
+    this.drops.splice(this.drops.indexOf(d), 1);
+    if (this.near === d) this.near = null;
+    this.sparks.push({ x: d.x, y: d.y - 14, time: 0.35, kind: "pick" });
+    this.events.push({ type: "pick", item: d.item });
+  }
+
+  /** 回復ボタンで使う品の位置。減っている分に足りる、いちばん弱い品から使う */
+  private quickHeal(): number {
+    const need = this.tune.hpMax - this.player.hp;
+    const list = this.bag.map((id, i) => ({ i, n: this.healOf(id) })).filter((v) => v.n > 0).sort((a, b) => a.n - b.n);
+    return (list.find((v) => v.n >= need) ?? list.at(-1))?.i ?? -1;
+  }
+
+  healOf(id: string): number {
+    const use = this.loot?.items[id]?.use;
+    return use?.effect === "heal" ? use.amount : 0;
+  }
+
+  /** 使えたら true。HPが満タンなら減らさない */
+  useItem(index: number): boolean {
+    const id = this.bag[index];
+    const p = this.player;
+    const heal = id ? this.healOf(id) : 0;
+    if (!id || heal <= 0 || !this.alive || this.healWait > 0 || p.hp >= this.tune.hpMax) return false;
+    this.bag.splice(index, 1);
+    p.hp = Math.min(this.tune.hpMax, p.hp + heal);
+    this.healWait = this.loot?.items[id]?.use?.seconds ?? 0;
+    this.events.push({ type: "heal", item: id });
+    return true;
+  }
+
+  /** 足元に置く。また拾える */
+  discard(index: number): void {
+    const [id] = this.bag.splice(index, 1);
+    if (id) this.drops.push(makeDrop(id, this.player.x, this.player.y));
+  }
+
+  /** 荷物の1つを置き、落ちている品を代わりに持つ */
+  swap(index: number, d: Drop): void {
+    const old = this.bag[index];
+    if (old === undefined || !this.drops.includes(d)) return;
+    this.bag[index] = d.item;
+    this.take(d);
+    this.drops.push(makeDrop(old, d.x, d.y));
+  }
+
   private updateReload(input: InputFrame, dt: number): void {
     const p = this.player;
     const k = this.tune;
@@ -330,6 +435,8 @@ export class World {
     this.kills++;
     this.enemies = this.enemies.filter((o) => o !== e);
     if (this.target === e) this.target = null;
+    const drop = this.loot?.foes[e.id];
+    if (this.loot && drop && this.loot.rng.next() < drop.rate) this.scatter(drop.table, e.x, e.y - 10, -190);
     this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.35, kind: "dead" });
   }
 

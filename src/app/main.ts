@@ -1,13 +1,17 @@
 import "../ui/style.css";
 import room from "../data/room-test.json";
+import items from "../data/items.json";
+import tables from "../data/loot.json";
 import enemies from "../data/enemies.json";
 import tuning from "../data/player.json";
+import { Rng } from "../core/rng";
 import { FixedLoop, STEP } from "../core/loop";
 import { decode } from "../core/save/codec";
 import type { SaveData } from "../core/save/schema";
 import { newSave } from "../core/save/schema";
 import { SaveStore } from "../core/save/store";
 import type { EnemyDef } from "../core/sim/enemy";
+import type { Drop, LootData } from "../core/sim/loot";
 import type { RoomData } from "../core/sim/tilemap";
 import { TileMap } from "../core/sim/tilemap";
 import { World } from "../core/sim/world";
@@ -17,7 +21,9 @@ import { Keyboard } from "../platform/keyboard";
 import type { ButtonId } from "../platform/pad-model";
 import { openStorage } from "../platform/storage";
 import { GameView } from "../render/game-view";
+import { BagScreen, itemName, totalValue } from "../ui/bag-screen";
 import { byId, el } from "../ui/dom";
+import { loadIcons } from "../ui/icons";
 import { Hud } from "../ui/hud";
 import { Screens } from "../ui/screens";
 import type { TextKey } from "../ui/text";
@@ -34,7 +40,8 @@ const map = new TileMap(room as unknown as RoomData);
 let save: SaveData;
 let loaded = store.load(SLOT);
 let world: World;
-let mode: "title" | "play" | "pause" | "down" = "title";
+let rng: Rng;
+let mode: "title" | "play" | "pause" | "bag" | "down" = "title";
 let bootMs = 0;
 let last = 0;
 let sinceSave = 0;
@@ -45,7 +52,8 @@ const boots = (): number => Number(save.world.flags.boots) || 0;
 
 function newWorld(): void {
   const at = save.run?.room === map.room.id ? save.run : undefined;
-  world = new World(map, tuning, enemies as unknown as Record<string, EnemyDef>, at);
+  rng = new Rng(save.rng.loot ?? 1);
+  world = new World(map, tuning, enemies as unknown as Record<string, EnemyDef>, at, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
   view.setWorld(world);
   downSec = 0;
 }
@@ -53,8 +61,12 @@ function newWorld(): void {
 function persist(): TextKey {
   // 新しい版や壊れたセーブは、利用者が選ぶまで上書きしない
   if (loaded.status === "future") return "data.locked";
+  save.rng.loot = rng.state;
   if (mode === "down") save.run = null;
-  else if (mode !== "title") save.run = { room: map.room.id, x: world.player.x, y: world.player.y };
+  else if (mode !== "title") save.run = {
+    room: map.room.id, x: world.player.x, y: world.player.y, hp: world.player.hp, ammo: world.player.ammo,
+    bag: [...world.bag], drops: world.drops.map(({ item, x, y }) => ({ item, x, y })),
+  };
   const result = store.write(SLOT, save);
   if (result === "ok" && storage.ok) return "data.saved";
   return result === "locked" ? "data.locked" : "data.saveFailed";
@@ -85,14 +97,32 @@ function play(): void {
 
 /** 倒れてから少し間を置いて、やり直しの画面を出す */
 function down(): void {
+  const lost = { n: world.bag.length, value: totalValue(world.bag) };
   mode = "down";
   persist();
   newWorld();
   setPlaying(false);
-  screens.down(play);
+  screens.down(play, lost);
+}
+
+/** 荷物を開いている間は時間を止める。found があれば入れ替え */
+function openBag(found: Drop | null = null): void {
+  if (mode !== "play" || !world.alive) return;
+  mode = "bag";
+  persist();
+  setPlaying(false);
+  new BagScreen(world, found, () => { play(); persist(); }).draw();
+}
+
+function drainEvents(): void {
+  for (const e of world.events.splice(0)) {
+    if (e.type === "full") openBag(world.near);
+    else hud.toast(t(e.type === "pick" ? "hud.got" : "hud.healed", { name: itemName(e.item) }));
+  }
 }
 
 function pause(): void {
+  if (mode === "bag") persist();
   if (mode !== "play") return;
   mode = "pause";
   persist();
@@ -100,8 +130,9 @@ function pause(): void {
   screens.pause();
 }
 
-const keyboard = new Keyboard(window, () => (mode === "play" ? pause() : mode === "pause" && !rotated() && play()));
-const hud = new Hud(byId("hud"), pause);
+const keyboard = new Keyboard(window, () => (mode === "play" ? pause() : (mode === "pause" || mode === "bag") && !rotated() && play()),
+  () => (mode === "bag" ? play() : openBag()));
+const hud = new Hud(byId("hud"), pause, openBag);
 const screens = new Screens({
   start: play,
   resume: play,
@@ -188,7 +219,7 @@ function frame(now: number): void {
       const tapped = take("fire"); // 1計算より短い連打も1発として扱う
       world.step({
         x: axis.x || stick.x, y: axis.y || stick.y,
-        fire: held("fire") || tapped, jumpHeld: held("jump"), jump: take("jump"), dodge: take("dodge"), reload: take("reload"),
+        fire: held("fire") || tapped, jumpHeld: held("jump"), jump: take("jump"), dodge: take("dodge"), reload: take("reload"), use: take("use"), heal: take("heal"),
       }, STEP);
       downSec = world.alive ? 0 : downSec + STEP;
     });
@@ -198,7 +229,9 @@ function frame(now: number): void {
       persist();
     }
     const p = world.player;
-    hud.update({ hp: p.hp, hpMax: tuning.hpMax, stamina: p.stamina, ammo: p.ammo, magazine: tuning.magazine, reloading: p.reloadTime > 0, kills: world.kills });
+    hud.update({ hp: p.hp, hpMax: tuning.hpMax, stamina: p.stamina, ammo: p.ammo, magazine: tuning.magazine, reloading: p.reloadTime > 0, kills: world.kills,
+      bag: world.bag.length, bagSize: tuning.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near });
+    drainEvents();
     if (downSec > 1.2) down();
   }
   if (!rotated()) view.render(world, alpha, ms / 1000);
@@ -212,7 +245,7 @@ async function boot(): Promise<void> {
   // 初回と正常なセーブだけ書く。壊れたセーブは消さずに残す
   if (loaded.status === "ok" || loaded.status === "empty") store.write(SLOT, save);
 
-  await view.init(byId("game") as HTMLCanvasElement);
+  await view.init(byId("game") as HTMLCanvasElement, await loadIcons());
   newWorld();
   layout();
   addEventListener("resize", layout);
@@ -227,7 +260,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, hp: p.hp, ammo: p.ammo, kills: world.kills, enemies: world.enemies.length, boots: boots(), credits: save.credits, bootMs };
+    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, hp: p.hp, ammo: p.ammo, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

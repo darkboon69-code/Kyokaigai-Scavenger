@@ -1,10 +1,15 @@
 import config from "../data/pad.json";
 import type { ButtonId, PadConfig } from "../platform/pad-model";
 import { PadModel } from "../platform/pad-model";
+import type { Drop } from "../core/sim/loot";
+import { itemName, itemValue } from "./bag-screen";
 import { button, el } from "./dom";
+import { uiIcon } from "./icons";
 import { t } from "./text";
 
-const LABEL: Record<ButtonId, string> = { jump: t("pad.jump"), fire: t("pad.fire"), dodge: t("pad.dodge"), reload: t("pad.reload") };
+const LABEL: Record<ButtonId, string> = { jump: t("pad.jump"), fire: t("pad.fire"), dodge: t("pad.dodge"), reload: t("pad.reload"), heal: t("pad.heal"), use: t("pad.use") };
+
+export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; magazine: number; reloading: boolean; kills: number; bag: number; bagSize: number; heals: number; near: Drop | null }
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -16,23 +21,36 @@ export class Hud {
   private readonly hpText = el("span", { id: "hud-hp" });
   private readonly kills = el("span");
 
-  constructor(private readonly root: HTMLElement, onPause: () => void) {
+  private readonly bag = button("", () => this.onBag(), "btn-bag");
+  private readonly bagText = el("span", { id: "hud-bag" });
+  private readonly healText = el("span");
+  private readonly nearText = el("div", { class: "near", id: "hud-near" });
+  private readonly toastText = el("div", { class: "toast", id: "hud-toast" });
+  private toastTimer = 0;
+
+  constructor(private readonly root: HTMLElement, onPause: () => void, private readonly onBag: () => void) {
     for (const b of (config as PadConfig).buttons) {
-      const node = el("div", { class: "pad", id: `pad-${b.id}` }, LABEL[b.id]);
+      const node = el("div", { class: "pad", id: `pad-${b.id}` }, b.id === "reload" ? "" : uiIcon(b.id));
+      node.setAttribute("aria-label", LABEL[b.id]);
       node.style.width = node.style.height = `${b.size}px`;
       this.nodes.set(b.id, node);
       root.append(node);
     }
     const r = config.stick.radius * 2;
     this.base.style.width = this.base.style.height = `${r}px`;
-    const pause = button("Ⅱ", onPause, "btn-pause");
+    this.nodes.get("heal")?.append(this.healText);
+    this.bag.append(uiIcon("bag"), this.bagText);
+    this.bag.setAttribute("aria-label", t("hud.bag"));
+    const pause = button("", onPause, "btn-pause");
+    pause.append(uiIcon("pause"));
     pause.setAttribute("aria-label", t("menu.pause"));
     root.append(
       this.base, this.knob,
       el("div", { class: "top l" },
         el("div", { class: "meter" }, t("hud.hp"), el("div", { class: "bar hp" }, this.hpFill), this.hpText),
         el("div", { class: "meter" }, t("hud.stamina"), el("div", { class: "bar" }, this.fill), this.kills)),
-      el("div", { class: "top r" }, pause),
+      el("div", { class: "top r" }, this.bag, pause),
+      this.nearText, this.toastText,
     );
 
     const at = (e: PointerEvent): [number, number, number] => {
@@ -65,7 +83,24 @@ export class Hud {
     }
   }
 
-  update(s0: { hp: number; hpMax: number; stamina: number; ammo: number; magazine: number; reloading: boolean; kills: number }): void {
+  toast(text: string): void {
+    this.toastText.textContent = text;
+    this.toastText.classList.add("on");
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => this.toastText.classList.remove("on"), 1600);
+  }
+
+  update(s0: HudState): void {
+    this.bagText.textContent = `${s0.bag}/${s0.bagSize}`;
+    this.bag.classList.toggle("full", s0.bag >= s0.bagSize);
+    this.healText.textContent = `${s0.heals}`;
+    this.nodes.get("heal")?.classList.toggle("off", s0.heals === 0 || s0.hp >= s0.hpMax);
+    const use = this.nodes.get("use");
+    if (use) use.hidden = !s0.near;
+    if (s0.near) this.pad.hidden.delete("use");
+    else this.pad.hidden.add("use");
+    this.nearText.hidden = !s0.near;
+    if (s0.near) this.nearText.textContent = t("hud.near", { name: itemName(s0.near.item), value: itemValue(s0.near.item) });
     this.hpFill.style.width = `${(s0.hp / s0.hpMax) * 100}%`;
     this.hpText.textContent = `${s0.hp}`;
     this.kills.textContent = t("hud.kills", { n: s0.kills });

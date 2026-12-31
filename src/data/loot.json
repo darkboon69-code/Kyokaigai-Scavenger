@@ -1,0 +1,58 @@
+{
+ "tables": {
+  "r1": {
+   "itm_can": 16,
+   "itm_copper": 8,
+   "itm_battery": 10,
+   "itm_wrench": 7,
+   "itm_board": 4,
+   "itm_lcd": 5,
+   "itm_screws": 10,
+   "itm_umbrella": 10,
+   "itm_bulb": 8,
+   "itm_faucet": 7,
+   "itm_chain": 8,
+   "itm_clock": 5,
+   "itm_cord": 7,
+   "itm_purse": 3,
+   "itm_cloth": 12,
+   "itm_lighter": 9,
+   "use_bandage": 9,
+   "use_canfood": 5,
+   "use_water": 5
+  },
+  "r1_relic": {
+   "rel_handheld": 2,
+   "rel_bottle": 8,
+   "rel_camera": 2,
+   "rel_cassette": 7,
+   "rel_toycar": 6,
+   "rel_watch": 3,
+   "rel_postcard": 8,
+   "rel_plush": 6
+  },
+  "r1_dog": {
+   "use_canfood": 3,
+   "use_bandage": 5,
+   "itm_cloth": 4,
+   "itm_purse": 2
+  },
+  "r1_drone": {
+   "itm_battery": 6,
+   "itm_copper": 5,
+   "itm_board": 3,
+   "itm_lcd": 2,
+   "itm_screws": 5
+  }
+ },
+ "foes": {
+  "EN-R1-01": {
+   "rate": 0.5,
+   "table": "r1_dog"
+  },
+  "EN-R1-02": {
+   "rate": 0.7,
+   "table": "r1_drone"
+  }
+ }
+}

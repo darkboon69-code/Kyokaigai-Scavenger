@@ -18,7 +18,7 @@ const withDay = (day: number) => ({ ...newSave(1), day });
 
 describe("セーブの形式", () => {
   it("書き出して読み込むと同じ内容になる", () => {
-    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2 } };
+    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2, hp: 80, ammo: 3, bag: ["itm_can"], drops: [{ item: "itm_copper", x: 4, y: 5 }] } };
     const r = decode(encode(data, meta));
     expect(r.ok && r.data).toEqual(data);
   });
@@ -47,12 +47,18 @@ describe("セーブの形式", () => {
     const r = decode(encode(data, meta));
     expect(r.ok && r.data.storage.stacks.itm_future).toBe(3);
   });
+  it("1版の中断データは、荷物なしで引き継ぐ", () => {
+    const data = { ...newSave(1), run: { room: "a", x: 1, y: 2 } };
+    const env = { format: "kyokaigai-save", version: 1, ...meta, checksum: checksum(JSON.stringify(data)), data };
+    const r = decode(JSON.stringify(env));
+    expect(r.ok && r.data.run).toEqual({ room: "a", x: 1, y: 2, hp: 100, ammo: 12, bag: [], drops: null });
+  });
   it("古い版は順番に変換して読む", () => {
     const text = encode(withDay(1), meta);
     const up = (d: unknown) => ({ ...(d as object), day: (d as { day: number }).day * 10 + 1 });
-    const r = decode(text, 3, { 1: up, 2: up });
+    const r = decode(text, 4, { 2: up, 3: up });
     expect(r.ok && r.data.day).toBe(111);
-    expect(decode(text, 3, { 1: up }).ok).toBe(false);
+    expect(decode(text, 4, { 2: up }).ok).toBe(false);
   });
 });
 

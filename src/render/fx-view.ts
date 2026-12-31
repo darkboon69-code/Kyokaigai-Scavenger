@@ -1,0 +1,91 @@
+import type { Texture } from "pixi.js";
+import { Container, Sprite } from "pixi.js";
+import atlas from "../../assets/fx.json";
+import type { Spark, World } from "../core/sim/world";
+import { itemCell, ITEMS } from "../ui/icons";
+
+type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
+export const FX_FRAMES = atlas.frames as unknown as Record<string, Frame>;
+
+/** 火花の種類ごとの絵、大きさ、消えるまでの時間 */
+const LOOK: Record<Spark["kind"], [frame: string, scale: number, life: number]> = {
+  wall: ["spark", 0.8, 0.15], hit: ["dust", 0.42, 0.15], weak: ["spark", 1.5, 0.15], dead: ["dust", 1.15, 0.35], pick: ["glint", 1.6, 0.35],
+};
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** 弾、火花、銃口の光、落ちている品。絵は毎回並べ直し、余った分は隠す。 */
+export class FxView {
+  readonly items = new Container();
+  readonly root = new Container();
+  readonly textures = new Map<string, Texture>();
+  readonly icons: Texture[] = [];
+  private readonly used = new Map<Container, number>();
+
+  begin(): void {
+    for (const c of [this.items, this.root]) this.used.set(c, 0);
+  }
+
+  end(): void {
+    for (const [c, n] of this.used) for (let i = n; i < c.children.length; i++) (c.children[i] as Sprite).visible = false;
+  }
+
+  private next(layer: Container, tex: Texture): Sprite {
+    const n = this.used.get(layer) ?? 0;
+    this.used.set(layer, n + 1);
+    const s = (layer.children[n] as Sprite | undefined) ?? layer.addChild(new Sprite());
+    s.texture = tex;
+    s.visible = true;
+    s.alpha = 1;
+    s.rotation = 0;
+    return s;
+  }
+
+  put(name: string, x: number, y: number, scale = 1, rotation = 0, flip = 1, layer = this.root): Sprite | null {
+    const tex = this.textures.get(name);
+    const f = FX_FRAMES[name];
+    if (!tex || !f) return null;
+    const s = this.next(layer, tex);
+    s.pivot.set(f[4], f[5]);
+    s.position.set(x, y);
+    s.scale.set((scale * flip) / atlas.density, scale / atlas.density);
+    s.rotation = rotation;
+    return s;
+  }
+
+  drawItems(world: World): void {
+    for (const d of world.drops) {
+      const n = itemCell(d.item);
+      const tex = n === null ? undefined : this.icons[n];
+      const x = Math.round(d.x);
+      const y = Math.round(d.y);
+      const beat = world.time * 2.2 + d.x * 0.013; // 品ごとに光る時をずらす
+      if (ITEMS[d.item]?.kind === "relic" && d.rest) {
+        const p = this.put("pillar.0", x, y, 0.8, 0, 1, this.items);
+        if (p) p.alpha = 0.55 + Math.sin(beat) * 0.12;
+      }
+      if (tex) {
+        const s = this.next(this.items, tex);
+        s.pivot.set(48, 84);
+        s.position.set(x, y + 1);
+        s.scale.set(world.near === d ? 0.48 : 0.42);
+      }
+      const glint = this.put("glint.0", x + 9, y - 26, 0.7, 0, 1, this.items);
+      if (glint) glint.alpha = Math.max(0, Math.sin(beat * 1.4)) ** 3;
+    }
+  }
+
+  drawShots(world: World, alpha: number): void {
+    for (const b of world.bullets) {
+      const x = lerp(b.prevX, b.x, alpha);
+      const y = lerp(b.prevY, b.y, alpha);
+      this.put(b.hostile ? "bolt.0" : "tracer.0", x + (b.hostile ? 8 : 4) * Math.sign(b.vx), y, 1, Math.atan2(b.vy, b.vx));
+    }
+    for (const s of world.sparks) {
+      const [frame, scale, life] = LOOK[s.kind];
+      const t = Math.min(0.999, Math.max(0, 1 - s.time / life));
+      const name = this.textures.has(`${frame}.1`) ? `${frame}.${Math.floor(t * 4)}` : `${frame}.0`;
+      const sprite = this.put(name, Math.round(s.x), Math.round(s.y - (s.kind === "pick" ? t * 22 : 0)), scale, (s.x * 0.37) % 1);
+      if (sprite && s.kind === "pick") sprite.alpha = 1 - t;
+    }
+  }
+}

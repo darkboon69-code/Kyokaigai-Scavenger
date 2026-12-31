@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
-const ASSETS = ["player.webp", "foes.webp", "bg-test.webp"];
+const ASSETS = ["player.webp", "foes.webp", "fx.webp", "icons.webp", "bg-test.webp"];
 
 /** 素材をJSに混ぜず、HTML末尾のテキストとして置く。STRESS_MB で模擬素材を足せる。 */
 function embedAssets(): Plugin {

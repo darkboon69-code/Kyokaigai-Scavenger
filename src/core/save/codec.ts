@@ -18,7 +18,13 @@ export type Decoded =
 
 export type Migration = (data: unknown) => unknown;
 /** 版 n のデータを n+1 に変える処理を [n] に置く */
-export const MIGRATIONS: Record<number, Migration> = {};
+export const MIGRATIONS: Record<number, Migration> = {
+  // 2版：出撃中の荷物、HP、落ちている品を足した
+  1: (d) => {
+    const data = d as { run: object | null };
+    return { ...data, run: data.run ? { ...data.run, hp: 100, ammo: 12, bag: [], drops: null } : null };
+  },
+};
 
 /** FNV-1a（32bit）。破損の検出だけが目的 */
 export function checksum(text: string): string {

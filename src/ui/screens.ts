@@ -70,11 +70,11 @@ export class Screens {
     );
   }
 
-  down(retry: () => void): void {
+  down(retry: () => void, lost: { n: number; value: number }): void {
     this.root.replaceChildren(
       el("div", { class: "title" },
         el("h1", {}, t("down.title")),
-        el("p", { class: "dim" }, t("down.body")),
+        el("p", { class: "dim" }, lost.n ? t("down.lost", lost) : t("down.body")),
         el("div", { class: "row" }, button(t("down.retry"), retry, "btn-retry", "main"), button(t("menu.toTitle"), this.act.toTitle, "btn-title")),
       ),
     );

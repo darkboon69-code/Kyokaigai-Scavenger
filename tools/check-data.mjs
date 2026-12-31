@@ -14,7 +14,7 @@ for (const a of assets) {
   const known = order.includes(`\`${a.id}\``) || order.includes(`\`${a.id.replace(/^PL-A\d/, "PL-A{0-5}")}\``);
   need(known, `assets.json: ${a.id} が注文書にありません`);
 }
-for (const f of readdirSync("assets-raw").filter((n) => n.endsWith(".png"))) need(ids.has(f.replace(/\.png$/, "")), `assets-raw/${f}: 一覧にないIDです`);
+for (const f of readdirSync("assets-raw").filter((n) => /\.(png|jpg)$/.test(n))) need(ids.has(f.replace(/\.(png|jpg)$/, "")), `assets-raw/${f}: 一覧にないIDです`);
 
 const texts = json("src/data/text.ja.json");
 const foes = json("src/data/enemies.json");
@@ -23,6 +23,17 @@ for (const [id, d] of Object.entries(foes)) {
   need(d.name in texts, `enemies.json: 文言 ${d.name} がありません`);
   need(d.windup >= 0.35, `enemies.json: ${id} の予備動作が0.35秒より短い`);
 }
+const items = json("src/data/items.json");
+const icons = json("assets/icons.json");
+for (const [id, d] of Object.entries(items)) {
+  need(`item.${id}` in texts, `items.json: 文言 item.${id} がありません`);
+  need(`kind.${d.kind}` in texts, `items.json: 文言 kind.${d.kind} がありません`);
+  need(d.icon.sheet in icons.sheets && d.icon.index >= 0 && d.icon.index < 16, `items.json: ${id} の絵がありません`);
+  need(d.value > 0, `items.json: ${id} の売値がありません`);
+}
+const loot = json("src/data/loot.json");
+for (const [name, t] of Object.entries(loot.tables)) for (const [id, w] of Object.entries(t)) need(id in items && w > 0, `loot.json: ${name} の ${id} が正しくありません`);
+for (const [id, f] of Object.entries(loot.foes)) need(id in foes && f.table in loot.tables, `loot.json: 敵 ${id} が正しくありません`);
 for (const f of readdirSync("src/data").filter((n) => n.startsWith("room-"))) {
   const r = json(`src/data/${f}`);
   const w = r.solid[0].length;
@@ -32,6 +43,10 @@ for (const f of readdirSync("src/data").filter((n) => n.startsWith("room-"))) {
   for (const e of r.enemies ?? []) {
     need(e.id in foes, `${f}: 敵 ${e.id} の定義がありません`);
     need(r.solid[e.at[1] - 1]?.[e.at[0]] === ".", `${f}: 敵 ${e.id} の位置が壁の中です`);
+  }
+  for (const s of r.loot ?? []) {
+    need(s.table in loot.tables, `${f}: 抽選表 ${s.table} がありません`);
+    need("#=".includes(r.solid[s.at[1]]?.[s.at[0]]) && r.solid[s.at[1] - 1]?.[s.at[0]] === ".", `${f}: 品の位置 ${s.at} に床がありません`);
   }
   const [c, y] = r.spawn;
   need("#=".includes(r.solid[y]?.[c] ?? "."), `${f}: 出現位置の足元に床がありません`);
@@ -55,7 +70,7 @@ for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {
   need(id in foes, `foes.json: ${id} の定義がありません`);
   for (let i = 0; i < 8; i++) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
 }
-for (const f of ["player.webp", "foes.webp", "bg-test.webp"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
+for (const f of ["player.webp", "foes.webp", "fx.webp", "icons.webp", "bg-test.webp"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`データ検査 OK（素材 ${assets.length} 件、文言 ${Object.keys(texts).length} 件）`);

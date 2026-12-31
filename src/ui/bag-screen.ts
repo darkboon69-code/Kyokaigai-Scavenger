@@ -1,0 +1,72 @@
+import type { Drop } from "../core/sim/loot";
+import type { World } from "../core/sim/world";
+import { button, byId, el } from "./dom";
+import { ITEMS, itemIcon } from "./icons";
+import type { TextKey } from "./text";
+import { t } from "./text";
+
+export const itemName = (id: string): string => (ITEMS[id] ? t(`item.${id}` as TextKey) : t("bag.unknown"));
+export const itemValue = (id: string): number => ITEMS[id]?.value ?? 0;
+export const totalValue = (bag: string[]): number => bag.reduce((n, id) => n + itemValue(id), 0);
+
+/** 荷物の画面。found があれば「入れ替え」として開く */
+export class BagScreen {
+  private picked: number | null = null;
+
+  constructor(private readonly world: World, private readonly found: Drop | null, private readonly close: () => void) {}
+
+  private detail(id: string): HTMLElement {
+    const d = ITEMS[id];
+    const heal = this.world.healOf(id);
+    return el("div", { class: "detail" },
+      el("div", { class: "big" }, itemIcon(id)),
+      el("div", {},
+        el("b", { id: "bag-name" }, itemName(id)),
+        el("div", { class: "dim" }, d ? t(`kind.${d.kind}` as TextKey) : ""),
+        el("div", {}, t("bag.value", { value: itemValue(id) })),
+        heal > 0 && el("div", {}, t("bag.heal", { n: heal }))));
+  }
+
+  draw(): void {
+    const { world, found } = this;
+    const { bag } = world;
+    const max = world.tune.bagSize;
+    const grid = el("div", { class: "slots", id: "bag-slots" });
+    for (let i = 0; i < Math.max(max, bag.length); i++) {
+      const id = bag[i];
+      const cell = button("", () => { this.picked = id ? i : null; this.draw(); }, `slot-${i}`, `slot r${id ? ITEMS[id]?.rarity ?? 0 : 0}${this.picked === i ? " on" : ""}`);
+      cell.setAttribute("aria-label", id ? itemName(id) : t("bag.empty"));
+      cell.setAttribute("aria-pressed", String(this.picked === i));
+      if (id) cell.append(itemIcon(id));
+      grid.append(cell);
+    }
+
+    const i = this.picked;
+    const id = i === null ? undefined : bag[i];
+    const row = el("div", { class: "row" });
+    if (i !== null && id) {
+      if (found) row.append(button(t("bag.swap"), () => { world.swap(i, found); this.close(); }, "btn-swap", "main"));
+      else {
+        if (world.healOf(id) > 0) {
+          const use = button(t("bag.use"), () => { if (world.useItem(i)) this.picked = null; this.draw(); }, "btn-use", "main");
+          use.disabled = world.player.hp >= world.tune.hpMax;
+          row.append(use);
+        }
+        row.append(button(t("bag.drop"), () => { world.discard(i); this.picked = null; this.draw(); }, "btn-drop"));
+      }
+    }
+    row.append(button(t(found ? "bag.leave" : "common.close"), this.close, "btn-bag-close"));
+
+    byId("screen").replaceChildren(
+      el("div", { class: "panel bag" },
+        el("div", { class: "head" },
+          el("h2", {}, found ? t("bag.swapTitle") : t("bag.title", { n: bag.length, max })),
+          el("span", { id: "bag-total" }, t("bag.total", { value: totalValue(bag) }))),
+        el("div", { class: "cols" },
+          grid,
+          el("div", { class: "side" },
+            found && el("div", { class: "found" }, el("div", { class: "dim" }, t("bag.found")), this.detail(found.item)),
+            id ? this.detail(id) : el("p", { class: "dim" }, t(found ? "bag.swapHint" : "bag.pick")),
+            row))));
+  }
+}

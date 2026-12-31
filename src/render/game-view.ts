@@ -1,6 +1,7 @@
 import "pixi.js/unsafe-eval";
 import { Application, Container, Graphics, Mesh, MeshGeometry, Rectangle, Sprite, Texture } from "pixi.js";
 import foeAtlas from "../../assets/foes.json";
+import iconAtlas from "../../assets/icons.json";
 import atlas from "../../assets/player.json";
 import manifest from "../data/assets.json";
 import type { World } from "../core/sim/world";
@@ -12,6 +13,7 @@ import { loadBitmap } from "../platform/assets";
 import type { Joint, Point } from "./bend";
 import { bendPoint } from "./bend";
 import { FoeView } from "./foe-view";
+import { FX_FRAMES, FxView } from "./fx-view";
 import { hasFoeArt } from "./foe-pose";
 import { choosePose } from "./pose";
 import { reloadPose } from "./reload";
@@ -38,9 +40,6 @@ const SUIT = "PL-A0";
 const WEAPON = "W-HG-1";
 const SIZES = new Map(manifest.map((a) => [a.id, a.size as [number, number]]));
 
-/** 火花の色、大きさ、消えるまでの時間 */
-const SPARK = { wall: [0xf2b45a, 8, 0.15], hit: [0xffe6c0, 9, 0.15], weak: [0xffc23d, 17, 0.15], dead: [0xd9cdb4, 46, 0.35] } as const;
-
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export class GameView {
@@ -49,7 +48,7 @@ export class GameView {
   private readonly back = new Container();
   private readonly world = new Container();
   private readonly hero = new Container();
-  private readonly shots = new Graphics();
+  private readonly fx = new FxView();
   private readonly foes = new FoeView();
   private readonly parts = {
     far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), near: new Sprite(),
@@ -63,7 +62,7 @@ export class GameView {
   private camY = 0;
   readonly missing = new Set<string>();
 
-  async init(canvas: HTMLCanvasElement): Promise<void> {
+  async init(canvas: HTMLCanvasElement, icons: ImageBitmap | null): Promise<void> {
     await this.app.init({
       canvas, width: 640, height: VIEW_H, resolution: 1, autoDensity: false, antialias: false,
       autoStart: false, preference: "webgl", background: 0x14171a, roundPixels: true, eventMode: "none",
@@ -82,6 +81,18 @@ export class GameView {
       source.scaleMode = "linear";
       for (const [name, [x, y, w, h]] of Object.entries(foeAtlas.frames as unknown as Record<string, Frame>))
         this.foes.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
+    }
+    const fx = await loadBitmap("fx.webp");
+    if (fx) {
+      const source = Texture.from(fx).source;
+      source.scaleMode = "linear";
+      for (const [name, [x, y, w, h]] of Object.entries(FX_FRAMES)) this.fx.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
+    }
+    if (icons) {
+      const source = Texture.from(icons).source;
+      source.scaleMode = "linear";
+      const { cell, cols } = iconAtlas;
+      for (let n = 0; n < cols * (icons.height / cell); n++) this.fx.icons.push(new Texture({ source, frame: new Rectangle((n % cols) * cell, Math.floor(n / cols) * cell, cell, cell) }));
     }
     const bg = await loadBitmap("bg-test.webp");
     if (bg) {
@@ -157,7 +168,7 @@ export class GameView {
       } else if (kind === "=") edges.rect(c * TILE, r * TILE, TILE, 6).fill(0x8c5a3a).rect(c * TILE, r * TILE, TILE, 2).fill(0xc08a5a);
     }
     this.drop = null;
-    this.world.addChild(edges, this.foes.root, this.dropped, this.hero, this.shots);
+    this.world.addChild(edges, this.fx.items, this.foes.root, this.dropped, this.hero, this.fx.root);
     for (const e of world.enemies) if (!hasFoeArt(e.id)) this.missing.add(e.id);
     this.camX = NaN;
   }
@@ -166,23 +177,15 @@ export class GameView {
     const p = world.player;
     const px = lerp(p.prevX, p.x, alpha);
     const py = lerp(p.prevY, p.y, alpha);
-    this.shots.clear();
+    this.fx.begin();
+    this.fx.drawItems(world);
     this.follow(world, px, py, dt);
     this.foes.render(world, alpha);
     this.drawHero(world, Math.round(px), Math.round(py));
     this.fallMagazine(dt);
 
-    for (const b of world.bullets) {
-      const x = lerp(b.prevX, b.x, alpha);
-      const y = lerp(b.prevY, b.y, alpha);
-      const n = Math.hypot(b.vx, b.vy);
-      this.shots.moveTo(x - (b.vx / n) * 10, y - (b.vy / n) * 10).lineTo(x, y).stroke(b.hostile ? { width: 5, color: 0xff6b4a, cap: "round" } : { width: 2, color: 0xffe0a0 });
-    }
-    for (const s of world.sparks) {
-      const [color, size, life] = SPARK[s.kind];
-      const t = 1 - s.time / life;
-      this.shots.circle(Math.round(s.x), Math.round(s.y), size * (0.3 + t * 0.7)).fill({ color, alpha: 1 - t });
-    }
+    this.fx.drawShots(world, alpha);
+    this.fx.end();
     this.app.render();
   }
 
@@ -275,8 +278,8 @@ export class GameView {
     this.lastArm = r.arm;
     if (p.flashTime > 0) {
       const m = weapon.muzzle as Point;
-      const [mx, my] = reach(hand[0] + m[0] + 5, hand[1] + m[1]);
-      this.shots.circle(x + mx * p.facing, y + my, 7).fill(0xf2b45a).circle(x + mx * p.facing, y + my, 3.5).fill(0xfff6d8);
+      const [mx, my] = reach(hand[0] + m[0] - 1, hand[1] + m[1]);
+      this.fx.put(`muzzle.${world.shots % 2}`, x + mx * p.facing, y + my, 1, (-p.aim * p.facing * Math.PI) / 180, p.facing);
     }
   }
 

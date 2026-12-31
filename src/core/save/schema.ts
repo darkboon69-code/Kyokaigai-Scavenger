@@ -1,9 +1,15 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface GearItem { def: string; level: number; rarity: number; affixes: { id: string; value: number }[]; pity: number }
 
-export interface RunState { room: string; x: number; y: number }
+/** 出撃中の中断データ。drops が null なら、部屋の品をまだ並べていない */
+export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; bag: string[]; drops: { item: string; x: number; y: number }[] | null }
+
+const DROP = { item: "", x: 0, y: 0 };
+const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, bag: [] })
+  && (v as RunState).bag.every((id) => typeof id === "string")
+  && ((v as RunState).drops === null || (Array.isArray((v as RunState).drops) && (v as RunState).drops!.every((d) => sameShape(d, DROP))));
 
 export interface SaveData {
   day: number;
@@ -70,5 +76,5 @@ export function isSaveData(v: unknown): v is SaveData {
   if (!isObj(v.gear) || !isObj(v.facilities) || !isObj(v.rng)) return false;
   const eq = v.equipment;
   if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
-  return v.run === null || (isObj(v.run) && sameShape(v.run, { room: "", x: 0, y: 0 }));
+  return v.run === null || isRun(v.run);
 }

@@ -1,5 +1,5 @@
 /** 仮想パッドの判定。DOMに触らないので単体で試験できる。 */
-export type ButtonId = "jump" | "fire" | "dodge" | "reload";
+export type ButtonId = "jump" | "fire" | "dodge" | "reload" | "heal" | "use";
 
 export interface PadConfig {
   buttons: { id: ButtonId; right: number; bottom: number; size: number }[];
@@ -14,6 +14,8 @@ interface Finger { role: "stick" | "buttons"; x0: number; y0: number; x: number;
 export class PadModel {
   private readonly fingers = new Map<number, Finger>();
   private readonly pressed = new Set<ButtonId>();
+  /** 今は出していないボタン。触れても反応しない */
+  readonly hidden = new Set<ButtonId>();
   /** 同時に触れた指の最大数（診断用） */
   maxFingers = 0;
 
@@ -29,6 +31,7 @@ export class PadModel {
     let best: ButtonId | null = null;
     let near = Infinity;
     for (const b of this.config.buttons) {
+      if (this.hidden.has(b.id)) continue;
       const c = this.center(b.id);
       const d = Math.hypot(x - c.x, y - c.y);
       if (d <= c.r + this.config.hitMargin && d < near) {

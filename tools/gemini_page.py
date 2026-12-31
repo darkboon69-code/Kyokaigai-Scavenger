@@ -18,21 +18,8 @@ INFO = {
     "TL-R1-EDG": ("床の端・足場・はしご", [CELLS.format(8)]),
     "TL-R1-PRP": ("街の小物", [CELLS.format(12), "読める文字がない"]),
     "TL-CM-01": ("扉・箱・昇降機", [CELLS.format(12), "閉と開で大きさが同じ"]),
-    "HB-ROOM-1": ("拠点の部屋", ["床がほぼ空いている"]),
-    "HB-BNC": ("作業台の4段階", [CELLS.format(4), "だんだん立派になる"]),
-    "HB-BED": ("寝床の4段階", [CELLS.format(4), "だんだん立派になる"]),
-    "HB-PCR": ("無線・PCの4段階", [CELLS.format(4), "だんだん立派になる"]),
-    "HB-LCK": ("収納の4段階", [CELLS.format(4), "だんだん立派になる"]),
-    "NP-SIS": ("ジャンク屋の姉御", ["4つとも同じ人", "4つ目は心配そうな顔"]),
-    "IC-ITM-01": ("アイテム：生活廃品", [CELLS.format(16), "読める文字がない"]),
-    "IC-ITM-05": ("アイテム：旧時代品・消耗品", [CELLS.format(16), "読める文字がない"]),
-    "IC-ITM-07": ("アイテム：重要品・設計図", [CELLS.format(16), "読める文字がない"]),
-    "UI-01": ("ボタンの絵記号", [CELLS.format(16), "白一色で形がはっきりしている"]),
-    "FX-01": ("銃口の光", [CELLS.format(8), "右向き"]),
-    "FX-02": ("着弾の火花と土ぼこり", [CELLS.format(8)]),
-    "FX-06": ("弾と拾得の光", [CELLS.format(8)]),
 }
-GROUPS = [("いま頼む4枚", "テスト用の背景と地面を、本番の絵に替えます。", "BG-|TL-R1-GND"), ("街の地形と小物", "", "TL-(?!R1-GND)"), ("拠点", "", "HB-|NP-"), ("アイテム・記号・効果", "", "IC-|UI-|FX-")]
+GROUPS = [("まだ届いていない8枚", "絵がもうできていれば、Claudeのチャットに送るだけで大丈夫です。", "BG-|TL-")]
 FIX = {
     "TL-R1-GND": ("まわりに緑や余白があるとき", "同じチャットにそのまま送ります。",
                   "Fill the entire image edge to edge with the ground texture. No empty background, no border, no margin, no objects. Keep the style and colors exactly the same."),
@@ -74,7 +61,7 @@ jobs = {i: jobs[i] for i in INFO}
 
 body = ""
 for title, note, pat in GROUPS:
-    now = title.startswith("いま")
+    now = True
     ids = [i for i in jobs if re.match(pat, i)]
     body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], now and n == 0) for n, i in enumerate(ids))}</div></section>'
 

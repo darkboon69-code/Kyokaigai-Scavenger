@@ -30,6 +30,15 @@ describe("売買", () => {
     expect(h.sell([["rel_camera", 1]])).toEqual({ gain: 256, repaid: 4 });
     expect(h.sell([["rel_camera", 1]]).repaid).toBe(0);
   });
+  it("立て替えは自分で返せる。残りと所持金を超えては払わない", () => {
+    const h = make({ debt: 300, credits: 250 });
+    expect([h.repay(100), h.save.debt, h.save.credits]).toEqual([100, 200, 150]);
+    expect([h.repay(200), h.save.debt, h.save.credits]).toEqual([150, 50, 0]);
+    expect(h.repay(50)).toBe(0);
+    h.save.credits = 500;
+    expect([h.repay(500), h.save.debt, h.save.credits]).toEqual([50, 0, 450]);
+    expect(h.repay(-10)).toBe(0);
+  });
   it("高く売れる品は日ごとに決まり、電気が止まると分からない", () => {
     const h = make({ day: 4 });
     const [hot = ""] = h.hot();

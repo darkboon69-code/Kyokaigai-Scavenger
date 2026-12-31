@@ -99,6 +99,14 @@ export class Hub {
     return { gain: total - repaid, repaid };
   }
 
+  /** 立て替えを、残りと所持金の範囲で返す。返せた額を返す */
+  repay(want: number): number {
+    const n = Math.max(0, Math.min(Math.floor(want), this.save.debt, this.save.credits));
+    this.save.debt -= n;
+    this.save.credits -= n;
+    return n;
+  }
+
   buy(id: string): boolean {
     const price = this.eco.shop.find((s) => s.item === id)?.price;
     if (price === undefined || this.save.credits < price) return false;

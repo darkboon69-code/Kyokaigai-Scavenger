@@ -66,6 +66,7 @@
   ],
   "ui": [
     ["btn-sell", "coins", 0.5],
+    ["repay-", "coins", 0.5],
     ["buy-ammo", "ammo", 0.5],
     ["buy-", "coins", 0.5],
     ["gear-", "swap", 0.45],

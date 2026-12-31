@@ -29,7 +29,8 @@ export async function loadHubArt(): Promise<void> {
   [room] = await Promise.all([loadBitmap("HB-ROOM-1.webp"), loadSheet()]);
 }
 
-type Panel = "room" | "sell" | "buy" | "gear" | "store" | "go" | "forge" | FacilityId;
+type ShopTab = "sell" | "buy" | "gear" | "repay";
+type Panel = "room" | ShopTab | "store" | "go" | "forge" | FacilityId;
 type Face = 0 | 1 | 2 | 3; // 普通、笑顔、不機嫌、心配
 
 export interface HubActions {
@@ -140,7 +141,7 @@ export class HubScreen {
   }
 
   private body(panel: Panel): HTMLElement {
-    if (panel === "sell" || panel === "buy" || panel === "gear") return this.shop(panel);
+    if (panel === "sell" || panel === "buy" || panel === "gear" || panel === "repay") return this.shop(panel);
     if (panel === "store") return this.store();
     if (panel === "go") return this.go();
     if (panel === "forge") return this.hub.gun?.pending ? this.compare(this.hub.gun, this.hub.gun.pending) : this.forge();
@@ -172,7 +173,7 @@ export class HubScreen {
     return Object.keys(ITEMS).filter((id) => this.hub.count(id) > 0);
   }
 
-  private shop(tab: "sell" | "buy" | "gear"): HTMLElement {
+  private shop(tab: ShopTab): HTMLElement {
     const { hub } = this;
     const { save } = hub;
     const talk = this.say ?? (save.debt > 0 ? { face: 2 as Face, text: t("sis.debt") }
@@ -181,7 +182,8 @@ export class HubScreen {
     const tabs = el("div", { class: "row tabs" },
       button(t("shop.sell"), () => this.open("sell"), "tab-sell", tab === "sell" ? "on" : ""),
       button(t("shop.buy"), () => this.open("buy"), "tab-buy", tab === "buy" ? "on" : ""),
-      button(t("shop.gear"), () => this.open("gear"), "tab-gear", tab === "gear" ? "on" : ""));
+      button(t("shop.gear"), () => this.open("gear"), "tab-gear", tab === "gear" ? "on" : ""),
+      (save.debt > 0 || tab === "repay") && button(t("shop.repay"), () => this.open("repay"), "tab-repay", tab === "repay" ? "on" : ""));
     const sell = (list: [string, number][]): void => {
       const { gain, repaid } = hub.sell(list);
       this.say = { face: 1, text: t(repaid ? "sis.repaid" : "sis.sold", { gain, repaid }) };
@@ -208,6 +210,7 @@ export class HubScreen {
           : el("p", { class: "dim" }, t("shop.hint")),
         el("div", { class: "row" }, all)));
     } else if (tab === "gear") main = this.gear();
+    else if (tab === "repay") main = this.repay();
     else {
       main = el("div", { class: "hub-scroll wide" }, ammoLine(hub, () => this.bought(t("ammo.name"))), ...hub.eco.shop.map(({ item, price }) => {
         const b = button(`${price}C`, () => {
@@ -226,6 +229,31 @@ export class HubScreen {
       el("div", { class: "grow" },
         el("div", { class: "head" }, el("p", { id: "sis-say" }, talk.text), button(t("common.back"), () => this.open("room"), "btn-back")),
         tabs, main));
+  }
+
+  /** 立て替えの返済。一部だけでも返せる */
+  private repay(): HTMLElement {
+    const { hub } = this;
+    const { debt, credits } = hub.save;
+    if (debt <= 0) return el("div", { class: "hub-scroll wide" }, el("p", { class: "dim", id: "repay-left" }, t("repay.none")));
+    const pay = (want: number, label: string, id: string, main = ""): HTMLButtonElement => {
+      const b = button(label, () => {
+        const n = hub.repay(want);
+        this.say = { face: 1, text: hub.save.debt > 0 ? t("sis.paid", { n, left: hub.save.debt }) : t("sis.paidOff", { n }) };
+        this.commit();
+      }, id, main);
+      b.disabled = credits < want;
+      return b;
+    };
+    const all = Math.min(debt, credits);
+    return el("div", { class: "hub-scroll wide" },
+      el("div", { class: "line" }, el("div", { class: "grow" },
+        el("b", { id: "repay-left" }, t("hub.debt", { n: debt })),
+        el("div", { class: "dim" }, t("repay.have", { n: credits })))),
+      el("div", { class: "row" },
+        debt > 100 && pay(100, t("repay.some", { n: 100 }), "repay-100"),
+        all > 0 && all !== 100 || debt <= 100 ? pay(Math.max(1, all), t(all === debt ? "repay.all" : "repay.most", { n: all }), "repay-all", "main") : null),
+      el("p", { class: "dim" }, t("repay.note", { n: Math.round(hub.eco.repayRate * 100) })));
   }
 
   private bought(name: string): void {

@@ -451,6 +451,8 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     await seen("buy-pouch");
     await page.locator("#gear-mel_hammer").scrollIntoViewIfNeeded();
     await seen("gear-mel_hammer");
+    await page.locator("#tab-repay").click();
+    await seen("repay-100", "repay-all", "btn-back");
     await page.locator("#btn-back").click();
     await page.locator("#btn-store").click();
     await page.locator("#st-use_canfood").click();
@@ -458,6 +460,27 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     await page.locator("#btn-back").click();
     await page.locator("#btn-go").click();
     await seen("btn-depart", "btn-back", "pay-food-free", "pay-power-free", "go-rent");
+  });
+}
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`姉御の立て替えを、一部でも全額でも返せる（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => { d.credits = 800; d.debt = 700; });
+    await page.locator("#btn-start").click();
+    await page.locator("#btn-shop").click();
+    await page.locator("#tab-repay").click();
+    for (const id of ["repay-100", "repay-all", "btn-back"]) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#repay-100").click();
+    expect(await state(page)).toMatchObject({ credits: 700, debt: 600 });
+    await page.locator("#repay-all").click();
+    expect(await state(page)).toMatchObject({ credits: 100, debt: 0 });
+    await expect(page.locator("#hub-debt")).toHaveCount(0);
+    await page.locator("#tab-sell").click();
+    await expect(page.locator("#tab-repay")).toHaveCount(0);
+    await page.reload();
+    await page.waitForSelector("#btn-start");
+    expect(await state(page)).toMatchObject({ credits: 100, debt: 0 });
   });
 }
 

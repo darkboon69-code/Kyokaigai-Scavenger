@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; reserve: number; rounds: number; weapon: string; melee: string }
+interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; spot: string | null; skills: string[]; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -146,7 +146,7 @@ test("段差を越えて進み、敵を倒せる", async ({ page }) => {
 
 test("倒れると荷物を失い、やり直せる", async ({ page }) => {
   const data = newSave(1);
-  data.run = { room: "test_p0", x: 1700, y: 384, hp: 8, ammo: 12, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false };
+  data.run = { room: "test_p0", x: 1700, y: 384, hp: 8, ammo: 12, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false, rested: false };
   const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
   await page.addInitScript((v) => localStorage.setItem("kyokaigai:auto:a", v), text);
   await open(page);
@@ -166,7 +166,7 @@ test("倒れると荷物を失い、やり直せる", async ({ page }) => {
 
 test("帰還して売り、設備を強化し、荷造りして次の日に出る", async ({ page }) => {
   await seed(page, (d) => {
-    d.run = { room: "test_p0", x: 2410, y: 384, hp: 70, ammo: 12, bag: ["itm_can", "itm_can", "rel_plush", "itm_cloth", "itm_cloth", "itm_cloth", "use_bandage"], drops: [], hungry: false, thirsty: false };
+    d.run = { room: "test_p0", x: 2410, y: 384, hp: 70, ammo: 12, bag: ["itm_can", "itm_can", "rel_plush", "itm_cloth", "itm_cloth", "itm_cloth", "use_bandage"], drops: [], hungry: false, thirsty: false, rested: false };
   });
   await start(page);
   await page.keyboard.press("e");
@@ -244,7 +244,7 @@ test("弾は減ったまま残り、店と作業台で補充できる。弾帯�
 });
 
 test("近接に切り替えて、弾を使わずに敵を倒せる", async ({ page }) => {
-  await seed(page, (d) => { d.run = { room: "test_p0", x: 1700, y: 384, hp: 100, ammo: 12, bag: [], drops: [], hungry: false, thirsty: false }; });
+  await seed(page, (d) => { d.run = { room: "test_p0", x: 1700, y: 384, hp: 100, ammo: 12, bag: [], drops: [], hungry: false, thirsty: false, rested: false }; });
   await start(page);
   const [x, y] = await centerOf(page, "#pad-swap");
   await touch(page, "pointerdown", 1, x, y);
@@ -253,6 +253,81 @@ test("近接に切り替えて、弾を使わずに敵を倒せる", async ({ pa
   await page.keyboard.down("j");
   await expect.poll(async () => (await state(page)).kills, { timeout: 25_000 }).toBeGreaterThan(0);
   expect(await state(page)).toMatchObject({ rounds: 50, shots: 0, weapon: "melee" });
+});
+
+const atCamp = (x: number, bag: string[], hp = 40): SaveData["run"] => ({ room: "test_p0", x, y: 288, hp, ammo: 5, bag, drops: [], hungry: false, thirsty: false, rested: false });
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`簡易拠点を設営し、休み、預け、弾をそろえる（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => {
+      d.ammo = 10; d.credits = 500; d.melees = ["mel_pipe", "mel_knife"];
+      d.run = atCamp(3344, ["itm_can", "itm_lighter", "rel_camera", "use_campkit", ...Array.from({ length: 8 }, () => "itm_cloth")]);
+    });
+    const seen = async (...ids: string[]): Promise<void> => { for (const id of ids) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 }); };
+    await start(page);
+    await expect(page.locator("#hud-near")).toContainText("セーフゾーン");
+    await page.keyboard.press("e");
+    await seen("btn-build", "btn-camp-close");
+    await page.locator("#btn-build").click();
+    await seen("btn-rest", "btn-camp-close", "camp-box", "camp-ammo", "camp-gear", "cbag-0", "cbox-7");
+    await page.locator("#btn-rest").click();
+    expect((await state(page)).hp).toBe(100);
+    await expect(page.locator("#btn-rest")).toBeDisabled();
+    await page.locator("#cbag-2").click();
+    await expect(page.locator("#camp-note")).toHaveText("フィルムカメラを預けた");
+    await page.locator("#camp-ammo").click();
+    await seen("buy-ammo", "buy-ammo-max", "btn-craft-ammo");
+    await page.locator("#btn-craft-ammo").click();
+    await page.locator("#buy-ammo").click();
+    await page.locator("#camp-gear").click();
+    await page.locator("#gear-mel_knife").click();
+    await page.locator("#btn-camp-close").click();
+    const after = { mode: "play", hp: 100, ammo: 5, reserve: 35, rounds: 40, credits: 480, melee: "mel_knife", bag: Array.from({ length: 8 }, () => "itm_cloth"), camps: { r1_safe_a: { slots: 8, items: ["rel_camera"] } } };
+    expect(await state(page)).toMatchObject(after);
+    await page.reload(); // 閉じて開き直しても、二重に休めず、品も弾も変わらない
+    await start(page);
+    expect(await state(page)).toMatchObject(after);
+    await expect(page.locator("#hud-near")).toContainText("簡易拠点");
+    await page.keyboard.press("e");
+    await expect(page.locator("#btn-rest")).toBeDisabled();
+    await page.locator("#cbox-0").click();
+    expect((await state(page)).bag).toContain("rel_camera");
+  });
+}
+
+test("キットがなければ設営できない。倒れても、預けた品と覚えた技は残る", async ({ page }) => {
+  await seed(page, (d) => { d.run = atCamp(3344, []); });
+  await start(page);
+  await page.keyboard.press("e");
+  await expect(page.locator("#btn-build")).toBeDisabled();
+  await expect(page.locator("#camp-nokit")).toBeVisible();
+
+  await seed(page, (d) => {
+    d.skills = ["slide"]; d.world.camps.r1_safe_a = { slots: 8, items: ["rel_watch"] };
+    d.run = { ...atCamp(1700, ["itm_can"], 8)!, y: 384 };
+  });
+  await start(page);
+  await page.locator("#btn-retry").click({ timeout: 20_000 });
+  expect(await state(page)).toMatchObject({ mode: "hub", stored: {}, skills: ["slide"], camps: { r1_safe_a: { items: ["rel_watch"] } } });
+});
+
+test("膝当てを手に入れると、指の操作で狭い通路を滑り抜けられる", async ({ page }) => {
+  await seed(page, (d) => { d.run = atCamp(3568, [], 100); });
+  await start(page);
+  await page.keyboard.press("e");
+  await expect(page.locator("#screen")).toContainText("補強した膝当てを手に入れた");
+  await page.locator("#btn-learned").click();
+  expect((await state(page)).skills).toEqual(["slide"]);
+  await expect(page.locator("#pad-use")).toBeHidden();
+  const [x, y] = await centerOf(page, "#pad-dodge");
+  await touch(page, "pointerdown", 1, 150, 250);
+  await touch(page, "pointermove", 1, 200, 300);
+  await expect.poll(async () => {
+    await touch(page, "pointerdown", 2, x, y);
+    await touch(page, "pointerup", 2, x, y);
+    return (await state(page)).x / 32;
+  }, { timeout: 10_000 }).toBeGreaterThan(121);
 });
 
 for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] as const) {
@@ -330,7 +405,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
   test(`満杯で拾うと入れ替えになり、品の数は変わらない（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const data = newSave(1);
-    data.run = { room: "test_p0", x: 200, y: 384, hp: 60, ammo: 12, bag: Array.from({ length: 12 }, () => "itm_can"), drops: [{ item: "rel_camera", x: 200, y: 384 }], hungry: false, thirsty: false };
+    data.run = { room: "test_p0", x: 200, y: 384, hp: 60, ammo: 12, bag: Array.from({ length: 12 }, () => "itm_can"), drops: [{ item: "rel_camera", x: 200, y: 384 }], hungry: false, thirsty: false, rested: false };
     const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
     await page.addInitScript((v) => localStorage.setItem("kyokaigai:auto:a", v), text);
     await open(page);

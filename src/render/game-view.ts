@@ -174,13 +174,14 @@ export class GameView {
     this.camX = NaN;
   }
 
-  render(world: World, alpha: number, dt: number): void {
+  /** camp は、簡易拠点を設営してあるか */
+  render(world: World, alpha: number, dt: number, camp = false): void {
     const p = world.player;
     const px = lerp(p.prevX, p.x, alpha);
     const py = lerp(p.prevY, p.y, alpha);
     this.fx.begin();
     this.fx.drawItems(world);
-    this.stage.openGate(world.atGate);
+    this.stage.show(world.spot === "gate", camp, world.skills);
     this.follow(world, px, py, dt);
     this.foes.render(world, alpha);
     this.drawHero(world, Math.round(px), Math.round(py));

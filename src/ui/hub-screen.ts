@@ -1,16 +1,15 @@
 import atlas from "../../assets/hub.json";
-import type { Cost, FacilityId, Hub, Need, Pay, Plan } from "../core/hub";
+import type { FacilityId, Hub, Need, Pay, Plan } from "../core/hub";
 import { FACILITIES } from "../core/hub";
 import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap } from "../platform/assets";
 import { itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
+import { ammoLine, costLine, craftLine, FRAMES, loadSheet, picture, sheet } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
 
-type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
-const FRAMES = atlas.frames as unknown as Record<string, Frame>;
 const ROOM = { w: 1493, h: 640 };
 /** 部屋の絵の上での足元の位置と大きさ。寝袋だけは、絵にあるベッドの上に敷く */
 const PLACE: Record<FacilityId, { sheet: string; x: number; y: number; scale: number; lift?: number }> = {
@@ -19,13 +18,13 @@ const PLACE: Record<FacilityId, { sheet: string; x: number; y: number; scale: nu
   fac_pc: { sheet: "HB-PCR", x: 1030, y: 530, scale: 0.6 },
   fac_locker: { sheet: "HB-LCK", x: 1240, y: 522, scale: 0.6 },
 };
+const SHOP_NOTE: Record<string, TextKey> = { use_canfood: "shop.food", use_water: "shop.water", use_campkit: "shop.campkit" };
 /** どの画面でも必ず見せる横幅 */
 const KEEP_W = 1300;
 
 let room: ImageBitmap | null = null;
-let sheet: ImageBitmap | null = null;
 export async function loadHubArt(): Promise<void> {
-  [room, sheet] = await Promise.all([loadBitmap("HB-ROOM-1.webp"), loadBitmap("hub.webp")]);
+  [room] = await Promise.all([loadBitmap("HB-ROOM-1.webp"), loadSheet()]);
 }
 
 type Panel = "room" | "sell" | "buy" | "gear" | "store" | "go" | FacilityId;
@@ -94,17 +93,6 @@ export class HubScreen {
       tag.style.left = `${left + p.x * scale}px`;
       tag.style.top = `${top + (p.y - h) * scale}px`;
     }
-  }
-
-  private picture(name: string, kind: string): HTMLCanvasElement {
-    const c = el("canvas", { class: kind });
-    const f = FRAMES[name];
-    if (f) {
-      c.width = f[2];
-      c.height = f[3];
-      if (sheet) c.getContext("2d")?.drawImage(sheet, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
-    }
-    return c;
   }
 
   // ---- 画面 ----
@@ -212,7 +200,7 @@ export class HubScreen {
         el("div", { class: "row" }, all)));
     } else if (tab === "gear") main = this.gear();
     else {
-      main = el("div", { class: "hub-scroll wide" }, this.ammo(), ...hub.eco.shop.map(({ item, price }) => {
+      main = el("div", { class: "hub-scroll wide" }, ammoLine(hub, () => this.bought(t("ammo.name"))), ...hub.eco.shop.map(({ item, price }) => {
         const b = button(`${price}C`, () => {
           if (hub.buy(item)) this.say = { face: 1, text: t("sis.bought", { name: itemName(item) }) };
           this.commit();
@@ -221,11 +209,11 @@ export class HubScreen {
         const heal = ITEMS[item]?.use?.amount;
         return el("div", { class: "line" }, itemIcon(item),
           el("div", { class: "grow" }, el("b", {}, itemName(item)),
-            el("div", { class: "dim" }, `${heal ? t("bag.heal", { n: heal }) : t(hub.eco.stock[item] === "food" ? "shop.food" : "shop.water")}・${t("shop.have", { n: hub.count(item) })}`)), b);
+            el("div", { class: "dim" }, `${heal ? t("bag.heal", { n: heal }) : t(SHOP_NOTE[item] ?? "shop.water")}・${t("shop.have", { n: hub.count(item) })}`)), b);
       }));
     }
     return el("div", { class: "panel hub-panel shop" },
-      el("div", { class: "sis" }, this.picture(`NP-SIS.${talk.face}`, "face")),
+      el("div", { class: "sis" }, picture(`NP-SIS.${talk.face}`, "face")),
       el("div", { class: "grow" },
         el("div", { class: "head" }, el("p", { id: "sis-say" }, talk.text), button(t("common.back"), () => this.open("room"), "btn-back")),
         tabs, main));
@@ -234,18 +222,6 @@ export class HubScreen {
   private bought(name: string): void {
     this.say = { face: 1, text: t("sis.bought", { name }) };
     this.commit();
-  }
-
-  /** 弾を買う行 */
-  private ammo(): HTMLElement {
-    const { hub } = this;
-    const buttons = [hub.eco.ammo.pack, hub.ammoRoom].map((want, i) => {
-      const n = Math.min(want, hub.ammoRoom);
-      const b = button(i ? t("ammo.fill", { n: hub.ammoPrice(n) }) : t("ammo.pack", { n: want, value: hub.ammoPrice(want) }), () => { if (hub.buyAmmo(want)) this.bought(t("ammo.name")); }, i ? "buy-ammo-max" : "buy-ammo", i ? "" : "main");
-      b.disabled = n <= 0 || hub.save.credits < hub.ammoPrice(1);
-      return b;
-    });
-    return el("div", { class: "line" }, el("div", { class: "grow" }, el("b", {}, t("ammo.name")), el("div", { class: "dim", id: "ammo-have" }, t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() }))), ...buttons);
   }
 
   /** 弾帯と近接武器 */
@@ -264,7 +240,7 @@ export class HubScreen {
         const act = equipment.melee === id ? el("span", { class: "now" }, t("gear.now"))
           : button(owned ? t("gear.equip") : `${m.price}C`, () => { if (hub.takeMelee(id)) { if (owned) this.commit(); else this.bought(name); } }, `gear-${id}`, owned ? "" : "main");
         if (!owned && act instanceof HTMLButtonElement) act.disabled = credits < m.price;
-        return el("div", { class: "line" }, this.picture(m.art, "arms"), el("div", { class: "grow" }, el("b", {}, name), el("div", { class: "dim" }, t(`melee.${id}.note` as TextKey))), act);
+        return el("div", { class: "line" }, picture(m.art, "arms"), el("div", { class: "grow" }, el("b", {}, name), el("div", { class: "dim" }, t(`melee.${id}.note` as TextKey))), act);
       }));
   }
 
@@ -293,32 +269,18 @@ export class HubScreen {
       pack.length ? packed : el("p", { class: "dim" }, t("store.noPack")))));
   }
 
-  /** 費用の一覧と、実行のボタン */
-  private cost(cost: Cost | null, label: string, id: string, run: () => void, blocked: string | null): HTMLElement {
-    if (!cost) return el("p", { class: "dim" }, t("fac.max"));
-    const go = button(label, () => { run(); this.commit(); }, id, "main");
-    go.disabled = blocked !== null || !this.hub.affordable(cost);
-    return el("div", { class: "buy" },
-      el("div", { class: "costs grow" },
-        cost.credits > 0 && el("span", { class: this.hub.save.credits < cost.credits ? "short" : "" }, `${cost.credits}C`),
-        ...Object.entries(cost.items).map(([k, n]) => el("span", { class: this.hub.count(k) < n ? "short" : "" }, itemIcon(k), `${itemName(k)} ${this.hub.count(k)}/${n}`))),
-      blocked && el("span", { class: "dim" }, blocked), go);
-  }
-
   private facility(id: FacilityId): HTMLElement {
     const { hub } = this;
     const stage = hub.stage(id), text = (s: number): string => t(`fac.${id}.effect` as TextKey, { n: hub.effect(id, s) });
     const parts: HTMLElement[] = [
       el("p", {}, stage < 3 ? `${text(stage)}　→　${text(stage + 1)}` : text(stage)),
-      this.cost(hub.facilityCost(id), t("fac.upgrade"), "btn-upgrade", () => hub.upgrade(id), null),
+      costLine(hub, hub.facilityCost(id), t("fac.upgrade"), "btn-upgrade", () => { hub.upgrade(id); this.commit(); }, null),
     ];
     if (id === "fac_bench") parts.push(el("div", { class: "sub" },
       el("b", {}, t("fac.weapon", { n: hub.weaponLevel, power: this.base.power + hub.weaponLevel * hub.eco.weapon.powerPerLevel })),
-      this.cost(hub.weaponCost(), t("fac.weaponUp"), "btn-weapon", () => hub.upgradeWeapon(), hub.weaponCapped ? t("fac.capped") : null)));
+      costLine(hub, hub.weaponCost(), t("fac.weaponUp"), "btn-weapon", () => { hub.upgradeWeapon(); this.commit(); }, hub.weaponCapped ? t("fac.capped") : null)));
     if (id === "fac_bench") {
-      const { yield: n, items } = hub.eco.ammo;
-      parts.push(el("div", { class: "sub" }, el("b", {}, `${t("ammo.name")}　${t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() })}`),
-        this.cost({ credits: 0, items }, t("ammo.craft", { n }), "btn-craft-ammo", () => hub.craftAmmo(), hub.ammoRoom < n ? t("ammo.full", { n: hub.ammoRoom }) : null)));
+      parts.push(craftLine(hub, () => this.commit()));
     }
     if (id === "fac_pc") {
       const hot = hub.hot();

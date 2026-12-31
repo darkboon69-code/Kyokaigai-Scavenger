@@ -18,7 +18,7 @@ const withDay = (day: number) => ({ ...newSave(1), day });
 
 describe("セーブの形式", () => {
   it("書き出して読み込むと同じ内容になる", () => {
-    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2, hp: 80, ammo: 3, bag: ["itm_can"], drops: [{ item: "itm_copper", x: 4, y: 5 }], hungry: true, thirsty: false } };
+    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2, hp: 80, ammo: 3, bag: ["itm_can"], drops: [{ item: "itm_copper", x: 4, y: 5 }], hungry: true, thirsty: false, rested: false } };
     const r = decode(encode(data, meta));
     expect(r.ok && r.data).toEqual(data);
   });
@@ -51,7 +51,7 @@ describe("セーブの形式", () => {
     const data = { ...newSave(1), run: { room: "a", x: 1, y: 2 } };
     const env = { format: "kyokaigai-save", version: 1, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));
-    expect(r.ok && r.data.run).toEqual({ room: "a", x: 1, y: 2, hp: 100, ammo: 12, bag: [], drops: null, hungry: false, thirsty: false });
+    expect(r.ok && r.data.run).toEqual({ room: "a", x: 1, y: 2, hp: 100, ammo: 12, bag: [], drops: null, hungry: false, thirsty: false, rested: false });
   });
   it("3版のデータには、弾50発と最初の近接武器を足す", () => {
     const { ammo: _a, melees: _m, ...old } = newSave(1);
@@ -60,6 +60,13 @@ describe("セーブの形式", () => {
     const env = { format: "kyokaigai-save", version: 3, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));
     expect(r.ok && r.data).toEqual({ ...newSave(1), credits: 777 });
+  });
+  it("簡易拠点の中身が壊れたデータは受け付けない", () => {
+    const data = newSave(1);
+    data.world.camps.a = { slots: 8, items: ["itm_can"] };
+    expect(isSaveData(data)).toBe(true);
+    (data.world.camps as Record<string, unknown>).a = { slots: 8, items: [3] };
+    expect(isSaveData(data)).toBe(false);
   });
   it("古い版は順番に変換して読む", () => {
     const text = encode(withDay(1), meta);

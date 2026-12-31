@@ -6,6 +6,7 @@ import enemies from "../data/enemies.json";
 import tuning from "../data/player.json";
 import economy from "../data/economy.json";
 import melees from "../data/melee.json";
+import { buildCamp, Camp, CAMP_KIT } from "../core/camp";
 import type { Economy, Plan } from "../core/hub";
 import { Hub } from "../core/hub";
 import { Rng } from "../core/rng";
@@ -27,6 +28,7 @@ import type { ButtonId } from "../platform/pad-model";
 import { openStorage } from "../platform/storage";
 import { GameView } from "../render/game-view";
 import { BagScreen, itemName, totalValue } from "../ui/bag-screen";
+import { CampScreen, learned, safeZone } from "../ui/camp-screen";
 import { byId, el } from "../ui/dom";
 import { ITEMS, loadIcons } from "../ui/icons";
 import { Hud } from "../ui/hud";
@@ -47,7 +49,7 @@ let save: SaveData;
 let loaded = store.load(SLOT);
 let world: World;
 let rng: Rng;
-let mode: "title" | "play" | "pause" | "bag" | "down" | "home" | "hub" = "title";
+let mode: "title" | "play" | "pause" | "bag" | "camp" | "down" | "home" | "hub" = "title";
 let hubScreen: HubScreen | null = null;
 let bootMs = 0;
 let last = 0;
@@ -57,12 +59,16 @@ let downSec = 0;
 const freshSave = (): SaveData => newSave(crypto.getRandomValues(new Uint32Array(1))[0] ?? 1);
 const boots = (): number => Number(save.world.flags.boots) || 0;
 
-const hubOf = (): Hub => new Hub(save, economy as unknown as Economy, ITEMS, melees as unknown as Record<string, MeleeDef>, tuning.ammoMax);
+const MELEES = melees as unknown as Record<string, MeleeDef>;
+const hubOf = (): Hub => new Hub(save, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax);
+/** この部屋で簡易拠点を設営できる場所の名前 */
+const campId = map.room.safe?.id ?? "";
+const campBuilt = (): boolean => campId in save.world.camps;
 
 function newWorld(): void {
   const at = save.run?.room === map.room.id ? save.run : undefined;
   rng = new Rng(save.rng.loot ?? 1);
-  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at && { ...at, reserve: Math.max(0, save.ammo - at.ammo) }, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
+  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at && { ...at, reserve: Math.max(0, save.ammo - at.ammo), skills: save.skills }, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
   view.setWorld(world);
   downSec = 0;
 }
@@ -77,7 +83,7 @@ function persist(): TextKey {
     save.run = {
       room: map.room.id, x: world.player.x, y: world.player.y, hp: world.player.hp, ammo: world.player.ammo,
       bag: [...world.bag], drops: world.drops.map(({ item, x, y }) => ({ item, x, y })),
-      hungry: save.run?.hungry ?? false, thirsty: save.run?.thirsty ?? false,
+      hungry: save.run?.hungry ?? false, thirsty: save.run?.thirsty ?? false, rested: save.run?.rested ?? false,
     };
   }
   const result = store.write(SLOT, save);
@@ -127,7 +133,7 @@ function depart(plan: Plan): void {
   const state = hub.settle(plan);
   save.run = {
     room: map.room.id, x: (map.room.spawn[0] + 0.5) * TILE, y: map.room.spawn[1] * TILE,
-    hp: hub.tune(tuning, state).hpMax, ammo: Math.min(tuning.magazine, save.ammo), bag: save.pack.splice(0), drops: null, ...state,
+    hp: hub.tune(tuning, state).hpMax, ammo: Math.min(tuning.magazine, save.ammo), bag: save.pack.splice(0), drops: null, rested: false, ...state,
   };
   newWorld();
   play();
@@ -169,9 +175,52 @@ function openBag(found: Drop | null = null): void {
   new BagScreen(world, found, () => { play(); persist(); }).draw();
 }
 
+/** セーフゾーンに触れたとき。設営してあれば簡易拠点を、まだなら設営の画面を開く */
+function openCamp(note = ""): void {
+  mode = "camp";
+  persist(); // 弾の総数を、今の残りに合わせておく
+  setPlaying(false);
+  const close = (): void => { play(); persist(); };
+  if (!campBuilt()) {
+    return safeZone(world.bag.includes(CAMP_KIT), () => {
+      if (buildCamp(save, campId, world.bag, economy.camp.slots)) openCamp(t("camp.built"));
+    }, close);
+  }
+  const camp = new Camp(save, campId, world.bag, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax);
+  new CampScreen(camp, {
+    changed() {
+      world.setRounds(save.ammo);
+      const melee = MELEES[save.equipment.melee];
+      if (melee) world.tune.melee = melee;
+      persist();
+    },
+    close,
+    rested: () => save.run?.rested ?? false,
+    rest() {
+      world.player.hp = world.tune.hpMax;
+      if (save.run) save.run.rested = true;
+    },
+    bagSize: () => world.tune.bagSize,
+  }, note).draw();
+}
+
+/** 箱から探索スキルの装備を取る。荷物に入れず、その場で覚える */
+function openCrate(): void {
+  const skill = map.room.crate?.skill;
+  if (!skill || world.skills.has(skill)) return;
+  world.skills.add(skill);
+  if (!save.skills.includes(skill)) save.skills.push(skill);
+  mode = "camp";
+  persist();
+  setPlaying(false);
+  learned(skill, () => { play(); });
+}
+
 function drainEvents(): void {
   for (const e of world.events.splice(0)) {
     if (e.type === "gate") return goHome();
+    if (e.type === "camp") return openCamp();
+    if (e.type === "crate") return openCrate();
     if (e.type === "empty") hud.toast(t("hud.noAmmo"));
     else if (e.type === "noRoom") hud.toast(t("hud.noRoom"));
     else if (e.type === "full") openBag(world.near);
@@ -180,7 +229,7 @@ function drainEvents(): void {
 }
 
 function pause(): void {
-  if (mode === "bag") persist();
+  if (mode === "bag" || mode === "camp") persist();
   if (mode !== "play") return;
   mode = "pause";
   persist();
@@ -188,8 +237,8 @@ function pause(): void {
   screens.pause();
 }
 
-const keyboard = new Keyboard(window, () => (mode === "play" ? pause() : (mode === "pause" || mode === "bag") && !rotated() && play()),
-  () => (mode === "bag" ? play() : openBag()));
+const keyboard = new Keyboard(window, () => (mode === "play" ? pause() : (mode === "pause" || mode === "bag" || mode === "camp") && !rotated() && play()),
+  () => (mode === "bag" || mode === "camp" ? play() : openBag()));
 const hud = new Hud(byId("hud"), pause, openBag);
 const screens = new Screens({
   start: enter,
@@ -290,11 +339,12 @@ function frame(now: number): void {
     }
     const p = world.player;
     hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: p.reserve, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: world.kills,
-      bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near, gate: world.atGate });
+      bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near,
+      spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "camp" && !campBuilt() ? "hud.safe" : `hud.${world.spot}`) } });
     drainEvents();
     if (downSec > 1.2) down();
   }
-  if (!rotated() && mode !== "hub") view.render(world, alpha, ms / 1000);
+  if (!rotated() && mode !== "hub") view.render(world, alpha, ms / 1000, campBuilt());
 }
 
 async function boot(): Promise<void> {
@@ -320,7 +370,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, boots: boots(), credits: save.credits, bootMs };
+    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, spot: world.spot, skills: [...save.skills], camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

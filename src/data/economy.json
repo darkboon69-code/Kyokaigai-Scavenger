@@ -3,9 +3,10 @@
   "penalty": { "hungryHp": 0.08, "thirstyStamina": 0.1 },
   "repayRate": 0.1,
   "hotRate": 1.5,
-  "shop": [{ "item": "use_bandage", "price": 40 }, { "item": "use_medkit", "price": 120 }, { "item": "use_canfood", "price": 60 }, { "item": "use_water", "price": 40 }],
+  "shop": [{ "item": "use_bandage", "price": 40 }, { "item": "use_medkit", "price": 120 }, { "item": "use_canfood", "price": 60 }, { "item": "use_water", "price": 40 }, { "item": "use_campkit", "price": 200 }],
   "ammo": { "pack": 10, "price": 20, "yield": 20, "items": { "itm_can": 1, "itm_lighter": 1 } },
   "pouches": [{ "price": 250, "add": 25 }, { "price": 700, "add": 50 }, { "price": 1500, "add": 100 }],
+  "camp": { "slots": 8 },
   "stock": { "use_canfood": "food", "use_water": "water" },
   "facilities": {
     "fac_bench": { "effect": [2, 3, 4, 5], "next": [

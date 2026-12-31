@@ -147,3 +147,9 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 #pad-fire.melee .blade { display: block; width: 58%; height: 58%; }
 .arms { flex: none; width: 104px; height: 44px; object-fit: contain; }
 .line .now { color: var(--lamp); padding: 0 18px; }
+.camp .half { min-height: 0; display: flex; flex-direction: column; }
+.camp .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.camp .head h2 { margin-right: auto; }
+#camp-note { align-self: center; }
+.learned { display: flex; align-items: center; gap: 12px; }
+.learned .icon { width: 56px; height: 56px; }

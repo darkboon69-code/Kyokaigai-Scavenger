@@ -14,6 +14,8 @@ export interface PlayerTuning {
   jumpHeight: number; jumpApexSec: number; jumpCut: number; maxFall: number;
   coyoteSec: number; bufferSec: number;
   dodgeDistance: number; dodgeSec: number; invincibleSec: number;
+  /** スライディングの判定の高さ、距離、時間 */
+  slideH: number; slideDistance: number; slideSec: number;
   staminaMax: number; dodgeCost: number; staminaRegen: number;
   /** aimDead より水平に近い傾きでは、照準を動かさない（度） */
   aimMaxDeg: number; aimDead: number; aimReturnSec: number;
@@ -67,10 +69,10 @@ export interface InputFrame {
 }
 
 /** 前回の続き。無いものは初期値から始める */
-export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null }
+export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[] }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "empty" | "noRoom"; item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom"; item: string }
 
 export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, heal: false, swap: false };
 
@@ -86,6 +88,8 @@ export interface Player extends Box {
   coyote: number; jumpBuffer: number; dodgeBuffer: number;
   dropTimer: number;
   dodgeTime: number; dodgeDir: 1 | -1; backstep: boolean;
+  /** 滑っているか。頭の上がふさがっている間は、時間が過ぎても続く */
+  sliding: boolean;
   fireCooldown: number;
   hp: number; hurtTime: number; safeTime: number;
   /** 装填済みの弾と、残りの弾 */
@@ -99,6 +103,9 @@ export interface Player extends Box {
 
 export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean }
 export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" }
+
+/** セーフゾーンの目印から左右へ、敵に見つからない広さ */
+const SAFE_REACH = 170;
 
 const approach = (v: number, to: number, by: number): number =>
   v < to ? Math.min(to, v + by) : Math.max(to, v - by);
@@ -123,8 +130,10 @@ export class World {
   readonly drops: Drop[] = [];
   /** 手の届く所にある品 */
   near: Drop | null = null;
-  /** 昇降機の前にいるか。品が手元にあるときは、先に品を拾う */
-  atGate = false;
+  /** 目の前にある物。品が手元にあるときは、先に品を拾う */
+  spot: "gate" | "camp" | "crate" | null = null;
+  /** 覚えた探索スキル */
+  readonly skills: Set<string>;
   events: WorldEvent[] = [];
   /** 今の一振りで当てた敵 */
   private readonly struck = new Set<Enemy>();
@@ -133,6 +142,8 @@ export class World {
   /** 近接ボタンを押したことを覚えておく残り時間。振り終わる直前の1回を無駄にしない */
   private swingWait = 0;
   private wasFire = false;
+  /** 攻撃してから、敵に居場所を知られている残り時間 */
+  private noise = 0;
   private healWait = 0;
   private emptySec = 0;
   private readonly gravity: number;
@@ -143,16 +154,18 @@ export class World {
     this.jumpSpeed = (2 * tune.jumpHeight) / tune.jumpApexSec;
     const spawn = { x: (map.room.spawn[0] + 0.5) * TILE, y: map.room.spawn[1] * TILE };
     let start = spawn;
+    this.skills = new Set(at?.skills);
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y) && at.y > 0 && at.y <= map.height
-      && !map.overlaps({ ...at, w: tune.width, h: tune.standH })) start = { x: at.x, y: at.y };
+      && !map.overlaps({ ...at, w: tune.width, h: tune.slideH })) start = { x: at.x, y: at.y };
     this.player = {
       ...start, prevX: start.x, prevY: start.y, w: tune.width, h: tune.standH,
       vx: 0, vy: 0, facing: 1, grounded: false, crouching: false, aim: 0, stamina: tune.staminaMax,
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
-      dodgeTime: 0, dodgeDir: 1, backstep: false, fireCooldown: 0,
+      dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0,
       runTime: 0, stateTime: 0, landTime: 0, flashTime: 0,
       hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reserve: tune.ammoMax - tune.magazine, reloadTime: 0, mode: "gun", swing: 0,
     };
+    if (!this.canStand()) this.slide(1, 0); // 狭い所で中断したら、滑っている途中から続ける
     if (at?.hp && at.hp > 0) this.player.hp = Math.min(tune.hpMax, at.hp);
     if (at?.ammo !== undefined) this.player.ammo = Math.max(0, Math.min(tune.magazine, at.ammo));
     if (at?.reserve !== undefined) this.player.reserve = Math.max(0, at.reserve);
@@ -182,11 +195,11 @@ export class World {
   }
 
   get dodging(): boolean {
-    return this.player.dodgeTime > 0;
+    return this.player.dodgeTime > 0 || this.player.sliding;
   }
 
   get invincible(): boolean {
-    return this.dodging && this.tune.dodgeSec - this.player.dodgeTime < this.tune.invincibleSec;
+    return this.dodging && !this.player.sliding && this.tune.dodgeSec - this.player.dodgeTime < this.tune.invincibleSec;
   }
 
   /** 上半身の傾きを含めた肩の位置 */
@@ -226,16 +239,36 @@ export class World {
     this.updateShots(dt);
   }
 
+  private canStand(): boolean {
+    const p = this.player;
+    return !this.map.overlaps({ x: p.x, y: p.y, w: p.w, h: this.tune.standH });
+  }
+
+  private slide(dir: 1 | -1, sec: number): void {
+    const p = this.player;
+    p.sliding = true;
+    p.crouching = p.backstep = false;
+    p.h = this.tune.slideH;
+    p.dodgeDir = p.facing = dir;
+    p.dodgeTime = sec;
+    p.stateTime = 0;
+  }
+
   private setCrouch(on: boolean): void {
     const p = this.player;
     if (on === p.crouching) return;
-    if (!on && this.map.overlaps({ x: p.x, y: p.y, w: p.w, h: this.tune.standH })) return;
+    if (!on && !this.canStand()) return;
     p.crouching = on;
     p.h = on ? this.tune.crouchH : this.tune.standH;
   }
 
   private updateStance(input: InputFrame): void {
     const p = this.player;
+    if (p.sliding) {
+      if (p.dodgeTime > 0 || !this.canStand()) return;
+      p.sliding = false;
+      p.h = this.tune.standH;
+    }
     const down = input.y > 0.6 && Math.abs(input.x) < 0.5;
     if (!p.grounded || this.dodging) this.setCrouch(false);
     // 射撃中は新しくしゃがまず、しゃがんでいれば保つ
@@ -247,6 +280,12 @@ export class World {
     const p = this.player;
     const k = this.tune;
     if (p.dodgeBuffer <= 0 || this.dodging || !p.grounded || p.hurtTime > 0 || p.stamina < k.dodgeCost) return;
+    if (input.y > 0.5 && this.skills.has("slide")) {
+      p.dodgeBuffer = 0;
+      p.stamina -= k.dodgeCost;
+      this.slide(Math.abs(input.x) < 0.2 ? p.facing : input.x > 0 ? 1 : -1, k.slideSec);
+      return;
+    }
     this.setCrouch(false);
     if (p.crouching) return;
     p.dodgeBuffer = 0;
@@ -261,8 +300,10 @@ export class World {
   private updateMove(input: InputFrame, dt: number): void {
     const p = this.player;
     const k = this.tune;
-    if (p.hurtTime > 0) {
+    if (p.hurtTime > 0 || !this.alive) {
       p.vx = approach(p.vx, 0, k.accelGround * 0.4 * dt);
+    } else if (p.sliding) {
+      p.vx = (p.dodgeDir * k.slideDistance) / k.slideSec;
     } else if (this.dodging) {
       p.vx = (p.dodgeDir * k.dodgeDistance) / k.dodgeSec;
     } else {
@@ -297,7 +338,10 @@ export class World {
     const v0 = p.vy;
     p.vy = Math.min(k.maxFall, p.vy + this.gravity * dt);
 
-    if (this.map.moveX(p, p.vx * dt)) p.vx = 0;
+    if (this.map.moveX(p, p.vx * dt)) {
+      p.vx = 0;
+      if (p.sliding && p.dodgeTime <= 0 && p.hurtTime <= 0) p.dodgeDir = p.facing = p.dodgeDir === 1 ? -1 : 1; // 行き止まりなら引き返す
+    }
     const hit = this.map.moveY(p, ((v0 + p.vy) / 2) * dt, p.dropTimer > 0);
     const was = p.grounded;
     if (hit) p.vy = 0;
@@ -336,6 +380,11 @@ export class World {
   /** 持っている弾の総数 */
   get rounds(): number {
     return this.player.ammo + this.player.reserve;
+  }
+
+  /** 簡易拠点で買ったり作ったりした弾を、残りの弾に加える */
+  setRounds(total: number): void {
+    this.player.reserve = Math.max(0, total - this.player.ammo);
   }
 
   /** 弾が尽きたまま撃とうとしたら、近接武器に持ち替える */
@@ -420,10 +469,13 @@ export class World {
     const stoop = down && !this.wasDown && !input.fire && p.grounded && !this.dodging;
     this.wasDown = down;
     this.near = null;
-    this.atGate = false;
+    this.spot = null;
     if (!this.alive) return;
-    const g = this.map.room.gate;
-    this.atGate = !!g && p.grounded && Math.abs((g[0] + 0.5) * TILE - p.x) < 60 && Math.abs(g[1] * TILE - p.y) < 1;
+    const { gate, safe, crate } = this.map.room;
+    const by = (at: [number, number] | undefined, reach: number): boolean => !!at && p.grounded && !p.sliding && Math.abs((at[0] + 0.5) * TILE - p.x) < reach && Math.abs(at[1] * TILE - p.y) < 1;
+    if (by(gate, 60)) this.spot = "gate";
+    else if (by(safe?.at, 80)) this.spot = "camp";
+    else if (crate && !this.skills.has(crate.skill) && by(crate.at, 50)) this.spot = "crate";
     let best = Infinity;
     for (const d of this.drops) {
       const dx = Math.abs(d.x - p.x);
@@ -437,7 +489,7 @@ export class World {
       if (this.bag.length < this.tune.bagSize) this.pick(this.near);
       else this.events.push({ type: "noRoom", item: this.near.item });
     }
-    else if (input.use && this.atGate) this.events.push({ type: "gate", item: "" });
+    else if (input.use && this.spot) this.events.push({ type: this.spot, item: "" });
     if (input.heal) this.useItem(this.quickHeal());
   }
 
@@ -561,13 +613,22 @@ export class World {
     return true;
   }
 
+  /** セーフゾーンにいて、しばらく攻撃していなければ、敵に見つからない */
+  get hidden(): boolean {
+    const p = this.player;
+    const at = this.map.room.safe?.at;
+    return !!at && this.noise <= 0 && Math.abs((at[0] + 0.5) * TILE - p.x) < SAFE_REACH && Math.abs(at[1] * TILE - p.y) < 1;
+  }
+
   private updateEnemies(dt: number): void {
     const p = this.player;
+    this.noise = p.flashTime > 0 || p.swing > 0 ? 3 : Math.max(0, this.noise - dt);
+    const alive = this.alive && !this.hidden;
     const wait = this.map.room.respawnSec;
     this.emptySec = wait && this.enemies.length === 0 ? this.emptySec + dt : 0;
     if (wait && this.emptySec > wait) this.spawnEnemies();
     for (const e of this.enemies) {
-      const shot = stepEnemy(e, { x: p.x, y: p.y, h: p.h, alive: this.alive }, this.map, dt);
+      const shot = stepEnemy(e, { x: p.x, y: p.y, h: p.h, alive }, this.map, dt);
       if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true });
       if (e.def.ai === "dog" && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
     }

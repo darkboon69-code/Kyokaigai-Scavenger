@@ -1,13 +1,13 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface GearItem { def: string; level: number; rarity: number; affixes: { id: string; value: number }[]; pity: number }
 
 /** 出撃中の中断データ。drops が null なら、部屋の品をまだ並べていない */
-export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; bag: string[]; drops: { item: string; x: number; y: number }[] | null; hungry: boolean; thirsty: boolean }
+export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; bag: string[]; drops: { item: string; x: number; y: number }[] | null; hungry: boolean; thirsty: boolean; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean }
 
 const DROP = { item: "", x: 0, y: 0 };
-const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, bag: [], hungry: false, thirsty: false })
+const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, bag: [], hungry: false, thirsty: false, rested: false })
   && (v as RunState).bag.every((id) => typeof id === "string")
   && ((v as RunState).drops === null || (Array.isArray((v as RunState).drops) && (v as RunState).drops!.every((d) => sameShape(d, DROP))));
 
@@ -85,6 +85,8 @@ export function isSaveData(v: unknown): v is SaveData {
   const eq = v.equipment;
   if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
   if (!Number.isInteger(v.ammo) || (v.ammo as number) < 0 || !(v.melees as unknown[]).includes((eq as { melee: string }).melee)) return false;
+  const texts = (list: unknown): boolean => Array.isArray(list) && list.every((id) => typeof id === "string");
+  if (!texts(v.skills) || !Object.values((v.world as SaveData["world"]).camps).every((c) => sameShape(c, { slots: 0, items: [] }) && texts(c.items))) return false;
   if (!(v.pack as unknown[]).every((id) => typeof id === "string")) return false;
   if (!Object.values((v.storage as SaveData["storage"]).stacks).every((n) => Number.isInteger(n) && n >= 0)) return false;
   return v.run === null || isRun(v.run);

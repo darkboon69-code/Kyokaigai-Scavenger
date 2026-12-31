@@ -17,6 +17,8 @@ export interface Economy {
   ammo: { pack: number; price: number; yield: number; items: Record<string, number> };
   /** 弾帯。上の段階を買うと、前の物と入れ替わる */
   pouches: { price: number; add: number }[];
+  /** 簡易倉庫に入る数 */
+  camp: { slots: number };
   /** 備蓄に回せる品 */
   stock: Record<string, "food" | "water">;
   /** effect は段階ごとの効き目、next は次の段階への費用 */

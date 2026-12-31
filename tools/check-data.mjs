@@ -30,7 +30,7 @@ for (const [id, d] of Object.entries(items)) {
   need(`item.${id}` in texts, `items.json: 文言 item.${id} がありません`);
   need(`kind.${d.kind}` in texts, `items.json: 文言 kind.${d.kind} がありません`);
   need(d.icon.sheet in icons.sheets && d.icon.index >= 0 && d.icon.index < 16, `items.json: ${id} の絵がありません`);
-  need(d.value > 0, `items.json: ${id} の売値がありません`);
+  need(d.kind === "key" || d.value > 0, `items.json: ${id} の売値がありません`);
 }
 const loot = json("src/data/loot.json");
 for (const [name, t] of Object.entries(loot.tables)) for (const [id, w] of Object.entries(t)) need(id in items && w > 0, `loot.json: ${name} の ${id} が正しくありません`);
@@ -52,6 +52,8 @@ for (const f of readdirSync("src/data").filter((n) => n.startsWith("room-"))) {
   const standing = (at, what) => need("#=".includes(r.solid[at[1]]?.[at[0]]) && r.solid[at[1] - 1]?.[at[0]] === ".", `${f}: ${what} ${at} に床がありません`);
   for (const p of r.props ?? []) { standing(p.at, "小物"); need(tileFrames[`prop.${p.prop}`], `${f}: 小物 ${p.prop} の絵がありません`); }
   if (r.gate) standing(r.gate, "昇降機");
+  if (r.safe) standing(r.safe.at, "セーフゾーン");
+  if (r.crate) { standing(r.crate.at, "箱"); need(`key_${r.crate.skill}` in items && `skill.${r.crate.skill}` in texts, `${f}: スキル ${r.crate.skill} の品か文言がありません`); }
   const [c, y] = r.spawn;
   need("#=".includes(r.solid[y]?.[c] ?? "."), `${f}: 出現位置の足元に床がありません`);
   for (let i = 1; i <= 3; i++) need(r.solid[y - i]?.[c] === ".", `${f}: 出現位置に立てる空間がありません`);

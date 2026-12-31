@@ -12,6 +12,7 @@ export function choosePose(world: World, runMs: number[]): Pose {
   const k = world.tune;
   if (!world.alive) return { frame: "ROL.7", arms: false };
   if (p.hurtTime > 0) return { frame: "ACT.7", arms: true };
+  if (p.sliding) return { frame: "ACT.6", arms: false };
   if (world.dodging) {
     if (p.backstep) return { frame: "ACT.3", arms: true };
     const i = Math.min(3, Math.floor((1 - p.dodgeTime / k.dodgeSec) * 4));

@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { buildCamp, Camp, CAMP_KIT } from "../../src/core/camp";
+import type { Economy } from "../../src/core/hub";
+import type { SaveData } from "../../src/core/save/schema";
+import { newSave } from "../../src/core/save/schema";
+import type { ItemDef } from "../../src/core/sim/loot";
+import type { MeleeDef } from "../../src/core/sim/world";
+import economy from "../../src/data/economy.json";
+import items from "../../src/data/items.json";
+import melee from "../../src/data/melee.json";
+
+const ID = "r1_safe_a";
+const make = (bag: string[], box: string[] = [], edit: Partial<SaveData> = {}): Camp => {
+  const save = { ...newSave(1), ...edit };
+  save.world.camps[ID] = { slots: 8, items: box };
+  return new Camp(save, ID, bag, economy as unknown as Economy, items as unknown as Record<string, ItemDef>, melee as unknown as Record<string, MeleeDef>, 50);
+};
+
+describe("簡易拠点", () => {
+  it("キットを1つ使って設営する。2度目や、キットなしではできない", () => {
+    const save = newSave(1);
+    expect(buildCamp(save, ID, ["itm_can"], 8)).toBe(false);
+    const bag = ["itm_can", CAMP_KIT, CAMP_KIT];
+    expect(buildCamp(save, ID, bag, 8)).toBe(true);
+    expect(bag).toEqual(["itm_can", CAMP_KIT]);
+    expect(buildCamp(save, ID, bag, 8)).toBe(false);
+    expect(bag).toHaveLength(2);
+    expect(save.world.camps[ID]).toEqual({ slots: 8, items: [] });
+  });
+  it("8個まで預けられ、荷物に空きがあれば取り出せる。品の数は変わらない", () => {
+    const c = make(Array.from({ length: 10 }, () => "itm_can"));
+    for (let i = 0; i < 8; i++) expect(c.put(0)).toBe(true);
+    expect(c.put(0)).toBe(false);
+    expect([c.bag.length, c.stored.length]).toEqual([2, 8]);
+    expect(c.take(0, 2)).toBe(false);
+    expect(c.take(0, 3)).toBe(true);
+    expect([c.bag.length, c.stored.length]).toEqual([3, 7]);
+    expect(c.put(9)).toBe(false);
+    expect(c.save.world.camps[ID]?.items).toHaveLength(7);
+  });
+  it("弾は拠点と同じ値段と上限で買える", () => {
+    const c = make([], [], { ammo: 15, credits: 100 });
+    expect(c.buyAmmo(10)).toBe(10);
+    expect([c.save.ammo, c.save.credits]).toEqual([25, 80]);
+    expect(c.buyAmmo(99)).toBe(25);
+    expect([c.save.ammo, c.save.credits]).toEqual([50, 30]);
+  });
+  it("弾の材料は荷物、保管箱の順に使い、拠点の倉庫には触らない", () => {
+    const c = make(["itm_can", "rel_plush"], ["itm_lighter", "itm_can"], { ammo: 0 });
+    c.save.storage.stacks = { itm_can: 5, itm_lighter: 5 };
+    expect(c.craftAmmo()).toBe(true);
+    expect([c.save.ammo, c.bag, c.stored]).toEqual([20, ["rel_plush"], ["itm_can"]]);
+    expect(c.craftAmmo()).toBe(false);
+    expect(c.save.storage.stacks).toEqual({ itm_can: 5, itm_lighter: 5 });
+  });
+});

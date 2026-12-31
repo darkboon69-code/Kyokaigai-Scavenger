@@ -27,12 +27,16 @@ export class Stage {
   readonly textures = new Map<string, Texture>();
   private readonly layers: { view: TilingSprite; scale: number; base: number; speed: number }[] = [];
   private gate: Sprite | null = null;
+  /** セーフゾーンの目印、設営した天幕、保管箱 */
+  private camp: (Sprite | null)[] = [];
+  private crate: { view: Sprite; skill: string } | null = null;
 
   /** 地面の絵がなければ false を返し、呼び出し側が仮の図形で描く */
   build(map: TileMap): boolean {
     for (const c of [this.back, this.front]) for (const s of c.removeChildren()) s.destroy();
     this.layers.length = 0;
-    this.gate = null;
+    this.gate = this.crate = null;
+    this.camp = [];
     for (const l of LAYERS) {
       const texture = this.textures.get(l.id);
       if (!texture) continue;
@@ -50,6 +54,11 @@ export class Stage {
     }
     const g = map.room.gate;
     if (g) this.gate = this.put("gate.0", (g[0] + 0.5) * TILE, g[1] * TILE + 2);
+
+    const { safe, crate } = map.room;
+    if (safe) this.camp = [0, 0, 4].map((dx, i) => this.put(`camp.${i}`, (safe.at[0] + dx + 0.5) * TILE, safe.at[1] * TILE + 2));
+    const box = crate && this.put("crate.0", (crate.at[0] + 0.5) * TILE, crate.at[1] * TILE + 2);
+    if (box) this.crate = { view: box, skill: crate.skill };
 
     const px = ground.width / GROUND_CELLS;
     const cells = new Map<number, Texture>();
@@ -128,9 +137,18 @@ export class Stage {
     s.scale.set(1 / D);
   }
 
-  openGate(open: boolean): void {
-    const tex = this.textures.get(open ? "gate.1" : "gate.0");
-    if (this.gate && tex) this.gate.texture = tex;
+  /** 昇降機の扉、設営の有無、開けた箱を、今の状態に合わせる */
+  show(gate: boolean, camp: boolean, skills: ReadonlySet<string>): void {
+    this.swap(this.gate, `gate.${gate ? 1 : 0}`);
+    this.camp.forEach((s, i) => { if (s) s.visible = camp === i > 0; });
+    if (this.crate) this.swap(this.crate.view, `crate.${skills.has(this.crate.skill) ? 1 : 0}`);
+  }
+
+  private swap(sprite: Sprite | null, name: string): void {
+    const tex = this.textures.get(name), f = TILE_FRAMES[name];
+    if (!sprite || !tex || !f || sprite.texture === tex) return;
+    sprite.texture = tex;
+    sprite.pivot.set(f[4], f[5]);
   }
 
   /** floor は、いちばん下までカメラを下げたときの床の高さ（画面） */

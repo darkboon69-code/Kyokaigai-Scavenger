@@ -65,12 +65,12 @@ describe("近接攻撃", () => {
     run(w, 1, { swap: true });
     expect(w.player.mode).toBe("gun");
   });
-  it("5種類あり、時間あたりの威力は、装填を含めた拳銃の4〜7割", () => {
+  it("5種類あり、時間あたりの威力は、装填を含めた拳銃の約8割", () => {
     const gun = (tuning.power * tuning.magazine) / (tuning.magazine / tuning.fireRate + tuning.reloadSec);
     expect(Object.keys(melees)).toHaveLength(5);
     for (const m of Object.values(melees)) {
-      expect(dps(m) / gun).toBeGreaterThan(0.4);
-      expect(dps(m) / gun).toBeLessThan(0.7);
+      expect(dps(m) / gun).toBeGreaterThan(0.75);
+      expect(dps(m) / gun).toBeLessThan(0.85);
     }
   });
   it.each(Object.keys(melees))("%s：一振りで同じ敵に1回だけ当たる", (id) => {

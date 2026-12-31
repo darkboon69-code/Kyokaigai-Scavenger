@@ -70,6 +70,13 @@ flowchart LR
 - **オフライン動作**：HTTPS版は、起動用の小さなService Worker（`sw.js`）を隣に置いてHTMLを端末に保存する。ゲーム本体は1ファイルのままで、`sw.js`がなくてもオンラインなら動く。
 - 起動時に保存の書き込み試験をし、失敗したら「この開き方では保存できません」と表示してJSON書き出しを案内する。
 
+**実機の結果**
+
+| 開き方 | 版 | 起動 | 描画 | 保存 | 同時に触れた指 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| スマホ1台目（機種は未確認）、埋め込みページ（https:）、750×312・倍率3 | 0.1.0（2026-12-31） | 0.7秒 | WebGL、平均60fps。593コマ中4コマが30fpsを下回る | 使える（6回目の起動） | 最大2本 |
+| ホーム画面から起動、オフライン | — | 未確認 | 未確認 | 未確認 | 未確認 |
+
 [^ios]: 参考：[Apple Community 255549790](https://discussions.apple.com/thread/255549790)、[Brave issue 43492](https://github.com/brave/brave-browser/issues/43492)、[hostsmith.net](https://hostsmith.net/blog/open-html-file-on-iphone/)
 [^itp]: 参考：[WebKit Bug 209501](https://bugs.webkit.org/show_bug.cgi?id=209501)、[Apple Developer Forums 710157](https://developer.apple.com/forums/thread/710157)
 

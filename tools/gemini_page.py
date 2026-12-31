@@ -17,7 +17,7 @@ INFO = {
     "PL-A0-MSP": ("槍の突き", CHECKS),
     "PL-A0-MKN": ("ナイフの突き", CHECKS),
 }
-GROUPS = [("まずこの1枚", "先にこの1枚を送ってもらえれば、ゲームに入れて動きを確かめます。", "PL-A0-MSW"), ("残りの2枚", "1枚目に問題がないと分かってからが安心です。", "PL-A0-MSP|PL-A0-MKN")]
+GROUPS = [("受け取り済みの3枚", "すべて届きました。いま頼むものはありません。作り直したくなったときのために残しています。", "PL-A0-")]
 FIX = {i: ("桃色の線や武器が残ったとき・姿勢が変わったとき", "同じチャットにそのまま送ります。",
            "Compare with the first attached guide again. Keep every pose, elbow, fist and foot exactly where the guide shows it, and make all 6 cells different. Erase every magenta line and every weapon. Both hands are closed fists around an invisible handle. Exactly two arms and two legs in each cell. Keep the pixel art style and the flat green background the same.") for i in INFO}
 e = html.escape

@@ -37,6 +37,8 @@ export interface PlayerTuning {
 /** 近接武器の性能。時間の割合 from〜to の間だけ当たる */
 export interface MeleeDef {
   art: string;
+  /** 両手の体の絵 */
+  pose: "MSW" | "MSP" | "MKN";
   motion: "slash" | "thrust" | "smash";
   /** 拳銃の攻撃力に対する倍率 */
   ratio: number;
@@ -46,7 +48,6 @@ export interface MeleeDef {
   /** 押す速さと、1回でたまるよろめき（1でよろめく） */
   push: number; stun: number;
   price: number;
-  two?: boolean;
 }
 
 export interface InputFrame {

@@ -246,15 +246,38 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
     frames.push({ name: `${suit}-ARM.${name}`, img: render(cell, p.at, recipe.armScale * D, 0, 140 * D, 70 * D, 70 * D) });
   }
 }
-// 近接武器と、それを握る腕
-const fists = {};
-for (const suit of Object.keys(recipe.suits)) {
-  const arm = keyGreen(await load(`${suit}-MLE`)), half = arm.w / 2;
-  for (const [name, p] of Object.entries(recipe.fist)) {
-    const cell = crop(arm, (p.cell % 2) * half, Math.floor(p.cell / 2) * half, half, half);
-    frames.push({ name: `${suit}-MLE.${name}`, img: render(cell, p.at, recipe.armScale * D, 0, 140 * D, 70 * D, 70 * D) });
-    fists[name] = p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10);
+// 両手の近接攻撃。腰から上（up）、脚（low）、武器の手前に重ねるこぶし（fist）に分ける
+const motions = {};
+const circle = (c, points, r) => { // points のまわりだけ残す
+  const out = { ...c, px: c.px.slice() };
+  for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) if (!points.some(([a, b]) => Math.hypot(x - a, y - b) <= r)) out.px[(y * c.w + x) * 4 + 3] = 0;
+  return out;
+};
+function splitWaist(c, hip, hands, r) {
+  const up = { ...c, px: c.px.slice() }, low = { ...c, px: c.px.slice() }, coat = new Uint8Array(c.w * c.h);
+  for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) {
+    const n = y * c.w + x, i = n * 4;
+    if (y < hip[1] + 4 || hands.some(([a, b]) => Math.hypot(x - a, y - b) <= r)) coat[n] = 1;
+    else if (c.px[i + 3] > 0.5 && c.px[i] - c.px[i + 2] > 50 && y < hip[1] + 42) coat[n] = 1;
   }
+  for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) {
+    let near = 0; // 裾の縁取りも上に含める。まわりに上着が少ない点は、ひざ当てなので脚に含める
+    for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) near += coat[Math.max(0, Math.min(c.h - 1, y + v)) * c.w + Math.max(0, Math.min(c.w - 1, x + u))];
+    (near >= 12 ? low : up).px[(y * c.w + x) * 4 + 3] = 0;
+  }
+  return [up, low];
+}
+for (const suit of Object.keys(recipe.suits)) for (const [sheet, m] of Object.entries(recipe.motion)) {
+  if (!m.cells) continue;
+  const img = keyGreen(await load(`${suit}-${sheet}`)), w = Math.floor(img.w / 3), h = Math.floor(img.h / 2);
+  const { unit, originX, fist } = recipe.motion, scale = K / unit;
+  motions[sheet] = m.cells.map((p, i) => {
+    const cell = crop(img, (i % 3) * w, Math.floor(i / 3) * h, w, h), at = [originX, bottomOf(cell) + 1], hands = [p.near, p.far];
+    const [up, low] = splitWaist(cell, p.hip, hands, fist);
+    for (const [part, c] of Object.entries({ up, low, fist: circle(cell, hands, fist) })) frames.push({ name: `${suit}-${sheet}.${i}.${part}`, img: render(c, at, scale, 0, size, footX, footY) });
+    const point = (v) => v.map((n, k) => Math.round(((n - at[k]) * scale * 10) / D) / 10);
+    return { hip: point(p.hip), grip: point(p[m.hold]), angle: p.angle };
+  });
 }
 for (const [id, w] of Object.entries(recipe.melee)) frames.push({ name: id, img: outline(render(keyGreen(await load(id)), w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D)) });
 for (const [id, w] of Object.entries(recipe.weapons)) {
@@ -273,7 +296,7 @@ const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
   farOffset: s.farOffset, runMs: Array(s.run.poses.length * 2).fill(s.run.ms),
 }]));
-await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, joints, fists, suits, weapons, frames: atlas.frames }) + "\n");
+await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, joints, motions, suits, weapons, frames: atlas.frames }) + "\n");
 
 // 敵：コマの同じ位置を足元の基準にして、並び順のまま切り出す
 const foes = [], rotors = {};

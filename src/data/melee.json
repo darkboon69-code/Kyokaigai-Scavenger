@@ -1,7 +1,7 @@
 {
-  "mel_knife": { "art": "W-KN-1", "motion": "thrust", "ratio": 0.4, "sec": 0.24, "from": 0.25, "to": 0.6, "reach": 72, "arc": 80, "push": 40, "stun": 0.1, "price": 180 },
-  "mel_pipe": { "art": "W-BL-1", "motion": "slash", "ratio": 0.5, "sec": 0.32, "from": 0.3, "to": 0.65, "reach": 88, "arc": 120, "push": 110, "stun": 0.2, "price": 0 },
-  "mel_machete": { "art": "W-BD-1", "motion": "slash", "ratio": 0.55, "sec": 0.34, "from": 0.3, "to": 0.7, "reach": 94, "arc": 170, "push": 60, "stun": 0.15, "price": 380 },
-  "mel_spear": { "art": "W-PL-1", "motion": "thrust", "ratio": 0.65, "sec": 0.44, "from": 0.35, "to": 0.65, "reach": 124, "arc": 40, "push": 130, "stun": 0.22, "price": 450, "two": true },
-  "mel_hammer": { "art": "W-HM-1", "motion": "smash", "ratio": 1.2, "sec": 0.84, "from": 0.45, "to": 0.62, "reach": 98, "arc": 130, "push": 300, "stun": 0.6, "price": 650, "two": true }
+  "mel_knife": { "art": "W-KN-1", "pose": "MKN", "motion": "thrust", "ratio": 0.4, "sec": 0.24, "from": 0.25, "to": 0.6, "reach": 98, "arc": 80, "push": 40, "stun": 0.1, "price": 180 },
+  "mel_pipe": { "art": "W-BL-1", "pose": "MSW", "motion": "slash", "ratio": 0.5, "sec": 0.32, "from": 0.3, "to": 0.65, "reach": 106, "arc": 120, "push": 110, "stun": 0.2, "price": 0 },
+  "mel_machete": { "art": "W-BD-1", "pose": "MSW", "motion": "slash", "ratio": 0.55, "sec": 0.34, "from": 0.3, "to": 0.7, "reach": 109, "arc": 170, "push": 60, "stun": 0.15, "price": 380 },
+  "mel_spear": { "art": "W-PL-1", "pose": "MSP", "motion": "thrust", "ratio": 0.65, "sec": 0.44, "from": 0.35, "to": 0.65, "reach": 143, "arc": 40, "push": 130, "stun": 0.22, "price": 450 },
+  "mel_hammer": { "art": "W-HM-1", "pose": "MSW", "motion": "smash", "ratio": 1.2, "sec": 0.84, "from": 0.45, "to": 0.62, "reach": 117, "arc": 130, "push": 300, "stun": 0.6, "price": 650 }
 }

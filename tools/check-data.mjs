@@ -69,6 +69,7 @@ for (const [id, f] of Object.entries(eco.facilities)) {
   need(f.effect.length === 4 && f.next.length === 3, `economy.json: ${id} は4段階が必要です`);
 }
 for (const [id, m] of Object.entries(json("src/data/melee.json"))) {
+  need(json("assets/player.json").motions[m.pose]?.length === 6, `melee.json: ${m.art} の動き ${m.pose} がありません`);
   need(json("assets/player.json").frames[m.art] && json("assets/hub.json").frames[m.art], `melee.json: ${m.art} の絵がありません`);
   need(ids.has(m.art), `melee.json: ${m.art} が素材の一覧にありません`);
   need(`melee.${id}` in texts && `melee.${id}.note` in texts, `melee.json: 文言 melee.${id} がありません`);

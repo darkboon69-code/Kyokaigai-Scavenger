@@ -18,10 +18,15 @@ import { LAYERS, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
 import { choosePose } from "./pose";
 import { reloadPose } from "./reload";
-import { swingPose } from "./swing";
+import { swingFrame } from "./swing";
 
 type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
 const FRAMES = atlas.frames as unknown as Record<string, Frame>;
+/** 近接の絵1コマの、腰、武器を握る位置、武器の角度（足元が原点） */
+interface Grip { hip: Point; grip: Point; angle: number }
+const MOTIONS = atlas.motions as unknown as Record<string, Grip[]>;
+/** 肩から見た腰の位置 */
+const HIP: Point = [7.4, 27.7];
 const JOINTS = atlas.joints as unknown as Record<string, Joint>;
 /** 体の絵を曲げるための格子（頂点は100個まで） */
 const GRID_X = 6;
@@ -55,6 +60,9 @@ export class GameView {
   private readonly parts = {
     far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), near: new Sprite(),
   };
+  /** 近接のときの体：脚の上に、腰から上・武器・こぶしを重ねる */
+  private readonly melee = { legs: new Sprite(), torso: new Sprite(), gun: new Sprite(), fists: new Sprite() };
+  private readonly upper = new Container();
   /** 近接武器の通った跡 */
   private readonly trail = new Graphics();
   /** 装填で捨てた弾倉 */
@@ -109,7 +117,9 @@ export class GameView {
       for (const [name, [x, y, w, h]] of Object.entries(TILE_FRAMES)) this.stage.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
     }
     this.app.stage.addChild(this.stage.back, this.world);
-    this.hero.addChild(...Object.values(this.parts), this.trail);
+    const { legs, torso, gun, fists } = this.melee;
+    this.upper.addChild(torso, gun, fists);
+    this.hero.addChild(...Object.values(this.parts), legs, this.upper, this.trail);
   }
 
   /** 素材がなければ、同じ大きさの仮図形にIDを書いて返す */
@@ -240,11 +250,14 @@ export class GameView {
     body.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
     const name = `${SUIT}-${pose.frame}`;
     const j = JOINTS[name];
-    for (const s of [far, mag, gun, near]) s.visible = pose.arms && !!j;
+    const melee = pose.arms && !!j && p.mode === "melee" && world.tune.melee;
+    for (const s of [far, mag, gun, near]) s.visible = pose.arms && !!j && !melee;
+    body.visible = !melee;
+    this.melee.legs.visible = this.upper.visible = !!melee;
     this.trail.clear();
     if (!pose.arms || !j) return this.putBody(name, undefined, 0);
 
-    if (p.mode === "melee" && world.tune.melee) return this.drawMelee(world, name, j);
+    if (melee) return this.drawMelee(world, name, j);
     // 腰から上を照準の側へ傾け、頭はさらに同じだけ向ける
     const lean = j.rigid ? 0 : p.aim * world.tune.leanRatio;
     this.putBody(name, j, lean);
@@ -277,47 +290,71 @@ export class GameView {
     }
   }
 
-  /** 近接武器を持つ腕。振りに合わせて体も反らす */
+  /** 体の絵の、腰から下だけ */
+  private legsOf(name: string, hipY: number): void {
+    const { legs } = this.melee;
+    const [x, y, w, h, ax, ay] = FRAMES[name] ?? [0, 0, 1, 1, 0, 0];
+    const cut = Math.max(0, Math.min(h - 1, Math.round(ay + (hipY - 3) * atlas.density)));
+    const id = `${name}/legs`;
+    let tex = this.textures.get(id);
+    if (!tex) this.textures.set(id, tex = new Texture({ source: this.texture(name).source, frame: new Rectangle(x, y + cut, w, h - cut) }));
+    legs.texture = tex;
+    legs.pivot.set(ax, ay - cut);
+  }
+
+  /** 両手の近接攻撃。止まって振るときは踏み込んだ脚を、それ以外は今の姿勢の脚を使う */
   private drawMelee(world: World, name: string, j: Joint): void {
     const p = world.player;
     const m = world.tune.melee;
-    if (!m) return;
-    const { far, mag, gun, near } = this.parts;
-    const suit = atlas.suits[SUIT];
+    const cells = m && MOTIONS[m.pose];
+    if (!m || !cells) return;
+    const { legs, torso, gun, fists } = this.melee;
     const t = p.swing > 0 ? 1 - p.swing / m.sec : null;
-    const s = swingPose(m, t, p.aim);
-    const lean = j.rigid ? 0 : p.aim * world.tune.leanRatio + s.lean;
-    this.putBody(name, j, lean);
-    const shoulder = bendPoint(j, [0, j.shoulder], lean);
-    const [hx, hy] = turnUp(...((s.bent ? atlas.fists.near2 : atlas.fists.near1) as Point), s.arm);
-    const hand: Point = [shoulder[0] + hx, shoulder[1] + hy];
-    mag.visible = false;
-    const back = bendPoint(j, [suit.farOffset, j.shoulder], lean);
-    // 両手の武器は、奥の手を柄の少し先へ向ける
-    const [gx, gy] = turnUp(16, 0, s.weapon);
-    const reach = (Math.atan2(back[1] - hand[1] - gy, hand[0] + gx - back[0]) * 180) / Math.PI;
-    this.put(far, `${SUIT}-MLE.far`, back, m.two ? reach : -50);
-    this.put(near, `${SUIT}-MLE.${s.bent ? "near2" : "near1"}`, shoulder, s.arm);
-    this.put(gun, m.art, hand, s.weapon);
-    if (t === null || t < m.from || t > m.to + 0.12) return;
+    const n = swingFrame(m, t);
+    const cell = cells[n] as Grip;
+    const id = `${SUIT}-${m.pose}.${n}`;
+    const planted = t !== null && p.grounded && !p.crouching && p.runTime <= 0 && !j.rigid;
+    const hip: Point = planted ? cell.hip : [HIP[0], j.shoulder + HIP[1]];
+    if (planted) this.put(legs, `${id}.low`, [0, 0], 0);
+    else this.legsOf(name, hip[1]);
+    legs.position.set(0, 0);
+    legs.scale.set(1 / atlas.density);
+    this.put(torso, `${id}.up`, [0, 0], 0);
+    this.put(fists, `${id}.fist`, [0, 0], 0);
+    this.put(gun, m.art, cell.grip, cell.angle);
+    // 狙いの上下は、腰から上をまとめて傾けて合わせる
+    const lean = j.rigid ? 12 : t === null ? 0 : p.aim * 0.4;
+    this.upper.pivot.set(...cell.hip);
+    this.upper.position.set(...hip);
+    this.upper.rotation = (-lean * Math.PI) / 180;
+    legs.tint = torso.tint = fists.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
+    if (t === null || n < 3 || t > m.to + 0.12) return;
+
     const fade = t > m.to ? 1 - (t - m.to) / 0.12 : 1;
-    const at = (deg: number, r: number): Point => {
-      const [dx, dy] = turnUp(r, 0, deg);
-      return [shoulder[0] + dx, shoulder[1] + dy];
+    const art = FRAMES[m.art];
+    const length = art ? (art[2] - art[4]) / atlas.density : 40;
+    const place = (from: Grip, along: number): Point => { // コマの中の武器の点を、体の座標へ
+      const [dx, dy] = turnUp(along, 0, from.angle);
+      const [x, y] = turnUp(from.grip[0] + dx - from.hip[0], from.grip[1] + dy - from.hip[1], lean);
+      return [hip[0] + x, hip[1] + y];
     };
+    const tip = place(cell, length);
     if (m.motion === "thrust") {
-      const side = turnUp(0, 5, p.aim);
-      const [a, b] = [at(p.aim, 44), at(p.aim, m.reach + 6)];
-      this.trail.poly([a[0] - side[0], a[1] - side[1], ...b, a[0] + side[0], a[1] + side[1]]).fill({ color: 0xf4ead2, alpha: 0.4 * fade });
+      const back = place(cell, length * 0.35);
+      const side = turnUp(0, 4, cell.angle + lean);
+      this.trail.poly([back[0] - side[0], back[1] - side[1], ...tip, back[0] + side[0], back[1] + side[1]]).fill({ color: 0xf4ead2, alpha: 0.4 * fade });
       return;
     }
-    // 先ほどまで武器があった角度から今の角度まで、後ろほど細い三日月を描く
-    const tail = Math.min(100, 100 * Math.min(1, (t - m.from) / (m.to - m.from) + 0.1));
+    // 1つ前のコマの先端から今の先端まで、後ろほど細い三日月を描く
+    const [cx, cy]: Point = [hip[0] - HIP[0], hip[1] - HIP[1]];
+    const polar = ([x, y]: Point): Point => [Math.hypot(x - cx, y - cy), Math.atan2(y - cy, x - cx)];
+    const [r1, a1] = polar(tip);
+    const [r0, a0] = polar(place(cells[n - 1] as Grip, length));
     const outer: number[] = [], inner: number[] = [];
-    for (let i = 0; i <= 10; i++) {
-      const deg = (s.arm + s.weapon) / 2 + (tail * i) / 10;
-      outer.push(...at(deg, m.reach));
-      inner.unshift(...at(deg, m.reach - 20 * (1 - i / 10) - 1));
+    for (let i = 0; i <= 12; i++) {
+      const f = i / 12, a = lerp(a1, a0, f), r = lerp(r1, r0, f), wide = 18 * (1 - f) + 1;
+      outer.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      inner.unshift(cx + Math.cos(a) * (r - wide), cy + Math.sin(a) * (r - wide));
     }
     this.trail.poly([...outer, ...inner]).fill({ color: 0xf4ead2, alpha: 0.42 * fade });
   }

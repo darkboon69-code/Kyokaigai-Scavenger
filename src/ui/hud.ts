@@ -4,7 +4,7 @@ import { PadModel } from "../platform/pad-model";
 import { button, el } from "./dom";
 import { t } from "./text";
 
-const LABEL: Record<ButtonId, string> = { jump: t("pad.jump"), fire: t("pad.fire"), dodge: t("pad.dodge") };
+const LABEL: Record<ButtonId, string> = { jump: t("pad.jump"), fire: t("pad.fire"), dodge: t("pad.dodge"), reload: t("pad.reload") };
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -12,6 +12,9 @@ export class Hud {
   private readonly base = el("div", { class: "stick" });
   private readonly knob = el("div", { class: "knob" });
   private readonly fill = el("i");
+  private readonly hpFill = el("i");
+  private readonly hpText = el("span", { id: "hud-hp" });
+  private readonly kills = el("span");
 
   constructor(private readonly root: HTMLElement, onPause: () => void) {
     for (const b of (config as PadConfig).buttons) {
@@ -26,7 +29,9 @@ export class Hud {
     pause.setAttribute("aria-label", t("menu.pause"));
     root.append(
       this.base, this.knob,
-      el("div", { class: "top l" }, t("hud.stamina"), el("div", { class: "bar" }, this.fill)),
+      el("div", { class: "top l" },
+        el("div", { class: "meter" }, t("hud.hp"), el("div", { class: "bar hp" }, this.hpFill), this.hpText),
+        el("div", { class: "meter" }, t("hud.stamina"), el("div", { class: "bar" }, this.fill), this.kills)),
       el("div", { class: "top r" }, pause),
     );
 
@@ -60,7 +65,15 @@ export class Hud {
     }
   }
 
-  update(stamina: number): void {
+  update(s0: { hp: number; hpMax: number; stamina: number; ammo: number; magazine: number; reloading: boolean; kills: number }): void {
+    this.hpFill.style.width = `${(s0.hp / s0.hpMax) * 100}%`;
+    this.hpText.textContent = `${s0.hp}`;
+    this.kills.textContent = t("hud.kills", { n: s0.kills });
+    const reload = this.nodes.get("reload");
+    if (reload) {
+      reload.textContent = s0.reloading ? t("pad.reloading") : `${s0.ammo}/${s0.magazine}`;
+      reload.classList.toggle("low", !s0.reloading && s0.ammo <= 3);
+    }
     for (const [id, node] of this.nodes) node.classList.toggle("on", this.pad.isHeld(id));
     const s = this.pad.stick();
     this.base.hidden = this.knob.hidden = !s.active;
@@ -71,6 +84,6 @@ export class Hud {
       this.knob.style.left = `${s.baseX + s.x * r - 24}px`;
       this.knob.style.top = `${s.baseY + s.y * r - 24}px`;
     }
-    this.fill.style.width = `${stamina}%`;
+    this.fill.style.width = `${s0.stamina}%`;
   }
 }

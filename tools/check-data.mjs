@@ -17,12 +17,22 @@ for (const a of assets) {
 for (const f of readdirSync("assets-raw").filter((n) => n.endsWith(".png"))) need(ids.has(f.replace(/\.png$/, "")), `assets-raw/${f}: 一覧にないIDです`);
 
 const texts = json("src/data/text.ja.json");
+const foes = json("src/data/enemies.json");
+for (const [id, d] of Object.entries(foes)) {
+  need(ids.has(id), `enemies.json: ${id} が素材の一覧にありません`);
+  need(d.name in texts, `enemies.json: 文言 ${d.name} がありません`);
+  need(d.windup >= 0.35, `enemies.json: ${id} の予備動作が0.35秒より短い`);
+}
 for (const f of readdirSync("src/data").filter((n) => n.startsWith("room-"))) {
   const r = json(`src/data/${f}`);
   const w = r.solid[0].length;
   need(r.solid.every((l) => l.length === w), `${f}: 行の長さが揃っていません`);
   need(r.solid.every((l) => /^[#=.]+$/.test(l)), `${f}: 知らない記号があります`);
   need(r.name in texts, `${f}: 文言 ${r.name} がありません`);
+  for (const e of r.enemies ?? []) {
+    need(e.id in foes, `${f}: 敵 ${e.id} の定義がありません`);
+    need(r.solid[e.at[1] - 1]?.[e.at[0]] === ".", `${f}: 敵 ${e.id} の位置が壁の中です`);
+  }
   const [c, y] = r.spawn;
   need("#=".includes(r.solid[y]?.[c] ?? "."), `${f}: 出現位置の足元に床がありません`);
   for (let i = 1; i <= 3; i++) need(r.solid[y - i]?.[c] === ".", `${f}: 出現位置に立てる空間がありません`);
@@ -31,11 +41,11 @@ for (const f of readdirSync("src/data").filter((n) => n.startsWith("room-"))) {
 const atlas = json("assets/player.json");
 for (const suit of Object.keys(atlas.suits)) {
   const has = (n) => need(atlas.frames[n], `${n} がありません`);
-  for (let i = 0; i < 8; i++) { has(`${suit}-ROL.${i}`); if (i > 5) has(`${suit}-ACT.${i}`); }
+  for (let i = 0; i < 8; i++) { has(`${suit}-ROL.${i}`); if (i === 6) has(`${suit}-ACT.${i}`); }
   const split = Object.keys(atlas.joints).filter((n) => n.startsWith(suit));
   for (const n of split) has(n);
   need(split.filter((n) => n.includes("-RUN.")).length === 12 && atlas.suits[suit].runMs.length === 12, `${suit}: 走りは12コマと12個の時間が必要です`);
-  need(split.filter((n) => n.includes("-ACT.")).length === 6, `${suit}: ACT.0〜5 の支点が必要です`);
+  need(split.filter((n) => n.includes("-ACT.")).length === 7, `${suit}: ACT.0〜5 と 7 の支点が必要です`);
   for (const [id, w] of Object.entries(atlas.weapons)) for (const n of [id, `${suit}-ARM.${w.near}`, `${suit}-ARM.${w.far}`]) has(n);
 }
 for (const f of ["player.webp", "bg-test.webp"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);

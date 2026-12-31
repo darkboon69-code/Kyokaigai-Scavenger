@@ -1,17 +1,20 @@
 import "../ui/style.css";
 import room from "../data/room-test.json";
+import enemies from "../data/enemies.json";
 import tuning from "../data/player.json";
 import { FixedLoop, STEP } from "../core/loop";
 import { decode } from "../core/save/codec";
 import type { SaveData } from "../core/save/schema";
 import { newSave } from "../core/save/schema";
 import { SaveStore } from "../core/save/store";
+import type { EnemyDef } from "../core/sim/enemy";
 import type { RoomData } from "../core/sim/tilemap";
 import { TileMap } from "../core/sim/tilemap";
 import { World } from "../core/sim/world";
 import { computeView } from "../core/view";
 import { FrameStats, openedBy } from "../platform/diagnostics";
 import { Keyboard } from "../platform/keyboard";
+import type { ButtonId } from "../platform/pad-model";
 import { openStorage } from "../platform/storage";
 import { GameView } from "../render/game-view";
 import { byId, el } from "../ui/dom";
@@ -26,29 +29,32 @@ const store = new SaveStore(storage.kv, __APP_VERSION__, () => new Date().toISOS
 const view = new GameView();
 const loop = new FixedLoop();
 const stats = new FrameStats();
-const map = new TileMap(room as RoomData);
+const map = new TileMap(room as unknown as RoomData);
 
 let save: SaveData;
 let loaded = store.load(SLOT);
 let world: World;
-let mode: "title" | "play" | "pause" = "title";
+let mode: "title" | "play" | "pause" | "down" = "title";
 let bootMs = 0;
 let last = 0;
 let sinceSave = 0;
+let downSec = 0;
 
 const freshSave = (): SaveData => newSave(crypto.getRandomValues(new Uint32Array(1))[0] ?? 1);
 const boots = (): number => Number(save.world.flags.boots) || 0;
 
 function newWorld(): void {
   const at = save.run?.room === map.room.id ? save.run : undefined;
-  world = new World(map, tuning, at);
+  world = new World(map, tuning, enemies as unknown as Record<string, EnemyDef>, at);
   view.setWorld(world);
+  downSec = 0;
 }
 
 function persist(): TextKey {
   // 新しい版や壊れたセーブは、利用者が選ぶまで上書きしない
   if (loaded.status === "future") return "data.locked";
-  if (mode !== "title") save.run = { room: map.room.id, x: world.player.x, y: world.player.y };
+  if (mode === "down") save.run = null;
+  else if (mode !== "title") save.run = { room: map.room.id, x: world.player.x, y: world.player.y };
   const result = store.write(SLOT, save);
   if (result === "ok" && storage.ok) return "data.saved";
   return result === "locked" ? "data.locked" : "data.saveFailed";
@@ -75,6 +81,15 @@ function play(): void {
   mode = "play";
   screens.hide();
   setPlaying(true);
+}
+
+/** 倒れてから少し間を置いて、やり直しの画面を出す */
+function down(): void {
+  mode = "down";
+  persist();
+  newWorld();
+  setPlaying(false);
+  screens.down(play);
 }
 
 function pause(): void {
@@ -168,20 +183,23 @@ function frame(now: number): void {
     alpha = loop.advance(ms / 1000, () => {
       const stick = hud.pad.stick();
       const axis = keyboard.axis();
-      const held = (id: "jump" | "fire" | "dodge"): boolean => hud.pad.isHeld(id) || keyboard.isHeld(id);
-      const take = (id: "jump" | "fire" | "dodge"): boolean => [hud.pad.take(id), keyboard.take(id)].includes(true);
+      const held = (id: ButtonId): boolean => hud.pad.isHeld(id) || keyboard.isHeld(id);
+      const take = (id: ButtonId): boolean => [hud.pad.take(id), keyboard.take(id)].includes(true);
       const tapped = take("fire"); // 1計算より短い連打も1発として扱う
       world.step({
         x: axis.x || stick.x, y: axis.y || stick.y,
-        fire: held("fire") || tapped, jumpHeld: held("jump"), jump: take("jump"), dodge: take("dodge"),
+        fire: held("fire") || tapped, jumpHeld: held("jump"), jump: take("jump"), dodge: take("dodge"), reload: take("reload"),
       }, STEP);
+      downSec = world.alive ? 0 : downSec + STEP;
     });
     sinceSave += ms;
     if (sinceSave > 10_000) {
       sinceSave = 0;
       persist();
     }
-    hud.update(world.player.stamina);
+    const p = world.player;
+    hud.update({ hp: p.hp, hpMax: tuning.hpMax, stamina: p.stamina, ammo: p.ammo, magazine: tuning.magazine, reloading: p.reloadTime > 0, kills: world.kills });
+    if (downSec > 1.2) down();
   }
   if (!rotated()) view.render(world, alpha, ms / 1000);
 }
@@ -209,7 +227,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, boots: boots(), credits: save.credits, bootMs };
+    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, hp: p.hp, ammo: p.ammo, kills: world.kills, enemies: world.enemies.length, boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

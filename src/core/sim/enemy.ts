@@ -1,0 +1,188 @@
+import type { Rect } from "./geom";
+import type { Box, TileMap } from "./tilemap";
+import { TILE } from "./tilemap";
+
+export interface EnemyDef {
+  name: string;
+  ai: "dog" | "drone";
+  w: number; h: number; hp: number;
+  /** 弱点の四角 [x, y, 幅, 高さ]。右向き、足元の中央が原点 */
+  weak: [number, number, number, number];
+  sight: number; walk: number; speed: number;
+  /** この距離まで近づくと攻撃に移る */
+  near: number;
+  windup: number; attackSec: number; recover: number;
+  damage: number;
+  leapX?: number; leapY?: number; shotSpeed?: number;
+}
+
+/** idle 見回り → chase 追跡 → windup 予備動作 → attack 攻撃 → recover 隙 */
+export type EnemyState = "idle" | "chase" | "windup" | "attack" | "recover";
+
+export interface Enemy extends Box {
+  id: string;
+  def: EnemyDef;
+  prevX: number; prevY: number;
+  vx: number; vy: number;
+  facing: 1 | -1;
+  hp: number;
+  state: EnemyState;
+  /** 今の状態に入ってからの時間 */
+  time: number;
+  homeX: number;
+  grounded: boolean;
+  /** この攻撃をもう当てたか */
+  struck: boolean;
+  /** 撃つ方向（ドローン） */
+  aimX: number; aimY: number;
+  flash: number;
+}
+
+export interface Target { x: number; y: number; h: number; alive: boolean }
+export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number }
+
+const GRAVITY = 1700;
+/** 狙いを固定してから撃つまでの時間。見てから避けられるようにする */
+export const LOCK_SEC = 0.25;
+
+export function createEnemy(id: string, def: EnemyDef, x: number, y: number): Enemy {
+  return {
+    id, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: -1, hp: def.hp,
+    state: "idle", time: 0, homeX: x, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0,
+  };
+}
+
+export function weakRect(e: Enemy): Rect {
+  const [x, y, w, h] = e.def.weak;
+  const x0 = e.facing === 1 ? e.x + x : e.x - x - w;
+  return { x0, y0: e.y + y, x1: x0 + w, y1: e.y + y + h };
+}
+
+export function enter(e: Enemy, state: EnemyState): void {
+  e.state = state;
+  e.time = 0;
+}
+
+export function canSee(e: Enemy, t: Target, map: TileMap): boolean {
+  return t.alive && Math.hypot(t.x - e.x, t.y - e.y) < e.def.sight && !map.raycast(e.x, e.y - e.h / 2, t.x, t.y - t.h * 0.6);
+}
+
+/** 1計算分動かす。弾を撃ったときだけ、その弾を返す。 */
+export function stepEnemy(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | null {
+  e.prevX = e.x;
+  e.prevY = e.y;
+  e.time += dt;
+  e.flash = Math.max(0, e.flash - dt);
+  if (e.state === "idle" && canSee(e, t, map)) enter(e, "chase");
+  if (e.state === "chase" && !t.alive) enter(e, "idle");
+  return e.def.ai === "dog" ? stepDog(e, t, map, dt) : stepDrone(e, t, map, dt);
+}
+
+const towards = (e: Enemy, t: Target): 1 | -1 => (t.x >= e.x ? 1 : -1);
+
+/** 進む先の足元に床があるか */
+const hasFloor = (e: Enemy, dir: number, map: TileMap): boolean => {
+  const x = e.x + dir * (e.w / 2 + 4);
+  return map.tile(Math.floor(x / TILE), Math.floor((e.y + 4) / TILE)) !== ".";
+};
+
+function stepDog(e: Enemy, t: Target, map: TileMap, dt: number): null {
+  const d = e.def;
+  if (e.state === "idle") {
+    if (Math.abs(e.x - e.homeX) > 90) e.facing = e.x > e.homeX ? -1 : 1;
+    else if (e.grounded && !hasFloor(e, e.facing, map)) e.facing = e.facing === 1 ? -1 : 1;
+    e.vx = e.facing * d.walk;
+  } else if (e.state === "chase") {
+    const gap = Math.abs(t.x - e.x);
+    if (gap > 12) e.facing = towards(e, t);
+    e.vx = gap > d.near * 0.6 ? e.facing * d.speed : 0;
+    if (e.grounded && e.time > 0.3 && gap < d.near && Math.abs(t.y - e.y) < 80 && canSee(e, t, map)) enter(e, "windup");
+    else if (e.time > 1 && Math.hypot(t.x - e.x, t.y - e.y) > d.sight * 1.6) {
+      e.homeX = e.x;
+      enter(e, "idle");
+    }
+  } else if (e.state === "windup") {
+    e.vx = 0;
+    if (e.time >= d.windup) {
+      enter(e, "attack");
+      e.struck = false;
+      e.vx = e.facing * (d.leapX ?? 0);
+      e.vy = -(d.leapY ?? 0);
+      e.grounded = false;
+    }
+  } else if (e.state === "attack") {
+    if (e.time >= d.attackSec || (e.grounded && e.time > 0.1)) enter(e, "recover");
+  } else {
+    e.vx = e.grounded ? e.vx * 0.85 : e.vx;
+    if (e.time >= d.recover) enter(e, "chase");
+  }
+
+  e.vy = Math.min(480, e.vy + GRAVITY * dt);
+  if (map.moveX(e, e.vx * dt)) {
+    if (e.state === "idle") {
+      e.facing = e.facing === 1 ? -1 : 1;
+      e.homeX = e.x + e.facing * 90;
+    } else if (e.state === "chase" && e.grounded) e.vy = -400; // 低い段差は跳び越える
+  }
+  const hit = map.moveY(e, e.vy * dt, false);
+  if (hit) e.vy = 0;
+  e.grounded = hit === "floor";
+  return null;
+}
+
+function stepDrone(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | null {
+  const d = e.def;
+  let wantX = 0;
+  let wantY = Math.sin(e.time * 2) * 10;
+  let shot: EnemyShot | null = null;
+  const aim = (): void => {
+    const dx = t.x - e.x;
+    const dy = t.y - t.h * 0.55 - (e.y - e.h / 2);
+    const n = Math.hypot(dx, dy) || 1;
+    e.aimX = dx / n;
+    e.aimY = dy / n;
+    e.facing = towards(e, t);
+  };
+  if (e.state === "idle") {
+    if (Math.abs(e.x - e.homeX) > 70) e.facing = e.x > e.homeX ? -1 : 1;
+    wantX = e.facing * d.walk;
+  } else if (e.state === "chase") {
+    aim();
+    // 相手の斜め上で間合いを取る
+    const goalX = t.x - towards(e, t) * 190;
+    const goalY = t.y - 150;
+    const n = Math.max(40, Math.hypot(goalX - e.x, goalY - e.y));
+    wantX = ((goalX - e.x) / n) * d.speed;
+    wantY = ((goalY - e.y) / n) * d.speed;
+    if (e.time > 0.6 && Math.hypot(t.x - e.x, t.y - e.y) < d.near && canSee(e, t, map)) enter(e, "windup");
+    else if (e.time > 4 && Math.hypot(t.x - e.x, t.y - e.y) > d.sight * 1.6) {
+      e.homeX = e.x;
+      enter(e, "idle");
+    }
+  } else if (e.state === "windup") {
+    wantY = 0;
+    if (e.time < d.windup - LOCK_SEC) aim();
+    if (e.time >= d.windup) {
+      enter(e, "attack");
+      const v = d.shotSpeed ?? 300;
+      shot = { x: e.x + e.aimX * 24, y: e.y - e.h / 2 + e.aimY * 24, vx: e.aimX * v, vy: e.aimY * v, damage: d.damage };
+      e.vx -= e.aimX * 90;
+    }
+  } else if (e.state === "attack") {
+    if (e.time >= d.attackSec) enter(e, "recover");
+  } else if (e.time >= d.recover) enter(e, "chase");
+
+  const k = Math.min(1, dt * 4);
+  e.vx += (wantX - e.vx) * k;
+  e.vy += (wantY - e.vy) * k;
+  if (map.moveX(e, e.vx * dt)) {
+    e.vx = 0;
+    if (e.state === "idle") {
+      e.facing = e.facing === 1 ? -1 : 1;
+      e.homeX = e.x + e.facing * 70;
+    }
+  }
+  if (map.moveY(e, e.vy * dt, true)) e.vy = 0;
+  if (e.y < e.h) e.y = e.h;
+  return shot;
+}

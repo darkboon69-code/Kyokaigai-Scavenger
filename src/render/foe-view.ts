@@ -1,0 +1,84 @@
+import { Container, Graphics, Text } from "pixi.js";
+import type { Enemy } from "../core/sim/enemy";
+import { LOCK_SEC, weakRect } from "../core/sim/enemy";
+import type { World } from "../core/sim/world";
+
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** 敵の表示。素材が届くまでは、動きと弱点が分かる仮の図形で描く。 */
+export class FoeView {
+  readonly root = new Container();
+  private readonly shapes = new Graphics();
+  private readonly labels = new Map<Enemy, Text>();
+
+  constructor() {
+    this.root.addChild(this.shapes);
+  }
+
+  render(world: World, alpha: number): void {
+    const g = this.shapes.clear();
+    for (const [e, label] of this.labels) if (!world.enemies.includes(e)) {
+      label.destroy();
+      this.labels.delete(e);
+    }
+    for (const e of world.enemies) {
+      const x = Math.round(lerp(e.prevX, e.x, alpha));
+      const y = Math.round(lerp(e.prevY, e.y, alpha));
+      const warn = e.state === "windup";
+      const color = e.flash > 0 ? 0xffffff : warn ? 0xc9743a : e.def.ai === "dog" ? 0x6d5b49 : 0x5d6a70;
+      const line = { width: 2, color: warn ? 0xffd27a : 0x24211d };
+      if (e.def.ai === "dog") this.dog(g, e, x, y, color, line);
+      else this.drone(g, e, x, y, color, line, world);
+
+      const w = weakRect(e);
+      g.roundRect(w.x0 - e.x + x + 6, w.y0 - e.y + y + 6, w.x1 - w.x0 - 12, w.y1 - w.y0 - 12, 5).fill({ color: 0xe8b04c, alpha: 0.75 });
+      if (e.hp < e.def.hp) g.rect(x - 24, y - e.h - 16, 48, 5).fill(0x1c1c1c).rect(x - 23, y - e.h - 15, (46 * e.hp) / e.def.hp, 3).fill(0xd0603f);
+      if (warn) g.rect(x - 2, y - e.h - 40, 5, 13).fill(0xffd27a).rect(x - 2, y - e.h - 24, 5, 4).fill(0xffd27a);
+      if (world.target === e) this.mark(g, x, y - e.h / 2, e.w / 2 + 6, e.h / 2 + 6);
+
+      let label = this.labels.get(e);
+      if (!label) {
+        label = new Text({ text: e.id, resolution: 4, style: { fontFamily: "monospace", fontSize: 9, fill: 0xd8d4c4 } });
+        label.anchor.set(0.5, 0);
+        this.labels.set(e, label);
+        this.root.addChild(label);
+      }
+      label.position.set(x, y + 3);
+    }
+  }
+
+  private dog(g: Graphics, e: Enemy, x: number, y: number, color: number, line: { width: number; color: number }): void {
+    const f = e.facing;
+    const low = e.state === "windup" ? 10 : 0; // 飛びかかる前に身を低くする
+    const run = e.state === "attack" ? 1.2 : Math.abs(e.vx) > 5 && e.grounded ? Math.sin(e.x * 0.09) : 0;
+    for (const [lx, s] of [[-26, 1], [-18, -1], [16, -1], [24, 1]] as const)
+      g.moveTo(x + lx * f, y - 26 + low).lineTo(x + (lx + run * s * 12) * f, y - 2).stroke({ width: 7, color, cap: "round" });
+    g.moveTo(x - 32 * f, y - 40 + low).lineTo(x - 44 * f, y - 52 + low).stroke({ width: 5, color, cap: "round" });
+    g.roundRect(x - 34, y - 46 + low, 68, 24, 10).fill(color).stroke(line);
+    g.roundRect(f === 1 ? x + 18 : x - 52, y - 58 + low, 34, 26, 8).fill(color).stroke(line);
+    const mouth = e.state === "attack" ? 9 : 4;
+    g.rect(f === 1 ? x + 34 : x - 52, y - 38 + low, 18, mouth).fill(0x7a2f26);
+    g.circle(x + 40 * f, y - 48 + low, 3).fill(0xffe9b0);
+  }
+
+  private drone(g: Graphics, e: Enemy, x: number, y: number, color: number, line: { width: number; color: number }, world: World): void {
+    const f = e.facing;
+    const spin = Math.abs(Math.sin(world.time * 40)) * 26 + 6;
+    g.moveTo(x - spin, y - 46).lineTo(x + spin, y - 46).stroke({ width: 3, color: 0xb9b6a8 });
+    g.rect(x - 2, y - 46, 4, 8).fill(color);
+    g.roundRect(x - 26, y - 38, 52, 28, 9).fill(color).stroke(line);
+    g.moveTo(x - 10 * f, y - 10).quadraticCurveTo(x - 16 * f, y + 4, x - 8 * f + Math.sin(world.time * 5) * 4, y + 12).stroke({ width: 2, color: 0x3a3a36 });
+    if (e.state !== "windup") return;
+    // 狙っている線。固定されたら太くなり、そのあと弾が飛ぶ
+    const locked = e.time >= e.def.windup - LOCK_SEC;
+    const cy = y - e.h / 2;
+    const end = world.map.raycast(x, cy, x + e.aimX * 420, cy + e.aimY * 420) ?? { x: x + e.aimX * 420, y: cy + e.aimY * 420 };
+    g.moveTo(x, cy).lineTo(end.x, end.y).stroke({ width: locked ? 3 : 1, color: 0xff6b4a, alpha: locked ? 0.9 : 0.55 });
+  }
+
+  /** 自動照準が選んだ標的の枠 */
+  private mark(g: Graphics, x: number, y: number, w: number, h: number): void {
+    for (const sx of [-1, 1]) for (const sy of [-1, 1])
+      g.moveTo(x + sx * w, y + sy * (h - 9)).lineTo(x + sx * w, y + sy * h).lineTo(x + sx * (w - 9), y + sy * h).stroke({ width: 2, color: 0xf2d9a0 });
+  }
+}

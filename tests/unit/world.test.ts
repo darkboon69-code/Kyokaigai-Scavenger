@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import tuning from "../../src/data/player.json";
+import enemyDefs from "../../src/data/enemies.json";
 import testRoom from "../../src/data/room-test.json";
+import type { EnemyDef } from "../../src/core/sim/enemy";
 import type { RoomData } from "../../src/core/sim/tilemap";
 import { TILE, TileMap } from "../../src/core/sim/tilemap";
 import type { InputFrame } from "../../src/core/sim/world";
 import { NO_INPUT, World } from "../../src/core/sim/world";
 import { STEP } from "../../src/core/loop";
+
+const defs = enemyDefs as unknown as Record<string, EnemyDef>;
 
 function make(solid: string[], spawn: [number, number]): World {
   const w = new World(new TileMap({ id: "t", name: "t", spawn, solid }), tuning);
@@ -122,12 +126,12 @@ describe("地形", () => {
     expect(w.player.x).toBeLessThanOrEqual(10 * TILE);
   });
   it("でたらめな操作を長く続けても、壁に埋まらず部屋の外へ出ない", () => {
-    const w = new World(new TileMap(testRoom as RoomData), tuning);
+    const w = new World(new TileMap({ ...(testRoom as unknown as RoomData), enemies: [] }), tuning);
     let s = 12345;
     const rnd = (): number => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296;
     let input = NO_INPUT;
     for (let i = 0; i < 120_000; i++) {
-      if (i % 9 === 0) input = { x: Math.round(rnd() * 2 - 1), y: Math.round(rnd() * 2 - 1), fire: rnd() < 0.4, jumpHeld: rnd() < 0.6, jump: rnd() < 0.3, dodge: rnd() < 0.15 };
+      if (i % 9 === 0) input = { x: Math.round(rnd() * 2 - 1), y: Math.round(rnd() * 2 - 1), fire: rnd() < 0.4, jumpHeld: rnd() < 0.6, jump: rnd() < 0.3, dodge: rnd() < 0.15, reload: rnd() < 0.05 };
       w.step(input, STEP);
       if (w.map.overlaps(w.player)) throw new Error(`${i}回目に壁へ埋まりました: ${w.player.x},${w.player.y}`);
     }
@@ -205,9 +209,9 @@ describe("射撃としゃがみ", () => {
 
 describe("再開位置", () => {
   it("壁の中や部屋の外なら、出現位置に戻す", () => {
-    const map = new TileMap(testRoom as RoomData);
+    const map = new TileMap(testRoom as unknown as RoomData);
     const spawnX = (map.room.spawn[0] + 0.5) * TILE;
-    for (const at of [{ x: 10, y: 400 }, { x: -500, y: 100 }, { x: NaN, y: 100 }, { x: 200, y: 99_999 }]) expect(new World(map, tuning, at).player.x).toBe(spawnX);
-    expect(new World(map, tuning, { x: 200, y: 384 }).player.x).toBe(200);
+    for (const at of [{ x: 10, y: 400 }, { x: -500, y: 100 }, { x: NaN, y: 100 }, { x: 200, y: 99_999 }]) expect(new World(map, tuning, defs, at).player.x).toBe(spawnX);
+    expect(new World(map, tuning, defs, { x: 200, y: 384 }).player.x).toBe(200);
   });
 });

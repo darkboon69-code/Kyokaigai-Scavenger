@@ -11,6 +11,8 @@ export interface Joint {
   line: [Point, Point, Point];
   /** 頭の後ろの端。これより後ろの荷物は頭につられない */
   back: number;
+  /** 照準に合わせて傾けない姿勢 */
+  rigid?: boolean;
 }
 
 const ease = (v: number): number => {

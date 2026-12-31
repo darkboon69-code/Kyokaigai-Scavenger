@@ -6,6 +6,10 @@ export interface RoomData {
   spawn: [number, number];
   /** # 地形、= 下から抜けられる足場、. 空間 */
   solid: string[];
+  /** 全滅してから敵が再び現れるまでの秒数（テスト用の部屋だけ） */
+  respawnSec?: number;
+  /** 敵のIDと、足元のマス */
+  enemies?: { id: string; at: [number, number] }[];
 }
 
 export interface Box {

@@ -1,6 +1,6 @@
 # Kyokaigai-Scavenger
 
-『境界外スカベンジャー（仮）』— スマホ横画面・単一HTMLの探索型アクションRPG。現在はP0（操作テスト版）。
+『境界外スカベンジャー（仮）』— スマホ横画面・単一HTMLの探索型アクションRPG。現在はP1（戦闘テスト版）。
 
 - [01 企画書](docs/01_PROPOSAL.md)
 - [02 設計書](docs/02_ARCHITECTURE_DESIGN.md)

@@ -70,6 +70,16 @@ export class Screens {
     );
   }
 
+  down(retry: () => void): void {
+    this.root.replaceChildren(
+      el("div", { class: "title" },
+        el("h1", {}, t("down.title")),
+        el("p", { class: "dim" }, t("down.body")),
+        el("div", { class: "row" }, button(t("down.retry"), retry, "btn-retry", "main"), button(t("menu.toTitle"), this.act.toTitle, "btn-title")),
+      ),
+    );
+  }
+
   data(back: () => void): void {
     const msg = el("p", { class: "msg", id: "data-msg" });
     msg.setAttribute("role", "status");

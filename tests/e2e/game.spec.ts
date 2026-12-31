@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number }
+interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -114,6 +114,27 @@ test("書き出したデータを別の端末で読み込める。壊れたデ�
   await other.close();
 });
 
+test("敵を倒せて、倒れたらやり直せる", async ({ page }) => {
+  await open(page);
+  await start(page);
+  const all = (await state(page)).enemies;
+  await page.keyboard.down("d");
+  await page.keyboard.down("j");
+  await expect.poll(async () => {
+    await page.keyboard.press("Space", { delay: 250 }); // 段差を越えながら進む
+    return (await state(page)).kills;
+  }, { timeout: 20_000 }).toBeGreaterThan(0);
+  await page.keyboard.up("j");
+  // 撃たずに敵のそばで待つと、やがて倒れる
+  await expect(page.locator("#btn-retry")).toBeVisible({ timeout: 40_000 });
+  await page.keyboard.up("d");
+  await page.locator("#btn-retry").click();
+  const s = await state(page);
+  expect([s.mode, s.hp, s.enemies]).toEqual(["play", 100, all]);
+  await page.waitForTimeout(500);
+  expect((await state(page)).mode).toBe("play");
+});
+
 test("縦向きでは止まり、横に戻すと再開できる。押しっぱなしも残らない", async ({ page }) => {
   await open(page);
   await start(page);
@@ -137,7 +158,7 @@ for (const [width, height] of [[844, 390], [640, 360], [568, 320]] as const) {
     const size = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
     expect(size).toEqual([width, height]);
     await start(page);
-    for (const id of ["jump", "fire", "dodge"]) {
+    for (const id of ["jump", "fire", "dodge", "reload"]) {
       const b = await page.locator(`#pad-${id}`).boundingBox();
       expect(b && b.x + b.width <= width && b.y + b.height <= height && b.y >= 0).toBe(true);
     }

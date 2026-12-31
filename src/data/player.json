@@ -29,5 +29,14 @@
   "bulletRange": 360,
   "leanRatio": 0.25,
   "waistX": 10,
-  "waistUp": 22
+  "waistUp": 22,
+  "hpMax": 100,
+  "defense": 0,
+  "hurtSec": 0.25,
+  "safeSec": 0.9,
+  "aimOffsetMax": 25,
+  "power": 12,
+  "weakRate": 1.6,
+  "magazine": 12,
+  "reloadSec": 1.2
 }

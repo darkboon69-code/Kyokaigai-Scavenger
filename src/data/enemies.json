@@ -1,0 +1,12 @@
+{
+  "EN-R1-01": {
+    "name": "enemy.dog", "ai": "dog", "w": 88, "h": 60, "hp": 48, "weak": [18, -58, 34, 30],
+    "sight": 340, "walk": 50, "speed": 165, "near": 135,
+    "windup": 0.45, "attackSec": 0.5, "recover": 0.8, "damage": 16, "leapX": 380, "leapY": 230
+  },
+  "EN-R1-02": {
+    "name": "enemy.drone", "ai": "drone", "w": 60, "h": 46, "hp": 30, "weak": [6, -32, 26, 20],
+    "sight": 380, "walk": 30, "speed": 120, "near": 320,
+    "windup": 0.65, "attackSec": 0.15, "recover": 1.5, "damage": 10, "shotSpeed": 330
+  }
+}

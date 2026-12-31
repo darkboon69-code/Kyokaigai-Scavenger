@@ -1,5 +1,5 @@
 /** 仮想パッドの判定。DOMに触らないので単体で試験できる。 */
-export type ButtonId = "jump" | "fire" | "dodge";
+export type ButtonId = "jump" | "fire" | "dodge" | "reload";
 
 export interface PadConfig {
   buttons: { id: ButtonId; right: number; bottom: number; size: number }[];

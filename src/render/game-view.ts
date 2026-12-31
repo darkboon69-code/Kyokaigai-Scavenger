@@ -10,6 +10,7 @@ import { VIEW_H } from "../core/view";
 import { loadBitmap } from "../platform/assets";
 import type { Joint, Point } from "./bend";
 import { bendPoint } from "./bend";
+import { FoeView } from "./foe-view";
 import { choosePose } from "./pose";
 
 type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
@@ -34,6 +35,9 @@ const SUIT = "PL-A0";
 const WEAPON = "W-HG-1";
 const SIZES = new Map(manifest.map((a) => [a.id, a.size as [number, number]]));
 
+/** 火花の色、大きさ、消えるまでの時間 */
+const SPARK = { wall: [0xf2b45a, 8, 0.15], hit: [0xffe6c0, 9, 0.15], weak: [0xffc23d, 17, 0.15], dead: [0xd9cdb4, 46, 0.35] } as const;
+
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export class GameView {
@@ -43,6 +47,7 @@ export class GameView {
   private readonly world = new Container();
   private readonly hero = new Container();
   private readonly shots = new Graphics();
+  private readonly foes = new FoeView();
   private readonly parts = {
     far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), gun: new Sprite(), near: new Sprite(),
   };
@@ -137,7 +142,8 @@ export class GameView {
         if (map.tile(c, r - 1) !== "#") edges.rect(c * TILE, r * TILE, TILE, 3).fill(0x9aa197);
       } else if (kind === "=") edges.rect(c * TILE, r * TILE, TILE, 6).fill(0x8c5a3a).rect(c * TILE, r * TILE, TILE, 2).fill(0xc08a5a);
     }
-    this.world.addChild(edges, this.hero, this.shots);
+    this.world.addChild(edges, this.foes.root, this.hero, this.shots);
+    for (const e of world.enemies) if (!this.textures.has(e.id)) this.missing.add(e.id);
     this.camX = NaN;
   }
 
@@ -147,29 +153,35 @@ export class GameView {
     const py = lerp(p.prevY, p.y, alpha);
     this.shots.clear();
     this.follow(world, px, py, dt);
+    this.foes.render(world, alpha);
     this.drawHero(world, Math.round(px), Math.round(py));
 
     for (const b of world.bullets) {
       const x = lerp(b.prevX, b.x, alpha);
       const y = lerp(b.prevY, b.y, alpha);
       const n = Math.hypot(b.vx, b.vy);
-      this.shots.moveTo(x - (b.vx / n) * 10, y - (b.vy / n) * 10).lineTo(x, y).stroke({ width: 2, color: 0xffe0a0 });
+      this.shots.moveTo(x - (b.vx / n) * 10, y - (b.vy / n) * 10).lineTo(x, y).stroke(b.hostile ? { width: 5, color: 0xff6b4a, cap: "round" } : { width: 2, color: 0xffe0a0 });
     }
-    for (const s of world.sparks) this.shots.circle(Math.round(s.x), Math.round(s.y), 2 + (0.15 - s.time) * 40).fill({ color: 0xf2b45a, alpha: s.time / 0.15 });
+    for (const s of world.sparks) {
+      const [color, size, life] = SPARK[s.kind];
+      const t = 1 - s.time / life;
+      this.shots.circle(Math.round(s.x), Math.round(s.y), size * (0.3 + t * 0.7)).fill({ color, alpha: 1 - t });
+    }
     this.app.render();
   }
 
   private follow(world: World, px: number, py: number, dt: number): void {
     const maxX = Math.max(0, world.map.width - this.width);
     const maxY = Math.max(0, world.map.height - VIEW_H);
-    const tx = Math.max(0, Math.min(maxX, px + world.player.facing * 60 - this.width / 2));
+    const tx = Math.max(0, Math.min(maxX, px + world.player.facing * 130 - this.width / 2));
     const ty = Math.max(0, Math.min(maxY, py - 235));
     if (Number.isNaN(this.camX)) {
       this.camX = tx;
       this.camY = ty;
     }
     const k = 1 - Math.exp(-dt * 5);
-    this.camX += (tx - this.camX) * k;
+    // 前を広く見せる。振り向いたときに画面が急に流れないよう、横はゆっくり追う
+    this.camX += (tx - this.camX) * (1 - Math.exp(-dt * 3.5));
     this.camY += (ty - this.camY) * k;
     const x = Math.round(this.camX);
     const y = Math.round(this.camY);
@@ -211,14 +223,17 @@ export class GameView {
     const { far, body, gun, near } = this.parts;
     this.hero.position.set(x, y);
     this.hero.scale.x = p.facing;
-    body.alpha = world.invincible ? 0.75 : 1;
+    // 傷を受けた直後は点滅し、続けて当たらないことを示す
+    const blink = world.alive && p.safeTime > 0 && Math.floor(p.safeTime * 14) % 2 === 0;
+    this.hero.alpha = blink ? 0.6 : world.invincible ? 0.75 : 1;
+    body.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
     const name = `${SUIT}-${pose.frame}`;
     const j = JOINTS[name];
     for (const s of [far, gun, near]) s.visible = pose.arms && !!j;
     if (!pose.arms || !j) return this.putBody(name, undefined, 0);
 
     // 腰から上を照準の側へ傾け、頭はさらに同じだけ向ける
-    const lean = p.aim * world.tune.leanRatio;
+    const lean = j.rigid ? 0 : p.aim * world.tune.leanRatio;
     this.putBody(name, j, lean);
     const shoulder = bendPoint(j, [0, j.shoulder], lean);
     const hand = suit.hand.near1 as Point;

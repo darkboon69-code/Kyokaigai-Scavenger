@@ -147,7 +147,7 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
     const point = ([px, py]) => [px * k, sy + py * k].map((v) => Math.round(v * 10) / 10);
     joints[`${suit}-${name}`] = {
       shoulder: Math.round(sy * 10) / 10, waist: point([PIVOT.waist[0], Math.min(joint.cut, PIVOT.waist[1])]),
-      neck: point(PIVOT.neck), line: joint.neck.map(point), back: Math.round(joint.back * k * 10) / 10,
+      neck: point(PIVOT.neck), line: joint.neck.map(point), back: Math.round(joint.back * k * 10) / 10, ...(joint.rigid ? { rigid: true } : {}),
     };
   };
   const body = (name, cell, at, deg = 0, joint = null) => {

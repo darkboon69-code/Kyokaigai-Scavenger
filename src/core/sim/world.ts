@@ -1,3 +1,7 @@
+import { angleTo, assist, pickTarget } from "./aim";
+import type { Enemy, EnemyDef } from "./enemy";
+import { createEnemy, enter, stepEnemy, weakRect } from "./enemy";
+import { rectOf, segmentRect, touches } from "./geom";
 import type { Box, TileMap } from "./tilemap";
 import { TILE } from "./tilemap";
 
@@ -14,6 +18,12 @@ export interface PlayerTuning {
   leanRatio: number; waistX: number; waistUp: number;
   shoulderStand: number; shoulderCrouch: number; muzzleReach: number; muzzleRise: number;
   fireRate: number; bulletSpeed: number; bulletRange: number;
+  hpMax: number; defense: number;
+  /** ひるむ時間と、続けて傷を受けない時間 */
+  hurtSec: number; safeSec: number;
+  /** 標的を狙っているときに、上下へずらせる角度 */
+  aimOffsetMax: number;
+  power: number; weakRate: number; magazine: number; reloadSec: number;
 }
 
 export interface InputFrame {
@@ -25,9 +35,10 @@ export interface InputFrame {
   /** このフレームで新しく押されたか */
   jump: boolean;
   dodge: boolean;
+  reload: boolean;
 }
 
-export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false };
+export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false };
 
 export interface Player extends Box {
   prevX: number; prevY: number;
@@ -42,12 +53,14 @@ export interface Player extends Box {
   dropTimer: number;
   dodgeTime: number; dodgeDir: 1 | -1; backstep: boolean;
   fireCooldown: number;
+  hp: number; hurtTime: number; safeTime: number;
+  ammo: number; reloadTime: number;
   /** 見た目用の経過時間 */
   runTime: number; stateTime: number; landTime: number; flashTime: number;
 }
 
-export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number }
-export interface Spark { x: number; y: number; time: number }
+export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean }
+export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" }
 
 const approach = (v: number, to: number, by: number): number =>
   v < to ? Math.min(to, v + by) : Math.max(to, v - by);
@@ -64,10 +77,14 @@ export class World {
   sparks: Spark[] = [];
   time = 0;
   shots = 0;
+  kills = 0;
+  enemies: Enemy[] = [];
+  target: Enemy | null = null;
+  private emptySec = 0;
   private readonly gravity: number;
   private readonly jumpSpeed: number;
 
-  constructor(readonly map: TileMap, readonly tune: PlayerTuning, at?: { x: number; y: number }) {
+  constructor(readonly map: TileMap, readonly tune: PlayerTuning, private readonly defs: Record<string, EnemyDef> = {}, at?: { x: number; y: number }) {
     this.gravity = (2 * tune.jumpHeight) / tune.jumpApexSec ** 2;
     this.jumpSpeed = (2 * tune.jumpHeight) / tune.jumpApexSec;
     const spawn = { x: (map.room.spawn[0] + 0.5) * TILE, y: map.room.spawn[1] * TILE };
@@ -80,7 +97,21 @@ export class World {
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
       dodgeTime: 0, dodgeDir: 1, backstep: false, fireCooldown: 0,
       runTime: 0, stateTime: 0, landTime: 0, flashTime: 0,
+      hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reloadTime: 0,
     };
+    this.spawnEnemies();
+  }
+
+  private spawnEnemies(): void {
+    for (const e of this.map.room.enemies ?? []) {
+      const def = this.defs[e.id];
+      if (!def) throw new Error(`敵の定義がありません: ${e.id}`);
+      this.enemies.push(createEnemy(e.id, def, (e.at[0] + 0.5) * TILE, e.at[1] * TILE));
+    }
+  }
+
+  get alive(): boolean {
+    return this.player.hp > 0;
   }
 
   get dodging(): boolean {
@@ -101,12 +132,13 @@ export class World {
 
   step(input: InputFrame, dt: number): void {
     this.time += dt;
+    if (!this.alive) input = NO_INPUT;
     const p = this.player;
     const k = this.tune;
     p.prevX = p.x;
     p.prevY = p.y;
     p.stateTime += dt;
-    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime"] as const)
+    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime"] as const)
       p[key] = p[key] - dt > 1e-9 ? p[key] - dt : 0; // 小数の誤差で1回余分に続くのを防ぐ
     if (input.jump) p.jumpBuffer = k.bufferSec;
     if (input.dodge) p.dodgeBuffer = k.bufferSec;
@@ -117,7 +149,9 @@ export class World {
     this.updateDodge(input);
     this.updateMove(input, dt);
     this.updateAim(input, dt);
+    this.updateReload(input, dt);
     this.updateFire(input);
+    this.updateEnemies(dt);
     this.updateShots(dt);
   }
 
@@ -141,7 +175,7 @@ export class World {
   private updateDodge(input: InputFrame): void {
     const p = this.player;
     const k = this.tune;
-    if (p.dodgeBuffer <= 0 || this.dodging || !p.grounded || p.stamina < k.dodgeCost) return;
+    if (p.dodgeBuffer <= 0 || this.dodging || !p.grounded || p.hurtTime > 0 || p.stamina < k.dodgeCost) return;
     this.setCrouch(false);
     if (p.crouching) return;
     p.dodgeBuffer = 0;
@@ -156,7 +190,9 @@ export class World {
   private updateMove(input: InputFrame, dt: number): void {
     const p = this.player;
     const k = this.tune;
-    if (this.dodging) {
+    if (p.hurtTime > 0) {
+      p.vx = approach(p.vx, 0, k.accelGround * 0.4 * dt);
+    } else if (this.dodging) {
       p.vx = (p.dodgeDir * k.dodgeDistance) / k.dodgeSec;
     } else {
       const want = p.crouching || Math.abs(input.x) < 0.2 ? 0 : Math.sign(input.x) * k.runSpeed;
@@ -166,7 +202,7 @@ export class World {
       if (Math.abs(input.x) >= 0.2) p.facing = input.x > 0 ? 1 : -1; // しゃがみ撃ちでも向きは変えられる
     }
 
-    if (p.jumpBuffer > 0 && !this.dodging) {
+    if (p.jumpBuffer > 0 && !this.dodging && p.hurtTime <= 0) {
       const g = this.map.ground(p);
       if (p.grounded && g.thin && input.y > 0.6) {
         p.jumpBuffer = 0;
@@ -203,19 +239,33 @@ export class World {
   private updateAim(input: InputFrame, dt: number): void {
     const p = this.player;
     const k = this.tune;
+    const before = this.target;
     // スティックの角度をそのまま狙う角度にする。走りながらの小さな傾きでは動かさない
     const stick = Math.hypot(input.x, input.y) < 0.3 ? 0 : (Math.atan2(-input.y, Math.abs(input.x)) * 180) / Math.PI;
     const size = Math.abs(stick);
     const bent = size < 45 ? Math.max(0, ((size - k.aimDead) * 45) / (45 - k.aimDead)) : Math.min(size, k.aimMaxDeg);
     // しゃがみは下を押し続ける姿勢なので、下向きには狙わず水平に撃つ
-    const want = !input.fire || (p.crouching && stick < 0) ? 0 : Math.sign(stick) * bent;
+    let want = !input.fire || (p.crouching && stick < 0) ? 0 : Math.sign(stick) * bent;
+    this.target = null;
+    if (input.fire && !this.dodging) {
+      const from = this.shoulder();
+      const side = Math.abs(input.x) < 0.2 ? p.facing : input.x > 0 ? 1 : -1;
+      const tilt = bent === 0 || (p.crouching && stick < 0) ? null : want;
+      this.target = pickTarget({ ...from, range: k.bulletRange, maxDeg: k.aimMaxDeg, side, stick: tilt, current: before }, this.enemies, this.map);
+      if (this.target) {
+        p.facing = this.target.x >= p.x ? 1 : -1; // 後ろの敵を撃つときは、向き直って後ずさりする
+        const at = this.shoulder();
+        want = Math.max(-k.aimMaxDeg, Math.min(k.aimMaxDeg, assist(angleTo(at.x, at.y, this.target), tilt, k.aimOffsetMax)));
+      }
+    }
     p.aim = approach(p.aim, want, (k.aimMaxDeg / k.aimReturnSec) * dt);
   }
 
   private updateFire(input: InputFrame): void {
     const p = this.player;
     const k = this.tune;
-    if (!input.fire || p.fireCooldown > 0 || this.dodging) return;
+    if (!input.fire || p.fireCooldown > 0 || this.dodging || p.hurtTime > 0 || p.reloadTime > 0 || p.ammo <= 0) return;
+    p.ammo--;
     p.fireCooldown = 1 / k.fireRate;
     p.flashTime = 0.06;
     this.shots++;
@@ -226,13 +276,85 @@ export class World {
     const [mx, my] = turnUp(k.muzzleReach, -k.muzzleRise, p.aim);
     const x = s.x + mx * p.facing;
     const y = s.y + my;
-    // 銃口が壁の中なら、その場で当たったことにする
+    // 銃口より近い敵や壁には、その場で当てる
     const blocked = this.map.raycast(s.x, s.y, x, y);
+    if (this.hitEnemy(s.x, s.y, blocked?.x ?? x, blocked?.y ?? y, k.power)) return;
     if (blocked) {
-      this.sparks.push({ ...blocked, time: 0.15 });
+      this.sparks.push({ ...blocked, time: 0.15, kind: "wall" });
       return;
     }
-    this.bullets.push({ x, y, prevX: x, prevY: y, vx: dx * k.bulletSpeed, vy: dy * k.bulletSpeed, left: k.bulletRange });
+    this.bullets.push({ x, y, prevX: x, prevY: y, vx: dx * k.bulletSpeed, vy: dy * k.bulletSpeed, left: k.bulletRange, damage: k.power, hostile: false });
+  }
+
+  private updateReload(input: InputFrame, dt: number): void {
+    const p = this.player;
+    const k = this.tune;
+    if (p.reloadTime > 0) {
+      p.reloadTime -= dt;
+      if (p.reloadTime > 1e-9) return;
+      p.reloadTime = 0;
+      p.ammo = k.magazine;
+    } else if (this.alive && (p.ammo <= 0 || (input.reload && p.ammo < k.magazine))) p.reloadTime = k.reloadSec;
+  }
+
+  /** 線分に最初に当たる敵へ傷を与える。弱点は体の内側にあるので、通り道が弱点を通れば弱点とみなす。 */
+  private hitEnemy(x0: number, y0: number, x1: number, y1: number, power: number): boolean {
+    let first: Enemy | null = null;
+    let at = Infinity;
+    for (const e of this.enemies) {
+      const t = segmentRect(x0, y0, x1, y1, rectOf(e));
+      if (t !== null && t < at) {
+        at = t;
+        first = e;
+      }
+    }
+    if (!first) return false;
+    const n = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const ex = x0 + ((x1 - x0) / n) * (n * at + first.w);
+    const ey = y0 + ((y1 - y0) / n) * (n * at + first.w);
+    const weak = segmentRect(x0, y0, ex, ey, weakRect(first)) !== null;
+    this.damageEnemy(first, power * (weak ? this.tune.weakRate : 1));
+    this.sparks.push({ x: x0 + (x1 - x0) * at, y: y0 + (y1 - y0) * at, time: 0.15, kind: weak ? "weak" : "hit" });
+    return true;
+  }
+
+  private damageEnemy(e: Enemy, amount: number): void {
+    e.hp -= amount;
+    e.flash = 0.08;
+    if (e.state === "idle") {
+      e.facing = this.player.x >= e.x ? 1 : -1;
+      enter(e, "chase");
+    }
+    if (e.hp > 0) return;
+    this.kills++;
+    this.enemies = this.enemies.filter((o) => o !== e);
+    if (this.target === e) this.target = null;
+    this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.35, kind: "dead" });
+  }
+
+  /** 無敵の間は false。from は攻撃が来た位置 */
+  hurt(damage: number, fromX: number): boolean {
+    const p = this.player;
+    const k = this.tune;
+    if (!this.alive || this.invincible || p.safeTime > 0) return false;
+    p.hp = Math.max(0, p.hp - Math.round((damage * 100) / (100 + k.defense)));
+    p.hurtTime = k.hurtSec;
+    p.safeTime = k.safeSec;
+    p.dodgeTime = 0;
+    p.vx = (p.x >= fromX ? 1 : -1) * 190;
+    return true;
+  }
+
+  private updateEnemies(dt: number): void {
+    const p = this.player;
+    const wait = this.map.room.respawnSec;
+    this.emptySec = wait && this.enemies.length === 0 ? this.emptySec + dt : 0;
+    if (wait && this.emptySec > wait) this.spawnEnemies();
+    for (const e of this.enemies) {
+      const shot = stepEnemy(e, { x: p.x, y: p.y, h: p.h, alive: this.alive }, this.map, dt);
+      if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true });
+      if (e.def.ai === "dog" && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
+    }
   }
 
   private updateShots(dt: number): void {
@@ -243,8 +365,14 @@ export class World {
       const nx = b.x + b.vx * dt;
       const ny = b.y + b.vy * dt;
       const hit = this.map.raycast(b.x, b.y, nx, ny);
+      const ex = hit?.x ?? nx;
+      const ey = hit?.y ?? ny;
+      if (b.hostile) {
+        // 回避や無敵の間は、弾が体を通り抜ける
+        if (segmentRect(b.x, b.y, ex, ey, rectOf(this.player)) !== null && this.hurt(b.damage, b.x - b.vx)) return false;
+      } else if (this.hitEnemy(b.x, b.y, ex, ey, b.damage)) return false;
       if (hit) {
-        this.sparks.push({ ...hit, time: 0.15 });
+        this.sparks.push({ ...hit, time: 0.15, kind: "wall" });
         return false;
       }
       b.x = nx;

@@ -10,6 +10,8 @@ export interface Pose {
 export function choosePose(world: World, runMs: number[]): Pose {
   const p = world.player;
   const k = world.tune;
+  if (!world.alive) return { frame: "ROL.7", arms: false };
+  if (p.hurtTime > 0) return { frame: "ACT.7", arms: true };
   if (world.dodging) {
     if (p.backstep) return { frame: "ACT.3", arms: true };
     const i = Math.min(3, Math.floor((1 - p.dodgeTime / k.dodgeSec) * 4));
@@ -21,6 +23,7 @@ export function choosePose(world: World, runMs: number[]): Pose {
     let ms = (p.runTime * 1000) % runMs.reduce((a, b) => a + b, 0);
     let i = 0;
     while (i < runMs.length - 1 && ms >= (runMs[i] ?? 0)) ms -= runMs[i++] ?? 0;
+    if (p.vx * p.facing < 0) i = runMs.length - 1 - i; // 後ずさりは逆回し
     return { frame: `RUN.${String(i).padStart(2, "0")}`, arms: true };
   }
   if (p.landTime > 0) return { frame: "ACT.4", arms: true };

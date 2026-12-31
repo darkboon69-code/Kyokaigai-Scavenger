@@ -1,6 +1,6 @@
 import type { ButtonId } from "./pad-model";
 
-const BUTTONS: Record<string, ButtonId> = { Space: "jump", KeyJ: "fire", KeyK: "dodge" };
+const BUTTONS: Record<string, ButtonId> = { Space: "jump", KeyJ: "fire", KeyK: "dodge", KeyR: "reload" };
 const AXES: Record<string, [number, number]> = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],

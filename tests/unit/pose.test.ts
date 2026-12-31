@@ -13,7 +13,7 @@ import { choosePose } from "../../src/render/pose";
 describe("走りの絵", () => {
   const ms = atlas.suits["PL-A0"].runMs;
   it("1周で12コマを順番に使い、どのコマも画像にある", () => {
-    const w = new World(new TileMap(testRoom as RoomData), tuning);
+    const w = new World(new TileMap({ ...(testRoom as unknown as RoomData), enemies: [] }), tuning);
     w.player.grounded = true;
     const seen: string[] = [];
     for (let t = 1; t < ms.reduce((a, b) => a + b, 0); t += 5) {
@@ -41,6 +41,7 @@ describe("体の傾き", () => {
     const bad: string[] = [];
     let checked = 0;
     for (const [name, joint] of Object.entries(atlas.joints) as unknown as [string, Joint][]) {
+      if (joint.rigid) continue;
       const [fx = 0, fy = 0, w = 0, h = 0, ox = 0, oy = 0] = frames[name] ?? [];
       for (let py = 0; py < h; py += 4) for (let px = 0; px < w; px += 4) {
         if ((data[((fy + py) * info.width + fx + px) * 4 + 3] ?? 0) < 128) continue;

@@ -1,7 +1,9 @@
+import type { Volumes } from "../audio/engine";
 import type { SaveData } from "../core/save/schema";
 import type { LoadResult } from "../core/save/store";
 import { button, byId, el } from "./dom";
 import { itemIcon } from "./icons";
+import { soundPanel } from "./sound-panel";
 import type { TextKey } from "./text";
 import { t } from "./text";
 
@@ -17,6 +19,8 @@ export interface ScreenActions {
   adopt(data: SaveData): TextKey;
   reset(): TextKey;
   diagnostics(): [string, string][];
+  volumes(): Volumes;
+  setVolumes(v: Volumes): void;
 }
 
 export class Screens {
@@ -49,6 +53,7 @@ export class Screens {
         el("div", { class: "row" },
           button(t(state.status === "ok" && info.boots > 1 ? "title.continue" : "title.start"), this.act.start, "btn-start", "main"),
           button(t("title.data"), () => this.data(this.act.toTitle), "btn-data"),
+          button(t("menu.sound"), () => this.sound(back), "btn-sound"),
           button(t("title.diag"), () => this.diag(back), "btn-diag"),
         ),
         el("p", { class: "dim", id: "save-info" }, state.status === "ok" ? t("title.boots", { n: info.boots, time }) : t("title.noSave")),
@@ -57,12 +62,17 @@ export class Screens {
     );
   }
 
+  private sound(back: () => void): void {
+    this.root.replaceChildren(soundPanel(this.act.volumes(), (v) => this.act.setVolumes(v), back));
+  }
+
   pause(): void {
     this.root.replaceChildren(
       el("div", { class: "panel" },
         el("h2", {}, t("menu.pause")),
         el("div", { class: "row" },
           button(t("menu.resume"), this.act.resume, "btn-resume", "main"),
+          button(t("menu.sound"), () => this.sound(() => this.pause()), "btn-sound"),
           button(t("title.data"), () => this.data(() => this.pause()), "btn-data"),
           button(t("title.diag"), () => this.diag(() => this.pause()), "btn-diag"),
           button(t("menu.toTitle"), this.act.toTitle, "btn-title"),

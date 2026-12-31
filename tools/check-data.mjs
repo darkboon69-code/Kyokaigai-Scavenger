@@ -82,6 +82,16 @@ for (const id of Object.keys(eco.ammo.items)) need(id in items, `economy.json: �
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);
 for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "NP-SIS"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
 
+// 音：出来事に割り当てた音がすべてあるか。世界が出す出来事に、割り当て漏れがないか
+const sounds = Object.keys(json("assets/sounds.json"));
+const sound = json("src/data/sound.json");
+const sounded = (s, who) => need(sounds.includes(s) || sounds.includes(`${s}.0`), `sound.json: ${who} の音 ${s} がありません`);
+for (const [id, list] of Object.entries(sound.cues)) for (const l of list) sounded(l.s, id);
+for (const a of sound.ambient) sounded(a.s, "環境音");
+for (const [head, s] of sound.ui) sounded(s, `ボタン ${head}`);
+for (const m of Object.values(json("src/data/melee.json"))) for (const id of [`swing.${m.swish}`, `flesh.${m.blow}`]) need(id in sound.cues, `sound.json: ${id} がありません`);
+for (const [, id] of readFileSync("src/core/sim/world.ts", "utf8").matchAll(/this\.cue\("([a-z.]+)"/g)) need(id in sound.cues, `sound.json: ${id} がありません`);
+
 const atlas = json("assets/player.json");
 for (const suit of Object.keys(atlas.suits)) {
   const has = (n) => need(atlas.frames[n], `${n} がありません`);
@@ -99,7 +109,7 @@ for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {
   need(id in foes, `foes.json: ${id} の定義がありません`);
   for (let i = 0; i < 8; i++) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
 }
-for (const f of ["player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "TL-R1-GND.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
+for (const f of ["player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "TL-R1-GND.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`データ検査 OK（素材 ${assets.length} 件、文言 ${Object.keys(texts).length} 件）`);

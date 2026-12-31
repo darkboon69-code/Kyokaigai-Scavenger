@@ -47,6 +47,8 @@ export interface MeleeDef {
   sec: number; from: number; to: number;
   /** 肩からの届く長さと、当たる角度の幅 */
   reach: number; arc: number;
+  /** 振る音の重さと、肉に当たった音 */
+  swish: "light" | "mid" | "heavy"; blow: "blade" | "blunt" | "heavy";
   /** 押す速さと、1回でたまるよろめき（1でよろめく） */
   push: number; stun: number;
   price: number;
@@ -73,6 +75,14 @@ export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; 
 
 /** 画面側に知らせる出来事 */
 export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom"; item: string }
+
+/** 音を鳴らすための出来事。1計算ごとに作り直す。v は強さ */
+export interface Cue { id: string; x: number; y: number; v: number }
+
+/** 走りで片足が着く間隔（runTime の秒）。絵の12コマで2歩 */
+export const STEP_SEC = 0.348;
+/** 犬の足音の間隔（px） */
+const DOG_STEP = 40;
 
 export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, heal: false, swap: false };
 
@@ -135,6 +145,7 @@ export class World {
   /** 覚えた探索スキル */
   readonly skills: Set<string>;
   events: WorldEvent[] = [];
+  cues: Cue[] = [];
   /** 今の一振りで当てた敵 */
   private readonly struck = new Set<Enemy>();
   /** 前の計算で、下を押していたか */
@@ -210,7 +221,17 @@ export class World {
     return { x: p.x + (k.waistX + dx) * p.facing, y: p.y - (p.crouching ? k.shoulderCrouch : k.shoulderStand) + k.waistUp + dy };
   }
 
+  private cue(id: string, at: { x: number; y: number } = this.player, v = 1): void {
+    this.cues.push({ id, x: at.x, y: at.y, v });
+  }
+
+  /** 足元の材質 */
+  private get floor(): string {
+    return this.map.ground(this.player).thin ? "metal" : "stone";
+  }
+
   step(input: InputFrame, dt: number): void {
+    this.cues = [];
     this.time += dt;
     if (!this.alive) input = NO_INPUT;
     const p = this.player;
@@ -259,6 +280,7 @@ export class World {
     if (on === p.crouching) return;
     if (!on && !this.canStand()) return;
     p.crouching = on;
+    if (p.grounded) this.cue("crouch");
     p.h = on ? this.tune.crouchH : this.tune.standH;
   }
 
@@ -284,6 +306,7 @@ export class World {
       p.dodgeBuffer = 0;
       p.stamina -= k.dodgeCost;
       this.slide(Math.abs(input.x) < 0.2 ? p.facing : input.x > 0 ? 1 : -1, k.slideSec);
+      this.cue("slide");
       return;
     }
     this.setCrouch(false);
@@ -294,6 +317,7 @@ export class World {
     p.stateTime = 0;
     p.backstep = Math.abs(input.x) < 0.3;
     if (!p.backstep) p.facing = input.x > 0 ? 1 : -1;
+    this.cue(p.backstep ? "backstep" : "roll");
     p.dodgeDir = p.backstep ? (p.facing === 1 ? -1 : 1) : p.facing;
   }
 
@@ -319,6 +343,7 @@ export class World {
       if (p.grounded && g.thin && input.y > 0.6) {
         p.jumpBuffer = 0;
         p.coyote = 0;
+        this.cue("crouch");
         p.dropTimer = 0.2;
         p.grounded = false;
       } else if (p.coyote > 0) {
@@ -327,6 +352,7 @@ export class World {
           p.jumpBuffer = 0;
           p.coyote = 0;
           p.vy = -this.jumpSpeed;
+          this.cue("jump");
           p.grounded = false;
           p.stateTime = 0;
         }
@@ -346,8 +372,15 @@ export class World {
     const was = p.grounded;
     if (hit) p.vy = 0;
     p.grounded = hit === "floor";
-    if (p.grounded && !was) p.landTime = 0.12;
-    if (p.grounded && Math.abs(p.vx) > 20 && !this.dodging) p.runTime += (dt * Math.abs(p.vx)) / k.runSpeed;
+    if (p.grounded && !was) {
+      p.landTime = 0.12;
+      if (v0 > 90) this.cue(`land.${this.floor}`, p, Math.min(1, v0 / k.maxFall));
+    }
+    if (p.grounded && Math.abs(p.vx) > 20 && !this.dodging) {
+      const ran = p.runTime;
+      p.runTime += (dt * Math.abs(p.vx)) / k.runSpeed;
+      if (ran === 0 || Math.floor(p.runTime / STEP_SEC) > Math.floor(ran / STEP_SEC)) this.cue(`step.${this.floor}`);
+    }
     else p.runTime = 0;
   }
 
@@ -393,6 +426,7 @@ export class World {
     if (!this.tune.melee || p.swing > 0 || !this.alive) return;
     const empty = p.mode === "gun" && input.fire && this.rounds === 0;
     if (!input.swap && !empty) return;
+    this.cue(empty ? "dry" : "swap");
     p.mode = p.mode === "gun" ? "melee" : "gun";
     p.reloadTime = 0;
     this.swingWait = 0;
@@ -408,6 +442,7 @@ export class World {
     if (this.dodging || p.hurtTime > 0 || !this.alive) p.swing = 0;
     else if ((input.fire || this.swingWait > 0) && p.swing <= 0 && p.fireCooldown <= 0) {
       p.swing = m.sec;
+      this.cue(`swing.${m.swish}`);
       this.swingWait = 0;
       this.struck.clear();
     }
@@ -425,6 +460,7 @@ export class World {
       if (d > m.reach || (d > 12 && off > m.arc / 2) || this.map.raycast(s.x, s.y, x, y)) continue;
       this.struck.add(e);
       this.sparks.push({ x, y: Math.min(y + 8, r.y1), time: 0.15, kind: "hit" });
+      this.cue(e.def.ai === "dog" ? `flesh.${m.blow}` : "metal.hit", e);
       this.damageEnemy(e, this.tune.power * m.ratio);
       e.stun += m.stun;
       this.map.moveX(e, p.facing * m.push * 0.06);
@@ -443,6 +479,7 @@ export class World {
     p.fireCooldown = 1 / k.fireRate;
     p.flashTime = 0.06;
     this.shots++;
+    this.cue("shot");
     const rad = (p.aim * Math.PI) / 180;
     const dx = Math.cos(rad) * p.facing;
     const dy = -Math.sin(rad);
@@ -455,6 +492,7 @@ export class World {
     if (this.hitEnemy(s.x, s.y, blocked?.x ?? x, blocked?.y ?? y, k.power)) return;
     if (blocked) {
       this.sparks.push({ ...blocked, time: 0.15, kind: "wall" });
+      this.cue("bullet.stone", blocked);
       return;
     }
     this.bullets.push({ x, y, prevX: x, prevY: y, vx: dx * k.bulletSpeed, vy: dy * k.bulletSpeed, left: k.bulletRange, damage: k.power, hostile: false });
@@ -579,6 +617,7 @@ export class World {
     const ex = x0 + ((x1 - x0) / n) * (n * at + first.w);
     const ey = y0 + ((y1 - y0) / n) * (n * at + first.w);
     const weak = segmentRect(x0, y0, ex, ey, weakRect(first)) !== null;
+    this.cue(first.def.ai === "dog" ? "bullet.flesh" : "bullet.metal", first, weak ? 1.3 : 1);
     this.damageEnemy(first, power * (weak ? this.tune.weakRate : 1));
     this.sparks.push({ x: x0 + (x1 - x0) * at, y: y0 + (y1 - y0) * at, time: 0.15, kind: weak ? "weak" : "hit" });
     return true;
@@ -591,7 +630,11 @@ export class World {
       e.facing = this.player.x >= e.x ? 1 : -1;
       enter(e, "chase");
     }
-    if (e.hp > 0) return;
+    if (e.hp > 0) {
+      if (e.def.ai === "dog") this.cue("dog.yelp", e);
+      return;
+    }
+    this.cue(`${e.def.ai}.die`, e);
     this.kills++;
     this.enemies = this.enemies.filter((o) => o !== e);
     if (this.target === e) this.target = null;
@@ -606,6 +649,7 @@ export class World {
     const k = this.tune;
     if (!this.alive || this.invincible || p.safeTime > 0) return false;
     p.hp = Math.max(0, p.hp - Math.round((damage * 100) / (100 + k.defense)));
+    this.cue(this.alive ? "hurt" : "die");
     p.hurtTime = k.hurtSec;
     p.safeTime = k.safeSec;
     p.dodgeTime = 0;
@@ -628,7 +672,10 @@ export class World {
     this.emptySec = wait && this.enemies.length === 0 ? this.emptySec + dt : 0;
     if (wait && this.emptySec > wait) this.spawnEnemies();
     for (const e of this.enemies) {
+      const { state, x } = e;
       const shot = stepEnemy(e, { x: p.x, y: p.y, h: p.h, alive }, this.map, dt);
+      if (e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(`${e.def.ai}.${e.state}`, e);
+      if (e.def.ai === "dog" && e.grounded && Math.floor(e.x / DOG_STEP) !== Math.floor(x / DOG_STEP)) this.cue("dog.step", e);
       if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true });
       if (e.def.ai === "dog" && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
     }
@@ -650,6 +697,7 @@ export class World {
       } else if (this.hitEnemy(b.x, b.y, ex, ey, b.damage)) return false;
       if (hit) {
         this.sparks.push({ ...hit, time: 0.15, kind: "wall" });
+        this.cue("bullet.stone", hit);
         return false;
       }
       b.x = nx;

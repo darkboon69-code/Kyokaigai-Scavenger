@@ -1,0 +1,225 @@
+import data from "../data/sound.json";
+import type { Enemy } from "../core/sim/enemy";
+import { TILE } from "../core/sim/tilemap";
+import type { Cue, World } from "../core/sim/world";
+import type { AudioEngine, Loop } from "./engine";
+
+interface Layer { s: string; v: number; r?: number; p?: number; d?: number; e?: number }
+interface Ambient { s: string; every: [number, number]; v: number; near?: boolean }
+const CUES = data.cues as unknown as Record<string, Layer[]>;
+const AMBIENT = data.ambient as unknown as Ambient[];
+const UI = data.ui as unknown as [string, string, number][];
+
+/** 半分の大きさになる距離（px） */
+const HALF = 300;
+/** 装填の動きの、何割で何の音がするか（render/reload.ts の動きに合わせる） */
+export const RELOAD_SOUNDS: [number, string][] = [[0.166, "rel.out"], [0.4, "rel.drop"], [0.36, "rel.pouch"], [0.7, "rel.in"], [0.83, "rel.rack"]];
+export type Scene = "menu" | "room" | "field";
+
+const between = ([a, b]: [number, number]): number => a + Math.random() * (b - a);
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+
+/** 聞く人の頭上がどれだけふさがっているか（0〜1） */
+export function cover(world: World): number {
+  const p = world.player;
+  let n = 0;
+  for (const dx of [-1.5, 0, 1.5]) {
+    const col = Math.floor(p.x / TILE + dx), row = Math.floor((p.y - 4) / TILE);
+    for (let up = 2; up <= 5; up++) if (row - up >= 0 && world.map.tile(col, row - up) === "#") { n++; break; }
+  }
+  return n / 3;
+}
+
+/** 出来事と場所から、何をどう鳴らすかを決める。 */
+export class Soundscape {
+  private scene: Scene | null = null;
+  private power = true;
+  private readonly beds = new Map<string, Loop>();
+  private readonly rotors = new Map<Enemy, Loop>();
+  private readonly wait = new Map<string, number>();
+  private time = 0;
+  private wind = 0.5;
+  private gust = 0;
+  private inside = 0;
+  private reload = 0;
+  private breath = 3;
+  private beat = 0;
+  private world: World | null = null;
+  private dripAt = 1;
+  private flapAt = 2;
+
+  constructor(private readonly out: AudioEngine) {
+    // 最初の1分で、ひととおりの気配が聞こえるようにする
+    for (const a of AMBIENT) this.wait.set(a.s, a.every[0] * (0.15 + Math.random() * 0.7));
+  }
+
+  setScene(scene: Scene, power = true): void {
+    this.power = power;
+    if (scene === this.scene) return;
+    this.scene = scene;
+    this.silence();
+  }
+
+  private silence(): void {
+    for (const l of this.rotors.values()) l.stop();
+    this.rotors.clear();
+  }
+
+  /** ボタンに合った音 */
+  tap(id: string): void {
+    const hit = UI.find(([head]) => id.startsWith(head));
+    if (hit) this.out.play(hit[1], { v: hit[2] });
+  }
+
+  /** 決まった出来事を、聞く人からの距離と向きに応じて鳴らす */
+  cue(c: Cue, world: World): void {
+    const layers = CUES[c.id];
+    if (!layers) return;
+    const p = world.player;
+    const dx = c.x - p.x, dist = Math.hypot(dx, c.y - p.y);
+    const near = 1 / (1 + (dist / HALF) ** 2);
+    const m = world.tune.melee;
+    // 振る音は、武器がいちばん速い時に山が来るように遅らせる
+    const late = c.id.startsWith("swing.") && m ? Math.max(0, m.sec * m.from - 0.05) : 0;
+    for (const l of layers) {
+      if (l.p !== undefined && Math.random() > l.p) continue;
+      this.out.play(l.s, {
+        v: l.v * c.v * near, rate: l.r ?? 1, delay: (l.d ?? 0) + late + dist / 9000,
+        echo: (l.e ?? 0) * (1 + this.inside * 0.6), dull: dist > 60 ? 18000 * Math.exp(-dist / 420) + 500 : 20000, ...(dist > 20 ? { pan: dx / 420 } : {}),
+      });
+    }
+    if (c.id === "shot") this.out.dip(0.55);
+    else if (c.id === "drone.die" || c.id === "hurt") this.out.dip(0.35);
+  }
+
+  /** 1計算ごとの出来事 */
+  step(world: World): void {
+    for (const c of world.cues) this.cue(c, world);
+    const p = world.player, now = p.reloadTime > 0 ? 1 - p.reloadTime / world.tune.reloadSec : 0;
+    for (const [at, id] of RELOAD_SOUNDS) if (this.reload < at && now >= at) this.cue({ id, x: p.x, y: p.y, v: 1 }, world);
+    this.reload = now;
+  }
+
+  /** 毎フレーム。live は、探索が動いているか */
+  frame(dt: number, world: World, live: boolean, camp: boolean): void {
+    if (this.out.state !== "running" || !this.scene) return;
+    dt = Math.min(dt, 0.1);
+    this.time += dt;
+    if (world !== this.world) {
+      this.world = world;
+      this.silence();
+    }
+    this.out.setMuffled(this.scene === "field" && !live);
+    this.air(dt, world, live);
+    this.events(dt);
+    if (this.scene !== "field") return this.silence();
+    this.gateHum(world);
+    this.drones(world, live);
+    if (live) this.body(dt, world);
+    this.flapAt -= dt;
+    const at = world.map.room.safe?.at;
+    if (camp && at && this.flapAt < 0) { // 天幕が風にはためく
+      this.flapAt = between([1.2, 4]) * (1.4 - this.wind);
+      this.place("flap", (at[0] + 0.5) * TILE, at[1] * TILE, 0.32 * (0.4 + this.wind), world);
+    }
+  }
+
+  private bed(name: string, v: number, dull?: number): void {
+    let l = this.beds.get(name);
+    if (!l) {
+      if (v <= 0) return;
+      l = this.out.loop(name, { bus: "amb", dull: 15000 }) ?? undefined;
+      if (!l) return;
+      this.beds.set(name, l);
+    }
+    l.set(v, undefined, undefined, dull);
+  }
+
+  /** 風と、遠くの町のうなり。風はゆっくり強弱し、屋根の下では弱くこもる */
+  private air(dt: number, world: World, live: boolean): void {
+    const t = this.time;
+    this.gust = Math.max(0, this.gust - dt / 4);
+    this.wind = clamp01(0.5 + 0.24 * Math.sin(t * 0.21) + 0.18 * Math.sin(t * 0.083 + 1) + 0.12 * Math.sin(t * 0.57 + 2) + this.gust * 0.35);
+    const field = this.scene === "field", room = this.scene === "room";
+    this.inside += ((room ? 1 : field ? cover(world) : 0) - this.inside) * Math.min(1, dt * 5);
+    this.out.enclose(this.inside);
+    const k = field && !live ? 0.6 : 1;
+    this.bed("wind", (room ? 0.07 : 0.06 + this.wind * 0.12) * (1 - this.inside * (room ? 0 : 0.5)) * k, room ? 420 : 900 + this.wind * 3800 * (1 - this.inside * 0.85));
+    this.bed("town", (room ? 0.05 : 0.08) * k);
+    this.bed("fridge", room && this.power ? 0.09 : 0);
+    this.dripAt -= dt * (field ? this.inside : room ? 0.18 : 0);
+    if (this.dripAt < 0) {
+      this.dripAt = between([0.9, 3.2]);
+      this.out.play("drip", { v: 0.16, pan: Math.random() * 1.4 - 0.7, bus: "amb" });
+    }
+  }
+
+  /** ときどき聞こえる、遠くの気配 */
+  private events(dt: number): void {
+    for (const a of AMBIENT) {
+      const left = (this.wait.get(a.s) ?? 0) - dt;
+      this.wait.set(a.s, left > 0 ? left : between(a.every));
+      if (left > 0) continue;
+      if (a.near) this.gust = 1;
+      const room = this.scene === "room";
+      this.out.play(a.s, { v: a.v * (room ? 0.55 : 1 - this.inside * 0.45), pan: a.near ? Math.random() * 0.6 - 0.3 : Math.random() * 1.6 - 0.8, bus: "amb", dull: room ? 700 : 20000 - this.inside * 17500, rate: 0.94 + Math.random() * 0.12 });
+    }
+  }
+
+  private place(name: string, x: number, y: number, v: number, world: World): void {
+    const dx = x - world.player.x, d = Math.hypot(dx, y - world.player.y);
+    this.out.play(name, { v: v / (1 + (d / 220) ** 2), pan: dx / 420, bus: "amb" });
+  }
+
+  /** 昇降機のそばの発電機。遠くから聞こえ始め、帰り道の目印になる */
+  private gateHum(world: World): void {
+    const g = world.map.room.gate;
+    let l = this.beds.get("generator");
+    if (!l && g) {
+      l = this.out.loop("generator", { bus: "amb", pan: 0, dull: 9000 }) ?? undefined;
+      if (l) this.beds.set("generator", l);
+    }
+    if (!l || !g) return;
+    const dx = (g[0] + 0.5) * TILE - world.player.x, d = Math.hypot(dx, g[1] * TILE - world.player.y);
+    l.set(0.17 / (1 + (d / 190) ** 2), 1, dx / 420, 5000 * Math.exp(-d / 420) + 180);
+  }
+
+  /** ドローンの羽音。近さ、速さ、狙っているかで変わる */
+  private drones(world: World, live: boolean): void {
+    for (const [e, l] of this.rotors) if (!world.enemies.includes(e)) {
+      l.stop();
+      this.rotors.delete(e);
+    }
+    for (const e of world.enemies) {
+      if (e.def.ai !== "drone") continue;
+      const dx = e.x - world.player.x, d = Math.hypot(dx, e.y - world.player.y);
+      let l = this.rotors.get(e);
+      if (!l) {
+        if (d > 900) continue;
+        l = this.out.loop("drone.loop", { pan: 0, dull: 12000 }) ?? undefined;
+        if (!l) return;
+        this.rotors.set(e, l);
+      }
+      const push = Math.min(1, Math.hypot(e.vx, e.vy) / 140) * 0.14 + (e.state === "windup" ? 0.2 : 0);
+      l.set(live ? 0.26 / (1 + (d / 200) ** 2) : 0.03, 0.95 + push, dx / 420, 13000 * Math.exp(-d / 330) + 350);
+    }
+  }
+
+  /** マスク越しの息と、弱ったときの鼓動 */
+  private body(dt: number, world: World): void {
+    const p = world.player, k = world.tune;
+    if (!world.alive) return;
+    const tired = 1 - p.stamina / k.staminaMax, weak = clamp01(1 - p.hp / (k.hpMax * 0.4));
+    const effort = Math.max(tired, weak);
+    this.breath -= dt;
+    if (this.breath < 0) {
+      this.breath = 4.6 - effort * 2.7;
+      this.out.play("breath", { v: 0.035 + effort * 0.17, rate: 1 + effort * 0.18 });
+    }
+    this.beat -= dt;
+    if (weak > 0 && this.beat < 0) {
+      this.beat = 1 - weak * 0.35;
+      this.out.play("heart", { v: 0.2 + weak * 0.3 });
+    }
+  }
+}

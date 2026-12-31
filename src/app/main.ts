@@ -6,6 +6,9 @@ import enemies from "../data/enemies.json";
 import tuning from "../data/player.json";
 import economy from "../data/economy.json";
 import melees from "../data/melee.json";
+import type { Volumes } from "../audio/engine";
+import { AudioEngine } from "../audio/engine";
+import { Soundscape } from "../audio/soundscape";
 import { buildCamp, Camp, CAMP_KIT } from "../core/camp";
 import type { Economy, Plan } from "../core/hub";
 import { Hub } from "../core/hub";
@@ -41,6 +44,20 @@ const SLOT = "auto";
 const storage = openStorage();
 const store = new SaveStore(storage.kv, __APP_VERSION__, () => new Date().toISOString());
 const view = new GameView();
+/** 音量。セーブとは別に残し、読み込みや書き出しに影響しない */
+const VOLUME_KEY = "kyokaigai:volume";
+function readVolumes(): Volumes {
+  try {
+    const v = JSON.parse(storage.kv.getItem(VOLUME_KEY) ?? "null") as Partial<Volumes> | null;
+    const ok = (n: unknown): number => (typeof n === "number" && n >= 0 && n <= 1 ? n : 0.8);
+    return { sfx: ok(v?.sfx), amb: ok(v?.amb) };
+  } catch {
+    return { sfx: 0.8, amb: 0.8 };
+  }
+}
+let volumes = readVolumes();
+const audio = new AudioEngine(volumes);
+const sound = new Soundscape(audio);
 const loop = new FixedLoop();
 const stats = new FrameStats();
 const map = new TileMap(room as unknown as RoomData);
@@ -93,6 +110,7 @@ function persist(): TextKey {
 
 function showTitle(): void {
   mode = "title";
+  sound.setScene("menu");
   loaded = store.load(SLOT);
   setPlaying(false);
   const install = location.protocol === "https:" && window.self === window.top && openedBy().startsWith("ブラウザ");
@@ -110,6 +128,7 @@ function setPlaying(on: boolean): void {
 
 function play(): void {
   mode = "play";
+  sound.setScene("field");
   screens.hide();
   setPlaying(true);
 }
@@ -122,6 +141,7 @@ function enter(): void {
 
 function goHub(): void {
   mode = "hub";
+  sound.setScene("room", !save.arrears.power);
   setPlaying(false);
   hubScreen = new HubScreen(hubOf(), tuning, { changed: persist, depart, toTitle: showTitle });
   hubScreen.draw();
@@ -208,6 +228,7 @@ function openCamp(note = ""): void {
 function openCrate(): void {
   const skill = map.room.crate?.skill;
   if (!skill || world.skills.has(skill)) return;
+  audio.play("crate", { v: 0.6, echo: 0.15 });
   world.skills.add(skill);
   if (!save.skills.includes(skill)) save.skills.push(skill);
   mode = "camp";
@@ -218,9 +239,13 @@ function openCrate(): void {
 
 function drainEvents(): void {
   for (const e of world.events.splice(0)) {
-    if (e.type === "gate") return goHome();
+    if (e.type === "gate") {
+      audio.play("gate", { v: 0.75, echo: 0.2 });
+      return goHome();
+    }
     if (e.type === "camp") return openCamp();
     if (e.type === "crate") return openCrate();
+    if (e.type === "pick" || e.type === "heal") sound.cue({ id: e.type, x: world.player.x, y: world.player.y, v: 1 }, world);
     if (e.type === "empty") hud.toast(t("hud.noAmmo"));
     else if (e.type === "noRoom") hud.toast(t("hud.noRoom"));
     else if (e.type === "full") openBag(world.near);
@@ -277,6 +302,12 @@ const screens = new Screens({
   reset() {
     return replaceSave(freshSave(), "data.reseted");
   },
+  volumes: () => volumes,
+  setVolumes(v) {
+    volumes = v;
+    audio.setVolumes(v);
+    storage.kv.setItem(VOLUME_KEY, JSON.stringify(v));
+  },
   diagnostics: () => [
     ["版", __APP_VERSION__],
     ["開き方", openedBy()],
@@ -285,6 +316,7 @@ const screens = new Screens({
     ["画面", `${innerWidth}×${innerHeight}、倍率 ${devicePixelRatio}、ゲーム内 ${computeView(innerWidth, innerHeight, devicePixelRatio).width}×360`],
     ["同時に触れた指", `最大 ${hud.pad.maxFingers} 本`],
     ["保存", storage.ok ? `使える（起動 ${boots()} 回目）` : "使えない"],
+    ["音", `${audio.state}、録音 ${audio.loaded} 個${audio.failed ? `、失敗 ${audio.failed}` : ""}`],
     ["仮図形の素材", [...view.missing].join(", ") || "なし"],
   ],
 });
@@ -330,6 +362,7 @@ function frame(now: number): void {
         x: axis.x || stick.x, y: axis.y || stick.y,
         fire: held("fire") || tapped, jumpHeld: held("jump"), jump: take("jump"), dodge: take("dodge"), reload: take("reload"), use: take("use"), heal: take("heal"), swap: take("swap"),
       }, STEP);
+      sound.step(world);
       downSec = world.alive ? 0 : downSec + STEP;
     });
     sinceSave += ms;
@@ -344,6 +377,7 @@ function frame(now: number): void {
     drainEvents();
     if (downSec > 1.2) down();
   }
+  sound.frame(ms / 1000, world, mode === "play", campBuilt());
   if (!rotated() && mode !== "hub") view.render(world, alpha, ms / 1000, campBuilt());
 }
 
@@ -361,16 +395,26 @@ async function boot(): Promise<void> {
   addEventListener("resize", layout);
   addEventListener("blur", () => { hud.pad.releaseAll(); keyboard.releaseAll(); });
   addEventListener("pagehide", pause);
-  document.addEventListener("visibilitychange", () => document.hidden && pause());
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return audio.wake();
+    pause();
+    audio.sleep();
+  });
+  for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) document.addEventListener(type, () => audio.wake(), { capture: true, passive: true });
+  document.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest("button");
+    if (b && !b.disabled) sound.tap(b.id);
+  }, { capture: true });
   for (const type of ["contextmenu", "gesturestart", "dblclick"]) document.addEventListener(type, (e) => e.preventDefault());
   showTitle();
   bootMs = Math.round(performance.now());
   last = performance.now();
   requestAnimationFrame(frame);
+  audio.load().catch(() => undefined); // 音は後から読み込み、始まりを待たせない
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, spot: world.spot, skills: [...save.skills], camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, boots: boots(), credits: save.credits, bootMs };
+    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, played: Object.fromEntries(audio.played) }, spot: world.spot, skills: [...save.skills], camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

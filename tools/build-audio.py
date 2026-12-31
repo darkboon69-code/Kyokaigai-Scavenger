@@ -1,0 +1,282 @@
+"""録音（assets-raw/sound、すべてCC0）を切り出し、重ねて、ゲーム用の音にまとめる。
+
+使い方: python3 tools/build-audio.py [元の音の置き場所]
+置き場所を渡すと、使う録音だけを assets-raw/sound へ写してから作る。
+出力: assets/sounds.bin（MP3を並べたもの）と assets/sounds.json（位置と長さ）
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+
+SR = 44100
+RAW = "assets-raw/sound"
+FROM = sys.argv[1] if len(sys.argv) > 1 else None
+rng = np.random.default_rng(7)
+cache = {}
+used = set()
+
+
+def src(name, at=0.0, dur=None, rate=1.0):
+    """録音の一部を取り出す。rate は速さと高さ"""
+    if name not in cache:
+        path = f"{RAW}/{name}.mp3"
+        if FROM and not os.path.exists(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            shutil.copy(f"{FROM}/{name}.mp3", path)
+        out = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+        x = np.frombuffer(out, np.float32).astype(np.float64)
+        cache[name] = x / np.abs(x).max()
+        used.add(name)
+    x = cache[name][int(at * SR):]
+    if dur is not None:
+        x = x[:int(dur * SR)]
+    if rate != 1:
+        x = np.interp(np.arange(0, len(x) - 1, rate), np.arange(len(x)), x)
+    x = norm(x)
+    return fade(x, 0.002, min(0.08, len(x) / SR / 3))
+
+
+def norm(x, peak=1.0):
+    return x * (peak / max(1e-9, np.abs(x).max()))
+
+
+def fade(x, a=0.002, b=0.05):
+    x = x.copy()
+    n, m = int(a * SR), int(b * SR)
+    if n:
+        x[:n] *= np.linspace(0, 1, n)
+    if m:
+        x[-m:] *= np.linspace(1, 0, m) ** 1.5
+    return x
+
+
+def band(x, lo=0, hi=0, soft=2):
+    """なだらかな帯域通過"""
+    n = len(x) + SR // 5
+    f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1e-3)
+    g = np.ones_like(f)
+    if lo:
+        g /= np.sqrt(1 + (lo / f) ** (2 * soft))
+    if hi:
+        g /= np.sqrt(1 + (f / hi) ** (2 * soft))
+    return np.fft.irfft(np.fft.rfft(x, n) * g, n)[:len(x)]
+
+
+def drive(x, k):
+    """つぶして倍音を足す。スマホの小さなスピーカーでも低音の芯が聞こえるようにする"""
+    return np.tanh(x * k) / np.tanh(k)
+
+
+def mix(*layers):
+    """(音, 音量, 遅れ秒) を重ねる"""
+    layers = [(v + (0,))[:3] if len(v) < 3 else v for v in layers]
+    n = max(int(d * SR) + len(x) for x, _, d in layers)
+    out = np.zeros(n)
+    for x, g, d in layers:
+        i = int(d * SR)
+        out[i:i + len(x)] += x * g
+    return out
+
+
+def grit(dur, count, tail=0.3, lo=900, hi=7500):
+    """砂利と砂が踏まれて散る音。ごく短い雑音の粒を並べる"""
+    out = np.zeros(int(dur * SR))
+    for _ in range(count):
+        at = int(min(0.98, rng.beta(1, 1 / tail)) * len(out))
+        n = int(rng.uniform(0.0015, 0.009) * SR)
+        grain = rng.standard_normal(n) * np.exp(-np.linspace(0, 5, n)) * rng.uniform(0.15, 1) ** 2
+        out[at:at + n] += grain[:len(out) - at]
+    return norm(band(out, lo, hi))
+
+
+def swish(dur, lo, hi, peak=0.45):
+    """物を振る風切り音。中心の高さが速さにつれて上がって下がる"""
+    n = int(dur * SR)
+    t = np.linspace(0, 1, n)
+    speed = np.where(t < peak, t / peak, (1 - t) / (1 - peak)) ** 1.6
+    white = rng.standard_normal(n)
+    bands = [band(white, c * 0.75, c * 1.35, 3) for c in np.geomspace(lo, hi, 6)]
+    pos = speed * 5
+    out = sum(b * np.exp(-((pos - i) ** 2) / 0.9) for i, b in enumerate(bands))
+    return norm(out * speed ** 1.4)
+
+
+def thump(f0, f1, dur):
+    n = int(dur * SR)
+    f = np.geomspace(f0, f1, n)
+    return fade(np.sin(np.cumsum(2 * np.pi * f / SR)) * np.exp(-np.linspace(0, 5, n)), 0.0005, 0.02)
+
+
+def far(x, hi=1100, tail=1.8, wet=0.8):
+    """遠くの音。高い音が空気に吸われ、廃ビルに何度も跳ね返って届く"""
+    n = int(tail * SR)
+    ir = rng.standard_normal(n) * np.exp(-np.linspace(0, 6.5, n)) * 0.03
+    for d, g in ((0.11, 0.5), (0.19, 0.38), (0.31, 0.3), (0.47, 0.2)):
+        ir[int(d * SR)] += g
+    m = len(x) + n
+    y = np.fft.irfft(np.fft.rfft(band(x, 60, hi), m) * np.fft.rfft(ir, m), m)
+    return fade(mix((band(x, 60, hi), 1 - wet * 0.5), (band(y, 60, hi * 0.8), wet)), 0.01, 0.5)
+
+
+def loop(x, cross):
+    """終わりを始めに重ねて、つなぎ目のない繰り返しにする"""
+    n = int(cross * SR)
+    t = np.linspace(0, np.pi / 2, n)
+    out = x[:-n].copy()
+    out[:n] = out[:n] * np.sin(t) + x[-n:] * np.cos(t)
+    return out
+
+
+mask = lambda x: band(x, 260, 2400, 3)  # ガスマスク越しの息
+S = {}  # 名前 → 音
+LOOPS = set()
+
+
+def add(name, *variants, peak=0.95):
+    for i, x in enumerate(variants):
+        S[f"{name}.{i}"] = norm(x, peak)
+
+
+I, G, F, P, F2 = "impact-sounds/", "opengameart/", "freesound/", "rpg-audio/", "sci-fi-sounds/"
+
+# ---- 銃：実射の録音を1発ずつ切り出す
+shot = lambda n, at, d: fade(mix((drive(src(G + n, at - 0.002, d), 2.6), 1), (thump(150, 46, 0.12), 0.35)), 0.0003, d * 0.5)
+add("shot", shot("gunshot-1", 2.06, 1.0), shot("gunshot-1", 3.435, 0.95), shot("gunshot-1", 0.002, 1.0), shot("gunshot-2", 1.415, 0.6))
+add("casing", *[band(src(F + n, a, d), 1500) for n, a, d in (("casing-1", 0.87, 0.6), ("casing-1", 0.38, 0.45), ("casing-2", 0.65, 0.6), ("casing-2", 1.37, 0.6), ("casing-2", 2.15, 0.6))])
+add("dry", src(G + "lever-1"))
+add("rel.out", mix((src(G + "unlock-4", 0.09), 1), (src(G + "reload-2", 0.88, 0.2), 0.5, 0.03)))
+add("rel.drop", mix((src(I + "impactMetal_light_004"), 0.8), (src(F + "casing-3", 0.36, 0.5), 0.6, 0.06), (grit(0.2, 12), 0.2)))
+add("rel.pouch", mix((src(P + "handleSmallLeather2"), 1), (src(P + "clothBelt", 0, 0.4), 0.5)))
+add("rel.in", mix((src(G + "reload-3"), 1), (src(I + "impactMetal_medium_001"), 0.6, 0.028), (src(P + "metalClick", 0.13, 0.12), 0.6, 0.05)))
+add("rel.rack", mix((src(G + "reload-4"), 1), (src(G + "lever-2"), 0.4, 0.17)))
+
+# ---- 体の動き
+sole = lambda i: drive(src(f"{I}footstep_concrete_00{i}"), 3)
+boot = lambda i: band(src(f"{P}footstep0{i}"), 250)
+STONE = [(0, 0), (1, 1), (2, 2), (3, 7), (4, 8)]
+add("step.stone", *[mix((sole(a), 0.8), (boot(b), 0.55, 0.004), (grit(0.16, 34), 0.42, 0.012)) for a, b in STONE])
+add("step.metal", *[mix((sole(i), 0.55), (src(f"{I}impactPlate_light_00{i}"), 0.75), (src(f"{I}impactTin_medium_00{i}"), 0.5, 0.006), (boot(5), 0.25, 0.03)) for i in range(5)])
+drop = mix((drive(src(I + "impactSoft_heavy_000"), 3), 0.7), (sole(1), 0.7), (sole(3), 0.6, 0.035), (src(P + "dropLeather", 0.05), 0.4, 0.02))
+add("land.stone", mix((drop, 1), (grit(0.35, 90), 0.5, 0.01)), mix((drop, 1), (boot(8), 0.4, 0.02), (grit(0.3, 70), 0.45, 0.02)))
+add("land.metal", mix((drop, 0.7), (src(I + "impactPlate_heavy_000"), 0.7), (src(I + "impactPlate_medium_001"), 0.5, 0.03)))
+add("cloth", *[src(f"{P}cloth{i}") for i in (1, 2, 3, 4)])
+add("gear", band(src(P + "clothBelt"), 500), band(src(P + "beltHandle2"), 500), band(src(P + "clothBelt2"), 500))
+add("roll", mix((src(P + "cloth3"), 0.7), (src(P + "dropLeather"), 0.6, 0.08), (drive(src(I + "impactSoft_medium_001"), 3), 0.5, 0.14), (grit(0.4, 130, 0.8), 0.45, 0.06), (src(P + "clothBelt2"), 0.25, 0.1)))
+rasp = band(rng.standard_normal(int(0.6 * SR)), 500, 3800) * np.interp(np.arange(int(0.6 * SR)) / SR, (0, 0.05, 0.3, 0.6), (0, 1, 0.6, 0)) * (0.6 + 0.4 * np.abs(band(rng.standard_normal(int(0.6 * SR)), 5, 40)) / 0.05).clip(0, 1.4)
+add("slide", mix((norm(rasp), 0.55), (grit(0.65, 420, 1), 0.7), (src(P + "cloth1", 0.03), 0.5), (sole(2), 0.6), (src(P + "clothBelt2"), 0.2, 0.1)))
+breath = src(G + "breath-3")
+add("breath", fade(mask(breath[:int(1.6 * SR)]), 0.05, 0.2), fade(mask(breath[int(1.6 * SR):]), 0.05, 0.2))
+add("heart", drive(band(src(G + "heartbeat-1", 0.2, 0.5), 30, 300), 5))
+hit = lambda i: drive(src(f"{I}impactPunch_heavy_00{i}"), 2.5)
+add("hurt", mix((hit(0), 1), (src(P + "cloth4", 0.05), 0.4), (mask(src(F + "gasp-1", 0.05)), 0.8, 0.05)), mix((hit(2), 1), (src(P + "clothBelt2"), 0.3), (mask(src(F + "gasp-2")), 0.8, 0.04)))
+add("die", mix((mask(src(F + "gasp-3", 0.05, 0.7)), 0.7), (drop, 0.9, 0.45), (src(P + "clothBelt2"), 0.4, 0.5), (sole(4), 0.7, 0.72), (grit(0.4, 60), 0.3, 0.5), (mask(breath[int(1.7 * SR):int(3 * SR)]), 0.35, 0.9)))
+
+# ---- 近接
+add("swing.light", *[mix((swish(d, 700, 4200), 1), (src(P + "cloth2", 0.05), 0.12)) for d in (0.17, 0.2)])
+add("swing.mid", *[mix((swish(d, 320, 2300), 1), (src(G + "whoosh-5"), 0.4, 0.06), (src(P + "cloth4", 0.05), 0.15)) for d in (0.27, 0.3)])
+add("swing.heavy", mix((swish(0.45, 130, 1300), 1), (src(G + "whoosh-2", rate=0.6), 0.6, 0.12), (src(P + "clothBelt2"), 0.15)))
+wet = lambda i: src(f"{G}squish-{i}")
+add("flesh.blade", *[mix((src(P + "chop", 0.02), 0.8), (src(P + n, a, 0.2), 0.4), (hit(i), 0.55), (wet(w), 0.45, 0.015)) for i, n, a, w in ((1, "knifeSlice", 0.2, 4), (3, "knifeSlice2", 0.24, 5))])
+add("flesh.blunt", *[mix((hit(i), 1), (src(I + f"impactPunch_medium_00{i}", 0.02), 0.5), (src(G + "clang-3", 0, 0.35), 0.16), (wet(3), 0.22, 0.01)) for i in (0, 2, 4)])
+add("flesh.heavy", mix((src(G + "ground_slam-4", 0.03), 0.8), (hit(4), 1), (thump(110, 38, 0.2), 0.5), (wet(1), 0.3, 0.02), (grit(0.4, 60), 0.25, 0.05)))
+add("metal.hit", *[mix((src(f"{I}impactMetal_medium_00{i}"), 0.8), (src(f"{I}impactPlate_medium_00{i}"), 0.7), (src(G + f"clang-{c}", 0, 0.7), 0.4), (src(G + "hammer-5"), 0.25)) for i, c in ((0, 1), (1, 2), (3, 3))])
+
+# ---- 着弾
+add("bullet.flesh", *[mix((drive(src(f"{I}impactPunch_medium_00{i}", 0.02), 2), 1), (wet(w), 0.45)) for i, w in ((0, 3), (1, 4), (3, 5))])
+add("bullet.stone", *[mix((src(G + h), 0.6), (drive(src(f"{I}impactMining_00{i}"), 3), 0.8), (grit(0.5, 70, 0.6), 0.45, 0.03)) for h, i in (("hammer-3", 0), ("hammer-4", 1), ("hammer-3", 2), ("hammer-4", 3))])
+add("bullet.metal", *[mix((src(f"{I}impactMetal_light_00{i}"), 0.9), (src(G + "hammer-5"), 0.5), (src(G + "clang-4"), 0.25)) for i in (0, 2, 3)])
+
+# ---- 敵
+add("dog.bark", *[src(f"{G}dog-{i}", rate=0.88) for i in (1, 2, 3, 5)])
+add("dog.growl", src(G + "roar-4", rate=1.15))
+add("dog.yelp", src(G + "dog-2", rate=1.45), src(G + "dog-5", rate=1.35))
+add("dog.die", mix((src(G + "roar-5", rate=1.1), 0.8), (drive(src(I + "impactSoft_heavy_003"), 3), 0.7, 0.4), (grit(0.3, 50), 0.3, 0.42)))
+add("dog.step", *[mix((boot(i)[:int(0.12 * SR)], 0.8), (grit(0.09, 14), 0.5)) for i in (5, 7, 8)])
+rotor = src(G + "helicopter-2", rate=1.75)
+S["drone.loop"] = norm(loop(band(mix((rotor, 1), (band(rng.standard_normal(len(rotor)), 1500, 5000) * np.abs(band(np.abs(rotor), 0, 40)), 0.5)), 90), 0.25), 0.9)
+add("drone.spot", mix((src(G + "lever-2"), 0.6), (src(G + "drill-3", 0.05, 0.35, 1.3), 0.6, 0.04)))
+add("drone.charge", fade(src(G + "drill-1", 0.02, 0.66, 1.1), 0.05, 0.06))
+add("drone.fire", mix((drive(src(G + "gunshot-4", 1.6, 0.26, 1.25), 2), 0.9), (src(G + "reload-3", 0.02), 0.5, 0.05)))
+add("drone.die", mix((src(G + "car_crash-1"), 0.9), (src(F2 + "lowFrequency_explosion_000", 0, 1.0), 0.6), (src(G + "electric-1", 0.4, 0.5), 0.35, 0.1), (src(I + "impactPlate_heavy_002"), 0.6, 0.6), (src(F + "casing-3", 0.35, 0.8), 0.25, 0.75)))
+
+# ---- 物と設備
+add("pick", mix((src(P + "handleSmallLeather"), 1), (src(P + "metalClick", 0.12, 0.15), 0.3, 0.08)), mix((src(P + "handleSmallLeather2"), 0.9), (src(P + "handleCoins2", 0.03, 0.15), 0.3, 0.06)), mix((src(P + "cloth4", 0.05), 0.8), (src(P + "beltHandle1"), 0.3, 0.05)))
+add("bag.open", mix((src(G + "zipper-1", 0.6, 0.6), 1), (src(P + "clothBelt2"), 0.5, 0.1)))
+add("bag.close", mix((src(G + "zipper-1", 2.4, 0.4), 1), (src(P + "clothBelt"), 0.4, 0.2)))
+add("swap", mix((src(P + "drawKnife3", 0.05), 0.5), (src(P + "clothBelt2", 0, 0.4), 0.8), (src(P + "metalClick", 0.12, 0.15), 0.5, 0.18)))
+add("heal", mix((src(G + "paper-5"), 0.7), (src(P + "cloth2"), 0.6, 0.35), (mask(breath[int(1.7 * SR):int(3 * SR)]), 0.5, 0.6)))
+add("gate", mix((src(G + "lever-1"), 0.5), (src(F + "gate-1", 0.42, 2.0), 0.9, 0.15), (src(F + "gate-1", 4.36, 0.6), 1, 1.7), (band(src(F + "generator-1", 0, 3.4), 60, 2500), 0.4, 1.9)))
+add("crate", mix((src(P + "metalLatch", 0.02), 0.9), (src(P + "creak2"), 0.4, 0.2), (src(I + "impactMetal_medium_003"), 0.5, 0.75)))
+knock = lambda *n: mix(*[(src(f"{G}hammer-{1 + i % 2}"), 0.8 + 0.2 * (i % 2), i * 0.3) for i in range(*n)])
+add("build", mix((src(P + "cloth1"), 0.9), (src(P + "cloth3"), 0.8, 0.4), (knock(3), 0.8, 0.75), (src(P + "clothBelt2"), 0.5, 1.6)))
+add("upgrade", mix((src(G + "wrench-2", 0.05, 0.9), 0.6), (knock(3), 0.9, 0.7), (src(I + "impactMetal_heavy_001"), 0.6, 1.55)))
+add("craft", mix((src(F + "casing-3", 0.3, 0.8), 0.6), (src(G + "lever-1"), 0.8, 0.35), (src(G + "lever-2"), 0.8, 0.7), (src(F + "casing-2", 0.65, 0.4), 0.4, 0.85)))
+add("ammo", mix((src(F + "casing-3", 0.3, 0.5), 0.5), (src(P + "handleSmallLeather2"), 0.8), (src(P + "metalClick", 0.12, 0.15), 0.5, 0.2)))
+add("coins", src(P + "handleCoins", 0.02, 0.45), src(P + "handleCoins2"))
+add("rest", mix((src(P + "cloth1"), 0.7), (src(P + "dropLeather"), 0.6, 0.3), (fade(mask(breath), 0.1, 0.4), 0.7, 0.6)))
+add("tap", src("ui-audio/switch1", 0, 0.12), src("ui-audio/switch7", 0.01, 0.12))
+
+# ---- 環境：ときどき聞こえる音
+add("far.crow", far(mix((src(G + "crow-1"), 1), (src(G + "crow-1", rate=0.95), 0.8, 0.75), (src(G + "crow-1", rate=1.04), 0.5, 1.7)), 2600, 1.4, 0.5))
+add("far.metal", far(src(G + "clang-3", rate=0.6), 900, 2.6), far(mix((src(F + "gate-1", 0.4, 2.2, 0.8), 1),), 1500, 2.2), far(mix((src(I + "impactPlate_heavy_004", rate=0.55), 1), (src(I + "impactPlate_heavy_001", rate=0.5), 0.6, 0.35)), 1000, 2.6))
+add("far.shot", far(src(G + "gunshot-1", 2.055, 1.2), 650, 3.0, 0.9), far(mix(*[(src(G + "gunshot-4", a, 0.4), g, d) for a, g, d in ((0.45, 0.8, 0), (0.81, 1, 0.42), (1.6, 0.9, 1.5))]), 520, 2.8, 0.9))
+add("far.dog", far(mix(*[(src(f"{G}dog-{i}", rate=0.92), g, d) for i, g, d in ((3, 1, 0), (1, 0.8, 0.45), (4, 0.9, 1.3))]), 1000, 2.0, 0.8))
+add("far.thunder", band(src(G + "thunder-1"), 40, 700))
+heli = src(G + "helicopter-1", 1.0, 13.5)
+add("far.heli", fade(band(heli, 50, 700) * np.interp(np.linspace(0, 1, len(heli)), (0, 0.55, 1), (0.05, 1, 0)), 1.5, 3))
+add("far.wolf", far(src(F + "wolf_howl-2"), 900, 2.4, 0.7))
+rubble = lambda i: mix((drive(src(f"{I}impactMining_00{i}"), 2), 0.7), (grit(1.1, 120, 0.7), 0.6, 0.05), (sole(i), 0.4, 0.4))
+add("rubble", far(rubble(0), 3500, 0.9, 0.4), far(rubble(4), 3000, 0.9, 0.4))
+cave = lambda x: far(x, 5000, 1.3, 0.55)
+add("drip", cave(src(F + "drip-2", 1.55, 0.3)), cave(src(F + "drip-4", 2.81, 0.5)), cave(src(F + "drip-1", 4.35, 0.4)))
+add("litter", band(src(G + "leaves-4"), 300, 6000), band(src(G + "leaves-2"), 300, 6000), band(src(G + "plastic-3"), 300, 6000))
+add("flap", *[band(src(f"{P}cloth{i}", rate=0.75), 0, 2600) for i in (1, 3, 4)])
+add("creak", far(src(P + "creak1", rate=0.6), 2200, 1.2, 0.4), far(src(P + "creak3", rate=0.5), 1800, 1.2, 0.4))
+add("gust", band(src(G + "wind-1", 0.8, 5.0), 120), band(src(G + "wind-2", 0.8, 5.0), 120))
+
+# ---- 環境：鳴り続ける音
+wind = loop(src(G + "wind-4", 0.2, 14.4), 2.0)
+S["wind"] = np.stack([norm(wind, 0.9), norm(np.roll(wind, len(wind) // 2), 0.9)])
+town = loop(band(src(F + "traffic-3", 0.3, 14.0, 0.7), 35, 260), 3.0)[:int(12 * SR)]
+S["town"] = norm(loop(town, 1.5), 0.9)
+S["generator"] = norm(loop(src(F + "generator-2", 0.5, 7.0), 1.0), 0.8)
+S["fridge"] = norm(loop(src(F + "fridge-1", 1.0, 7.0), 1.0), 0.8)
+LOOPS = {"wind", "town", "generator", "fridge", "drone.loop"}
+PAD = 0.15  # MP3は前後に無音が付くので、繰り返す音は両側に余分を持たせる
+
+
+def encode(item):
+    name, x = item
+    x = np.atleast_2d(x)
+    n = x.shape[1]
+    if name in LOOPS:
+        p = int(PAD * SR)
+        x = np.concatenate([x[:, -p:], x, x[:, :p]], axis=1)
+    x = np.clip(x, -0.98, 0.98)
+    rate = "96k" if x.shape[0] == 2 else "64k" if name in LOOPS or name.startswith(("far.", "gust")) else "88k"
+    pcm = (x.T * 32767).astype("<i2").tobytes()
+    out = subprocess.run(["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", str(x.shape[0]), "-i", "-", "-c:a", "libmp3lame", "-b:a", rate, "-map_metadata", "-1", "-f", "mp3", "-"], input=pcm, capture_output=True, check=True).stdout
+    return name, n / SR, out
+
+
+with ThreadPoolExecutor(4) as ex:
+    done = list(ex.map(encode, S.items()))
+index, at = {}, 0
+with open("assets/sounds.bin", "wb") as f:
+    for name, sec, data in done:
+        index[name] = {"at": at, "size": len(data), "sec": round(sec, 3), **({"loop": PAD} if name in LOOPS else {})}
+        f.write(data)
+        at += len(data)
+with open("assets/sounds.json", "w") as f:
+    f.write("{\n" + ",\n".join(f"  {json.dumps(k)}: {json.dumps(v)}" for k, v in index.items()) + "\n}\n")
+for root, _, files in os.walk(RAW):
+    for name in files:
+        rel = os.path.relpath(os.path.join(root, name[:-4]), RAW)
+        if name.endswith(".mp3") and rel not in used:
+            print("使っていない録音:", rel)
+print(f"音 {len(S)} 個、{sum(v['sec'] for v in index.values()):.0f}秒、{at / 1024:.0f}KB（元の録音 {len(used)} 個）")

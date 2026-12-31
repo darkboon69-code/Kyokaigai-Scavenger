@@ -153,3 +153,7 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 #camp-note { align-self: center; }
 .learned { display: flex; align-items: center; gap: 12px; }
 .learned .icon { width: 56px; height: 56px; }
+.volume { display: flex; align-items: center; gap: 14px; min-height: 48px; }
+.volume b { width: 4em; }
+.volume input { flex: 1; height: 40px; accent-color: var(--lamp); touch-action: pan-x; }
+.volume .num { width: 2.4em; text-align: right; font-variant-numeric: tabular-nums; }

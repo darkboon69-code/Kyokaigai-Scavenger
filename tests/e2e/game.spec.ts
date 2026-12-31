@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; spot: string | null; skills: string[]; camps: Record<string, { slots: number; items: string[] }> }
+interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -449,3 +449,25 @@ for (const [width, height] of [[844, 390], [956, 353], [640, 360], [568, 320]] a
     }
   });
 }
+
+test("触れると音が出る。歩く、撃つで録音が鳴り、音量は開き直しても残る", async ({ page }) => {
+  await open(page);
+  await expect.poll(async () => (await state(page)).sound.loaded, { timeout: 20_000 }).toBeGreaterThan(120);
+  expect((await state(page)).sound.failed).toBe(0);
+  await page.locator("#btn-sound").click();
+  await expect.poll(async () => (await state(page)).sound.state).toBe("running");
+  await page.locator("#vol-amb").fill("30");
+  await page.locator("#btn-sound-close").click();
+  await start(page);
+  await page.keyboard.down("d");
+  await expect.poll(async () => (await state(page)).sound.played["step.stone"] ?? 0).toBeGreaterThan(1);
+  await page.keyboard.up("d");
+  await page.keyboard.down("j");
+  await expect.poll(async () => (await state(page)).sound.played["shot"] ?? 0).toBeGreaterThan(1);
+  await page.keyboard.up("j");
+  expect((await state(page)).sound.played["casing"]).toBeGreaterThan(1);
+  await page.reload();
+  await page.locator("#btn-sound").click();
+  await expect(page.locator("#vol-amb")).toHaveValue("30");
+  await expect(page.locator("#vol-sfx")).toHaveValue("80");
+});

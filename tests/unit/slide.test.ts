@@ -81,6 +81,7 @@ describe("スライディング", () => {
     run(w, 1, { x: 0.7, y: 0.7, dodge: true });
     run(w, 18);
     expect(w.hurt(10, w.player.x + 50)).toBe(true);
+    expect(choosePose(w, [100]).frame).toBe("ACT.6"); // 立ち姿になると天井に重なる
     run(w, 200);
     expect(w.player.sliding).toBe(false);
     const d = make(tunnel(10, 22), 7);

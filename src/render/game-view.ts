@@ -27,6 +27,8 @@ interface Grip { hip: Point; grip: Point; angle: number }
 const MOTIONS = atlas.motions as unknown as Record<string, Grip[]>;
 /** 肩から見た腰の位置 */
 const HIP: Point = [7.4, 27.7];
+/** 滑る姿勢（ACT.6）の肩の位置 */
+const SLIDE_SHOULDER: Point = [-0.5, -38];
 const JOINTS = atlas.joints as unknown as Record<string, Joint>;
 /** 体の絵を曲げるための格子（頂点は100個まで） */
 const GRID_X = 6;
@@ -256,7 +258,11 @@ export class GameView {
     body.visible = !melee;
     this.melee.legs.visible = this.upper.visible = !!melee;
     this.trail.clear();
-    if (!pose.arms || !j) return this.putBody(name, undefined, 0);
+    if (!pose.arms || !j) {
+      this.putBody(name, undefined, 0);
+      if (world.alive && p.sliding) this.drawSlideArms(p.mode === "gun", p.reloadTime <= 0);
+      return;
+    }
 
     if (melee) return this.drawMelee(world, name, j);
     // 腰から上を照準の側へ傾け、頭はさらに同じだけ向ける
@@ -289,6 +295,23 @@ export class GameView {
       const [mx, my] = reach(hand[0] + m[0] - 1, hand[1] + m[1]);
       this.fx.put(`muzzle.${world.shots % 2}`, x + mx * p.facing, y + my, 1, (-p.aim * p.facing * Math.PI) / 180, p.facing);
     }
+  }
+
+  /** 滑る姿勢の腕。拳銃なら前へ構え、近接なら手前の手を地面につく */
+  private drawSlideArms(armed: boolean, loaded: boolean): void {
+    const suit = atlas.suits[SUIT];
+    const weapon = atlas.weapons[WEAPON];
+    const { far, mag, gun, near } = this.parts;
+    const [x, y] = SLIDE_SHOULDER;
+    const [hx, hy] = suit.hand.near1 as Point;
+    const [mx, my] = weapon.mag as Point;
+    far.visible = near.visible = true;
+    gun.visible = armed;
+    mag.visible = armed && loaded;
+    this.put(far, `${SUIT}-ARM.${weapon.far}`, [x + suit.farOffset, y], armed ? 0 : 15);
+    this.put(near, armed ? `${SUIT}-ARM.${weapon.near}` : `${SUIT}-RLD.3`, [x, y], armed ? 0 : -40);
+    this.put(mag, `${SUIT}-MAG`, [x + hx + mx, y + hy + my], 0);
+    this.put(gun, WEAPON, [x + hx, y + hy], 0);
   }
 
   /** 体の絵の、腰から下だけ */

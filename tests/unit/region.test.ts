@@ -23,7 +23,7 @@ function walk(room: RoomData, from: Spot, skills: string[], opened: Set<string>)
   const exits = new Set<string>();
   let opens = false;
   const queue = [from];
-  const moves = [{ jump: false, y: 0 }, { jump: true, y: 0 }, { jump: true, y: 0.7 }, ...(skills.includes("slide") ? [{ jump: false, y: 0.8, dodge: true }] : [])];
+  const moves = [{ jump: false, y: 0 }, { jump: true, y: 0 }, { jump: true, y: 0.7 }, ...(skills.includes("slide") ? [{ jump: false, y: 0.8, dodge: true }] : []), ...(skills.includes("double_jump") ? [{ jump: true, y: 0, again: 22 }] : [])];
   for (let at = queue.pop(); at; at = queue.pop()) {
     const key = `${Math.round(at.x / 24)},${at.y}`;
     if (seen.has(key)) continue;
@@ -33,7 +33,7 @@ function walk(room: RoomData, from: Spot, skills: string[], opened: Set<string>)
       w.step(NO_INPUT, STEP);
       if (w.spot === "barrier") opens = true;
       for (let i = 0; i < 90; i++) {
-        w.step({ ...NO_INPUT, x: i < hold ? x : 0, y: move.y, jump: move.jump && i === 0, dodge: "dodge" in move && i === 0, jumpHeld: true }, STEP);
+        w.step({ ...NO_INPUT, x: i < hold ? x : 0, y: move.y, jump: (move.jump && i === 0) || ("again" in move && i === move.again), dodge: "dodge" in move && i === 0, jumpHeld: true }, STEP);
         const out = w.events.find((e) => e.type === "exit");
         if (out) { exits.add(out.item); break; }
         if (w.player.grounded && i > 3 && i % 6 === 0) queue.push({ x: w.player.x, y: w.player.y });
@@ -86,7 +86,7 @@ describe("R1の地図", { timeout: 120_000 }, () => {
   it("出発点から、すべての部屋と昇降機、セーフゾーンへ行ける", () => {
     const got = explore(`${region.start}:`);
     expect([...got.rooms].sort()).toEqual(all);
-    expect(got.skills).toEqual(["slide"]);
+    expect(got.skills).toEqual(["slide", "double_jump"]);
     for (const r of region.rooms) for (const at of [r.gate, r.safe?.at, r.crate?.at]) if (at) expect(near(got.spots.get(r.id), at, 50), r.id).toBe(true);
     expect([...got.opened].sort()).toEqual(["r1_short_a", "r1_short_b"]);
   });
@@ -95,16 +95,21 @@ describe("R1の地図", { timeout: 120_000 }, () => {
     expect(all.filter((id) => !got.rooms.has(id))).toEqual(["r1_depot"]);
   });
   it("どの出入り口から入っても、近道が閉じていても、昇降機まで戻れる", () => {
-    for (const r of region.rooms) for (const e of r.exits ?? []) for (const skills of [[], ["slide"]]) {
+    for (const r of region.rooms) for (const e of r.exits ?? []) for (const skills of [[], ["slide"], ["slide", "double_jump"]]) {
       if (`${r.id}:${e.id}`.match(/depot|tunnel:low/) && !skills.length) continue; // 膝当てがないと来られない場所
       const got = explore(`${r.id}:${e.id}`, [], skills, false);
       expect(got.rooms.has(region.start) || got.rooms.has("r1_north"), `${r.id}:${e.id}`).toBe(true);
     }
   });
-  it("品はすべて手が届く。あとで取る品だけは、まだ届かない", () => {
-    const got = explore(`${region.start}:`);
-    const wrong = region.rooms.flatMap((r) => (r.loot ?? []).filter((l) => near(got.spots.get(r.id), l.at, tuning.pickReach) === !!l.needs).map((l) => `${r.id} ${l.at}`));
-    expect(wrong).toEqual([]);
+  it("品はすべて手が届く。高い足場の品は、2段ジャンプを覚えるまで届かない", () => {
+    const late = (skills: string[]): string[] => {
+      const got = explore(`${region.start}:`, [], skills, false);
+      return region.rooms.flatMap((r) => (r.loot ?? []).filter((l) => !near(got.spots.get(r.id), l.at, tuning.pickReach)).map((l) => `${r.id} ${l.at}`));
+    };
+    const high = region.rooms.flatMap((r) => (r.loot ?? []).filter((l) => l.needs === "double_jump").map((l) => `${r.id} ${l.at}`));
+    expect(high.length).toBeGreaterThanOrEqual(7);
+    expect(late(["slide"])).toEqual(high);
+    expect(late(["slide", "double_jump"])).toEqual([]);
   });
 });
 

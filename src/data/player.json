@@ -6,6 +6,7 @@
   "accelGround": 1600,
   "accelAir": 1050,
   "jumpHeight": 128,
+  "airJumpHeight": 80,
   "jumpApexSec": 0.39,
   "jumpCut": 0.45,
   "maxFall": 480,

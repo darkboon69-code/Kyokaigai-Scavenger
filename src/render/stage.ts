@@ -16,6 +16,9 @@ const GROUND_CELLS = 8;
 /** 部屋の左右の外にも描いておく列数。右は、出口で主人公が操作ボタンに隠れないように広くとる */
 export const MARGIN = { l: 3, r: 7 };
 
+/** 部屋の上の外に描いておく段数 */
+const ABOVE = 4;
+
 /** 地面に立ったときの、床の画面での高さ */
 const FLOOR = 296;
 
@@ -40,6 +43,8 @@ export class Stage {
   /** 切り出した絵。部屋を替えても使い回す */
   private readonly crops = new Map<string, Texture>();
   private ground = 0;
+  /** カメラが上がれる高さ。高い足場に立っても頭が切れないようにする */
+  top = 0;
 
   /** 地面の絵がなければ false を返し、呼び出し側が仮の図形で描く */
   build(map: TileMap): boolean {
@@ -48,6 +53,8 @@ export class Stage {
     this.gate = this.crate = this.barrier = null;
     this.ground = (map.room.ground ?? map.rows - 2) * TILE;
     this.camp = [];
+    const high = map.room.solid.findIndex((l) => l.includes("="));
+    this.top = high < 0 ? 0 : Math.max(-ABOVE * TILE, Math.min(0, high * TILE - 176));
     for (const l of LAYERS) {
       const texture = this.textures.get(l.id);
       if (!texture) continue;
@@ -97,11 +104,12 @@ export class Stage {
     }
 
     const px = ground.width / GROUND_CELLS;
-    for (let r = 0; r < map.rows; r++) for (let c = -MARGIN.l; c < map.cols + MARGIN.r; c++) {
+    for (let r = -ABOVE; r < map.rows; r++) for (let c = -MARGIN.l; c < map.cols + MARGIN.r; c++) {
       if (map.raw(c, r) !== "#") continue;
       const cx = (c + GROUND_CELLS) % GROUND_CELLS;
-      const n = (r % GROUND_CELLS) * GROUND_CELLS + cx;
-      const texture = this.crop(`ground.${n}`, ground, cx * px, (r % GROUND_CELLS) * px, px, px);
+      const cy = (r + GROUND_CELLS) % GROUND_CELLS;
+      const n = cy * GROUND_CELLS + cx;
+      const texture = this.crop(`ground.${n}`, ground, cx * px, cy * px, px, px);
       const s = this.front.addChild(new Sprite(texture));
       s.setSize(TILE);
       s.position.set(c * TILE, r * TILE);
@@ -115,7 +123,7 @@ export class Stage {
       const cols = MARGIN[side], step = 8;
       for (let i = 0; i < (cols * TILE) / step; i++) {
         const x = side === "l" ? -(i + 1) * step : map.width + i * step;
-        dark.rect(x, 0, step, map.height).fill({ color: 0x0c0e10, alpha: Math.min(0.85, 0.1 + (i * step) / 170) });
+        dark.rect(x, -ABOVE * TILE, step, map.height + ABOVE * TILE).fill({ color: 0x0c0e10, alpha: Math.min(0.85, 0.1 + (i * step) / 170) });
       }
     }
     return true;

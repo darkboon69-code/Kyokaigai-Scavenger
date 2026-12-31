@@ -11,7 +11,7 @@ import { TILE } from "./tilemap";
 export interface PlayerTuning {
   width: number; standH: number; crouchH: number;
   runSpeed: number; accelGround: number; accelAir: number;
-  jumpHeight: number; jumpApexSec: number; jumpCut: number; maxFall: number;
+  jumpHeight: number; airJumpHeight: number; jumpApexSec: number; jumpCut: number; maxFall: number;
   coyoteSec: number; bufferSec: number;
   dodgeDistance: number; dodgeSec: number; invincibleSec: number;
   /** スライディングの判定の高さ、距離、時間 */
@@ -111,6 +111,8 @@ export interface Player extends Box {
   sliding: boolean;
   fireCooldown: number;
   hp: number; hurtTime: number; safeTime: number;
+  /** 空中でもう跳んだか。噴射の見た目の残り時間 */
+  boosted: boolean; jetTime: number;
   /** 装填済みの弾と、残りの弾 */
   ammo: number; reserve: number; reloadTime: number;
   mode: "gun" | "melee";
@@ -121,8 +123,10 @@ export interface Player extends Box {
 }
 
 export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
-export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" }
+export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" | "puff" }
 
+/** 噴射の炎が見える時間 */
+export const JET_SEC = 0.24;
 /** 燃え続ける時間と、傷を受ける間隔 */
 export const BURN_SEC = 3;
 const BURN_TICK = 0.5;
@@ -190,7 +194,7 @@ export class World {
       ...start, prevX: start.x, prevY: start.y, w: tune.width, h: tune.standH,
       vx: 0, vy: 0, facing: 1, grounded: false, crouching: false, aim: 0, stamina: tune.staminaMax,
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
-      dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0,
+      dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0, boosted: false, jetTime: 0,
       runTime: 0, stateTime: 0, landTime: 0, flashTime: 0,
       hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reserve: tune.ammoMax - tune.magazine, reloadTime: 0, mode: "gun", swing: 0,
     };
@@ -264,11 +268,14 @@ export class World {
     p.prevX = p.x;
     p.prevY = p.y;
     p.stateTime += dt;
-    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime", "swing"] as const)
+    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime", "swing", "jetTime"] as const)
       p[key] = p[key] - dt > 1e-9 ? p[key] - dt : 0; // 小数の誤差で1回余分に続くのを防ぐ
     if (input.jump) p.jumpBuffer = k.bufferSec;
     if (input.dodge) p.dodgeBuffer = k.bufferSec;
-    if (p.grounded) p.coyote = k.coyoteSec;
+    if (p.grounded) {
+      p.coyote = k.coyoteSec;
+      p.boosted = false;
+    }
     if (!this.dodging) p.stamina = Math.min(k.staminaMax, p.stamina + k.staminaRegen * dt);
 
     this.updateStance(input);
@@ -386,6 +393,14 @@ export class World {
           p.grounded = false;
           p.stateTime = 0;
         }
+      } else if (!p.grounded && !p.boosted && this.skills.has("double_jump")) { // 補助スラスターで、空中からもう1回
+        p.jumpBuffer = 0;
+        p.boosted = true;
+        p.vy = -Math.sqrt(2 * this.gravity * k.airJumpHeight);
+        p.jetTime = JET_SEC;
+        p.stateTime = 0;
+        this.cue("boost");
+        this.sparks.push({ x: p.x - 14 * p.facing, y: p.y - 24, time: 0.4, kind: "puff" });
       }
     }
 

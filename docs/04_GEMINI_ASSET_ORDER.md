@@ -514,7 +514,7 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | 4 | `key_bp_sr` | 設計図：狙撃銃 | rolled blueprint with long rifle outline |
 | 5 | `key_bp_sp` | 設計図：特殊兵器 | rolled blueprint with odd device outline |
 | 6 | `key_slide` | 膝当て（スライディング） | reinforced sliding knee pads |
-| 7 | `key_jump` | 補助スラスター（2段ジャンプ） | small back thruster |
+| 7 | `key_double_jump` | 補助スラスター（2段ジャンプ） | small back thruster |
 | 8 | `key_gas` | 防毒フィルタ | large gas mask filter canister |
 | 9 | `key_blast` | 爆破ツール | remote demolition tool |
 | 10 | `key_grapple` | グラップルワイヤー | wrist grappling hook launcher |

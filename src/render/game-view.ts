@@ -5,7 +5,7 @@ import iconAtlas from "../../assets/icons.json";
 import atlas from "../../assets/player.json";
 import manifest from "../data/assets.json";
 import type { World } from "../core/sim/world";
-import { turnUp } from "../core/sim/world";
+import { JET_SEC, turnUp } from "../core/sim/world";
 import { TILE } from "../core/sim/tilemap";
 import type { ViewSize } from "../core/view";
 import { VIEW_H, VIEW_W_MAX } from "../core/view";
@@ -65,6 +65,8 @@ export class GameView {
   /** 背中の荷物。段階0は体から切り離した絵、1からは差し替えの絵 */
   private readonly bagBase = new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY });
   private readonly bagArt = new Sprite();
+  /** 補助スラスター。リュックの底に付ける */
+  private readonly jet = new Sprite();
   private readonly parts = {
     far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), near: new Sprite(),
   };
@@ -128,7 +130,7 @@ export class GameView {
     }
     this.app.stage.addChild(this.stage.back, this.world, this.fade);
     const { legs, bag, torso, gun, fists } = this.melee;
-    this.hero.addChild(this.bagArt, this.bagBase);
+    this.hero.addChild(this.jet, this.bagArt, this.bagBase);
     this.upper.addChild(bag, torso, gun, fists);
     this.hero.addChild(...Object.values(this.parts), legs, this.upper, this.trail);
   }
@@ -212,7 +214,7 @@ export class GameView {
     const maxX = Math.max(0, world.map.width + beyond("r") - this.width);
     const maxY = Math.max(0, world.map.height - VIEW_H);
     const tx = Math.max(minX, Math.min(maxX, px + world.player.facing * 130 - this.width / 2));
-    const ty = Math.max(0, Math.min(maxY, py - 235));
+    const ty = Math.max(this.stage.top, Math.min(maxY, py - 235));
     if (Number.isNaN(this.camX)) {
       this.camX = tx;
       this.camY = ty;
@@ -248,6 +250,20 @@ export class GameView {
     }
   }
 
+  /** 荷物の底に補助スラスターを付け、噴射中は下へ炎を出す */
+  private putJet(world: World, x: number, y: number, [bx, by, deg]: [number, number, number]): void {
+    if (!this.jet.visible) return;
+    const p = world.player;
+    const at = (d: number): Point => { const [dx, dy] = turnUp(-3, d, deg); return [bx + dx, by + dy]; };
+    this.put(this.jet, "JET", at(22), deg);
+    if (p.jetTime <= 0) return;
+    const [fx, fy] = at(31), k = p.jetTime / JET_SEC;
+    for (const [i, dx] of [-4, 5].entries()) {
+      const s = this.fx.put(`muzzle.${(Math.floor(world.time * 40) + i) % 2}`, x + (fx + dx) * p.facing, y + fy, 0.55 + k * 0.6, Math.PI / 2 - ((deg * Math.PI) / 180) * p.facing);
+      if (s) s.alpha = Math.min(1, k * 1.6);
+    }
+  }
+
   private bend(mesh: Mesh, name: string, joint: Joint | undefined, lean: number): void {
     const tex = this.texture(name);
     const [, , w, h, ax, ay] = FRAMES[name] ?? [0, 0, tex.width, tex.height, tex.width / 2, tex.height];
@@ -272,7 +288,8 @@ export class GameView {
     // 傷を受けた直後は点滅し、続けて当たらないことを示す
     const blink = world.alive && p.safeTime > 0 && Math.floor(p.safeTime * 14) % 2 === 0;
     this.hero.alpha = blink ? 0.6 : world.invincible ? 0.75 : 1;
-    body.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
+    body.tint = this.jet.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
+    this.jet.visible = world.skills.has("double_jump");
     const name = `${SUIT}-${pose.frame}`;
     const j = JOINTS[name];
     const melee = pose.arms && !!j && p.mode === "melee" && world.tune.melee;
@@ -286,14 +303,17 @@ export class GameView {
     this.trail.clear();
     if (!pose.arms || !j) {
       this.putBody(name, undefined, 0, level);
+      this.putJet(world, x, y, bagPose(name));
       if (world.alive && p.sliding) this.drawSlideArms(p.mode === "gun", p.reloadTime <= 0);
       return;
     }
 
-    if (melee) return this.drawMelee(world, name, j);
+    if (melee) return this.drawMelee(world, name, j, x, y);
     // 腰から上を照準の側へ傾け、頭はさらに同じだけ向ける
     const lean = j.rigid ? 0 : p.aim * world.tune.leanRatio;
     this.putBody(name, j, lean, level);
+    const [bx, by, deg] = bagPose(name);
+    this.putJet(world, x, y, [...(lean ? bendPoint(j, [bx, by], lean) : [bx, by]) as Point, deg + lean]);
     const shoulder = bendPoint(j, [0, j.shoulder], lean);
     const hand = suit.hand.near1 as Point;
     const reach = (dx: number, dy: number): Point => {
@@ -353,7 +373,7 @@ export class GameView {
   }
 
   /** 両手の近接攻撃。止まって振るときは踏み込んだ脚を、それ以外は今の姿勢の脚を使う */
-  private drawMelee(world: World, name: string, j: Joint): void {
+  private drawMelee(world: World, name: string, j: Joint, x: number, y: number): void {
     const p = world.player;
     const m = world.tune.melee;
     const cells = m && MOTIONS[m.pose];
@@ -384,6 +404,8 @@ export class GameView {
     this.upper.pivot.set(...cell.hip);
     this.upper.position.set(...hip);
     this.upper.rotation = (-lean * Math.PI) / 180;
+    const [jx, jy, jdeg] = bagPose(`${id}.up`), [ux, uy] = turnUp(jx - cell.hip[0], jy - cell.hip[1], lean);
+    this.putJet(world, x, y, [hip[0] + ux, hip[1] + uy, jdeg + lean]);
     legs.tint = bag.tint = torso.tint = fists.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
     if (t === null || n < 3 || t > m.to + 0.12) return;
 
@@ -392,8 +414,8 @@ export class GameView {
     const length = art ? (art[2] - art[4]) / atlas.density : 40;
     const place = (from: Grip, along: number): Point => { // コマの中の武器の点を、体の座標へ
       const [dx, dy] = turnUp(along, 0, from.angle);
-      const [x, y] = turnUp(from.grip[0] + dx - from.hip[0], from.grip[1] + dy - from.hip[1], lean);
-      return [hip[0] + x, hip[1] + y];
+      const [tx, ty] = turnUp(from.grip[0] + dx - from.hip[0], from.grip[1] + dy - from.hip[1], lean);
+      return [hip[0] + tx, hip[1] + ty];
     };
     const tip = place(cell, length);
     if (m.motion === "thrust") {
@@ -404,7 +426,7 @@ export class GameView {
     }
     // 1つ前のコマの先端から今の先端まで、後ろほど細い三日月を描く
     const [cx, cy]: Point = [hip[0] - HIP[0], hip[1] - HIP[1]];
-    const polar = ([x, y]: Point): Point => [Math.hypot(x - cx, y - cy), Math.atan2(y - cy, x - cx)];
+    const polar = ([ax, ay]: Point): Point => [Math.hypot(ax - cx, ay - cy), Math.atan2(ay - cy, ax - cx)];
     const [r1, a1] = polar(tip);
     const [r0, a0] = polar(place(cells[n - 1] as Grip, length));
     const outer: number[] = [], inner: number[] = [];

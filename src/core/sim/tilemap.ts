@@ -73,14 +73,14 @@ export class TileMap {
     return !!this.room.barrier && this.opened.has(this.room.barrier.id);
   }
 
-  /** 部屋の地形。出口のある側の外は端の列と同じ、ほかの外側は壁、上は空間として扱う */
+  /** 部屋の地形。出口のある側の外は端の列と同じ、ほかの外側は壁として扱う */
   raw(col: number, row: number): string {
     const side = col < 0 ? "l" : col >= this.cols ? "r" : null;
     if (side) {
       if (!this.room.exits?.some((e) => e.side === side)) return "#";
       col = side === "l" ? 0 : this.cols - 1;
     }
-    if (row < 0) return ".";
+    if (row < 0) return this.room.solid[0]?.[col] === "#" ? "#" : "."; // 壁と天井は、上へどこまでも続く
     return this.room.solid[row]?.[col] ?? "#";
   }
 

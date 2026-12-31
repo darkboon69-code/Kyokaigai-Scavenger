@@ -169,6 +169,8 @@ add("gear", band(src(P + "clothBelt"), 500), band(src(P + "beltHandle2"), 500), 
 add("roll", mix((src(P + "cloth3"), 0.7), (src(P + "dropLeather"), 0.6, 0.08), (drive(src(I + "impactSoft_medium_001"), 3), 0.5, 0.14), (grit(0.4, 130, 0.8), 0.45, 0.06), (src(P + "clothBelt2"), 0.25, 0.1)))
 rasp = band(rng.standard_normal(int(0.6 * SR)), 500, 3800) * np.interp(np.arange(int(0.6 * SR)) / SR, (0, 0.05, 0.3, 0.6), (0, 1, 0.6, 0)) * (0.6 + 0.4 * np.abs(band(rng.standard_normal(int(0.6 * SR)), 5, 40)) / 0.05).clip(0, 1.4)
 add("slide", mix((norm(rasp), 0.55), (grit(0.65, 420, 1), 0.7), (src(P + "cloth1", 0.03), 0.5), (sole(2), 0.6), (src(P + "clothBelt2"), 0.2, 0.1)))
+jet = band(np.random.default_rng(11).standard_normal(int(0.42 * SR)), 260, 5200) * np.interp(np.arange(int(0.42 * SR)) / SR, (0, 0.012, 0.09, 0.24, 0.42), (0, 1, 0.75, 0.28, 0))
+add("boost", mix((norm(jet), 0.8), (thump(150, 55, 0.16), 0.55), (band(src(G + "campfire-1", 11.55, 0.4), 80), 0.5, 0.02), (src(P + "metalClick"), 0.35), (src(I + "impactPlate_light_001"), 0.2, 0.01)))
 breath = src(G + "breath-3")
 add("breath", fade(mask(breath[:int(1.6 * SR)]), 0.05, 0.2), fade(mask(breath[int(1.6 * SR):]), 0.05, 0.2))
 add("heart", drive(band(src(G + "heartbeat-1", 0.2, 0.5), 30, 300), 5))

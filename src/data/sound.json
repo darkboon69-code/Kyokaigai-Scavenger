@@ -4,6 +4,7 @@
     "step.stone": [{"s": "step.stone", "v": 0.52, "e": 0.14}, {"s": "gear", "v": 0.05, "p": 0.35}, {"s": "cloth", "v": 0.05, "p": 0.5}],
     "step.metal": [{"s": "step.metal", "v": 0.48, "e": 0.25}, {"s": "gear", "v": 0.05, "p": 0.35}],
     "jump": [{"s": "cloth", "v": 0.24}, {"s": "step.stone", "v": 0.28, "r": 0.92, "e": 0.1}, {"s": "gear", "v": 0.12}],
+    "boost": [{"s": "boost", "v": 0.6, "e": 0.25}, {"s": "gear", "v": 0.14}],
     "land.stone": [{"s": "land.stone", "v": 0.6, "e": 0.2}, {"s": "gear", "v": 0.16, "d": 0.02}],
     "land.metal": [{"s": "land.metal", "v": 0.6, "e": 0.35}, {"s": "gear", "v": 0.16, "d": 0.02}],
     "crouch": [{"s": "cloth", "v": 0.16}],

@@ -401,6 +401,23 @@ test("膝当てを手に入れると、指の操作で狭い通路を滑り抜�
   }, { timeout: 10_000 }).toBeGreaterThan(72);
 });
 
+test("補助スラスターを手に入れると、画面のボタンだけで高い足場へ上がれる", async ({ page }) => {
+  await seed(page, (d) => { d.skills = ["slide"]; d.run = { ...atCamp(34.5 * 32, [], 100)!, room: "r1_depot", y: 9 * 32 }; });
+  await start(page);
+  await page.keyboard.press("e");
+  await expect(page.locator("#screen")).toContainText("補助スラスターを手に入れた");
+  await page.locator("#btn-learned").click();
+  expect((await state(page)).skills).toEqual(["slide", "double_jump"]);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = { ...atCamp(50.3 * 32, [], 100)!, room: "r1_under", y: 9 * 32, rooms: { r1_under: { dead: [0, 1, 2, 3, 4], drops: [] } } }; });
+  await start(page);
+  const [x, y] = await centerOf(page, "#pad-jump");
+  const tap = async (): Promise<void> => { await touch(page, "pointerdown", 2, x, y); await page.waitForTimeout(300); await touch(page, "pointerup", 2, x, y); };
+  await tap();
+  await tap();
+  await expect.poll(async () => (await state(page)).y).toBe(4 * 32);
+  expect((await state(page)).sound.played.boost).toBeGreaterThan(0);
+});
+
 for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] as const) {
   test(`拠点のボタンがすべて画面に収まり、押せる（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });

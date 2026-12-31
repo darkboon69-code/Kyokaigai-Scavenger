@@ -10,7 +10,7 @@ export const FX_FRAMES = atlas.frames as unknown as Record<string, Frame>;
 
 /** 火花の種類ごとの絵、大きさ、消えるまでの時間 */
 const LOOK: Record<Spark["kind"], [frame: string, scale: number, life: number]> = {
-  wall: ["spark", 0.8, 0.15], hit: ["dust", 0.42, 0.15], weak: ["spark", 1.5, 0.15], dead: ["dust", 1.15, 0.35], pick: ["glint", 1.6, 0.35],
+  wall: ["spark", 0.8, 0.15], hit: ["dust", 0.42, 0.15], weak: ["spark", 1.5, 0.15], dead: ["dust", 1.15, 0.35], pick: ["glint", 1.6, 0.35], puff: ["dust", 0.75, 0.4],
 };
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 

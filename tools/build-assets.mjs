@@ -329,6 +329,11 @@ for (const suit of Object.keys(recipe.suits)) for (const [sheet, m] of Object.en
     frames.push({ name: `BAG.${n}`, img: outline({ ...pic, ax: 180 - b.back, ay: 220 - b.foot }) });
   }
 }
+{ // 補助スラスター。道具の絵を、噴射口が下を向くように回して小さくする
+  const { sheet, cols, cell: n, scale, deg } = recipe.jet, img = keyGreen(await load(sheet)), w = Math.floor(img.w / cols);
+  const cell = crop(img, (n % cols) * w, Math.floor(n / cols) * w, w, w);
+  frames.push({ name: "JET", img: outline(render(cell, middle(cell), scale * D, deg, 60 * D, 30 * D, 30 * D)) });
+}
 for (const [id, w] of Object.entries(recipe.melee)) frames.push({ name: id, img: outline(render(keyGreen(await load(id)), w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D)) });
 for (const [id, w] of Object.entries(recipe.weapons)) {
   const img = keyGreen(await load(id));

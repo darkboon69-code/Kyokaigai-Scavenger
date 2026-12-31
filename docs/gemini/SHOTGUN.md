@@ -2,11 +2,12 @@
 
 | 済 | 順 | ID | 中身 | 添付（この順で） | 比率 |
 | :-: | :-: | :--- | :--- | :--- | :-- |
-| ☐ | 1 | `W-SG-1` | 水道管散弾銃 | ① [`SHOTGUN-GUIDE`](guide/SHOTGUN-GUIDE.png) ② `W-HG-1` | 16:9 |
+| ✅ | 1 | `W-SG-1` | 水道管散弾銃 | ① [`SHOTGUN-GUIDE`](guide/SHOTGUN-GUIDE.png) ② `W-HG-1` | 16:9 |
 
 - **新しい会話**で頼む。大きいサイズ（2K）を選べるなら選ぶ。
 - 背景消しや縮小はしない。名前は `W-SG-1.png`。
-- 届くまでは、見本の下書きをゲームで使っている。
+
+受領して組み込み済み。作り直すときは、この手順で頼む。
 
 ## 貼り付ける文
 
@@ -54,4 +55,4 @@ Aspect ratio 16:9.
 
 - 手前の手が握り、奥の手が木の先台を持つ。位置が大きくずれても、`tools/asset-recipe.json` の `weapons` の `W-SG-1`（`grip`・`muzzle`・`reach`）で合わせられる。
 - 発射の火は受領済みの `FX-01`、弾を込める腕は受領済みの `PL-A0-RLD` を使う。追加の依頼は要らない。
-- 見本は `tools/shotgun_guide.py` で作る。受け取った絵は `assets-raw/W-SG-1.png`（今は見本と同じ下書き）に上書きし、`npm run assets` を実行する。
+- 見本は `tools/shotgun_guide.py` で作る。受け取った絵は `assets-raw/W-SG-1.png`に上書きし、`npm run assets` を実行する。

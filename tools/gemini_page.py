@@ -14,7 +14,7 @@ HEAD = "assets-raw/ST-00.png"  # 見出しの背景
 INFO = {
     "W-SG-1": ("水道管散弾銃", ["真横から見た1丁だけで、銃口が右を向いている", "握り・引き金・木の先台・銃口の位置が、見本とほぼ同じ", "拳銃より太い水道管の銃身と、その下の細い筒が見える", "手・弾・火・煙・影・文字がない", "背景も、引き金の輪の中も、緑一色"]),
 }
-GROUPS = [("まず、この1枚", "ゲームではもう撃てます。今は下書きの絵なので、届いたら差し替えます。", "W-SG-1")]
+GROUPS = [("受け取り済み", "ゲームに組み込みました。作り直したいときだけ使います。", "W-SG-1")]
 FIX = {
     "W-SG-1": ("位置がずれたとき・余計な物が付いたとき", "同じチャットにそのまま送ります。",
                "Compare with the first attached image again. Keep the grip, the trigger, the wooden fore-end and the muzzle exactly where that layout shows them, strict side view, muzzle pointing right. Keep one thick rusty water pipe barrel with one thinner tube below it. Remove every hand, shell, strap, flash, smoke, shadow and letter. No revolver cylinder, no shoulder stock. Keep the pixel art style and the flat green background the same, also inside the trigger guard."),

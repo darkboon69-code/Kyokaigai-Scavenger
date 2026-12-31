@@ -72,7 +72,7 @@ describe("弾薬と近接武器", () => {
     const h = make({ credits: 9500 });
     const sizes = [h.bagSize(12)];
     while (h.buyBag()) sizes.push(h.bagSize(12));
-    expect(sizes).toEqual([12, 14, 16, 18, 20, 22]);
+    expect(sizes).toEqual([12, 16, 20, 24, 28, 32]);
     expect([h.save.credits, h.save.equipment.bag, h.buyBag()]).toEqual([0, 5, false]);
   });
   it("弾帯を買うと、上限が増える", () => {

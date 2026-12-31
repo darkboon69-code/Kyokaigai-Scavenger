@@ -210,7 +210,7 @@ function takeBag(img, name) {
     const x = part.reduce((a, n) => a + (n % w), 0) / part.length, y = part.reduce((a, n) => a + Math.floor(n / w), 0) / part.length;
     if (part.length < 160 && Math.hypot(x - cx, y - cy) < 75) part.forEach((n) => move(n * 4));
   }
-  bagPoses[name] = [pose[0] / D, pose[1] / D, pose[2]];
+  bagPoses[name] = [pose[0] / D, pose[1] / D + (recipe.bag.sink[name] ?? 0), pose[2]]; // sink：大きな荷物が背中から浮く姿勢だけ下げる
   return { ...img, px: out };
 }
 const pushBody = (suit, name, img) => frames.push({ name: `${suit}-${name}.bag`, img: takeBag(img, name) }, { name: `${suit}-${name}`, img });
@@ -354,6 +354,10 @@ for (const [id, f] of Object.entries(recipe.foes)) {
   const img = keyGreen(await load(id)), w = Math.floor(img.w / f.cols), h = Math.floor(img.h / f.rows);
   for (let i = 0; i < f.cols * f.rows; i++) {
     const cell = crop(img, (i % f.cols) * w, Math.floor(i / f.cols) * h, w, h);
+    if (f.fill?.cell === i) { // 口の中に残った背景の緑を、口の色で埋める
+      const [x0, y0, x1, y1] = f.fill.box;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const n = (y * w + x) * 4; if (cell.px[n + 3] < 0.98) cell.px.set([...f.fill.color, 1], n); }
+    }
     const at = f.centers?.[i] ?? f.at, box = f.size * D, ax = f.foot[0] * D, ay = f.foot[1] * D;
     if (f.rotor) { // 羽根は機体から切り離し、ゲーム側で回す
       const [hx, hy, deg] = f.rotor.hubs[i], t = (-deg * Math.PI) / 180, { half, blade } = f.rotor;

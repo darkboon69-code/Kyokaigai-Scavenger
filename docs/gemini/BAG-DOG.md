@@ -2,11 +2,13 @@
 
 | 済 | 順 | ID | 中身 | 添付（この順で） | 比率 |
 | :-: | :-: | :--- | :--- | :--- | :-- |
-| ⬜ | 1 | `PL-BAG` | リュック5段階（1枚に6マス） | ① [`BAG-GUIDE`](guide/BAG-GUIDE.png) ② `PL-A0-REF` | 3:2 |
-| ⬜ | 2 | `EN-R1-01` | 普通の野犬（8コマ。変異野犬と差し替える） | ① [`STRAY-GUIDE`](guide/STRAY-GUIDE.png) ② `ST-00` | 16:9 |
+| ✅ | 1 | `PL-BAG` | リュック5段階（1枚に6マス） | ① [`BAG-GUIDE`](guide/BAG-GUIDE.png) ② `PL-A0-REF` | 3:2 |
+| ✅ | 2 | `EN-R1-01` | 普通の野犬（8コマ。変異野犬と差し替える） | ① [`STRAY-GUIDE`](guide/STRAY-GUIDE.png) ② `ST-00` | 16:9 |
 
 - 1枚ごとに**新しい会話**で頼む。大きいサイズ（2K）を選べるなら選ぶ。どちらが先でもよい。
 - 背景消しや縮小はしない。名前は `ID.png`。
+
+**2枚とも受け取り、組み込み済み。描き直しは不要。**
 
 ## 貼り付ける文
 
@@ -72,6 +74,6 @@ Aspect ratio 16:9, exactly 8 cells, 4 columns by 2 rows, same layout as the guid
 
 ## ゲームでの使い方
 
-- **リュック**：1マス目は大きさの基準で、ゲームでは使わない。2〜6マス目が段階1〜5。届くまでは `tools/bag_temp.py` で作った仮の絵（今のリュックを大きくしたもの）を使っている。`assets-raw/PL-BAG.png` を差し替えて `node tools/build-assets.mjs` を実行すれば入れ替わる（背中側の端と底は自動で合わせる）。
+- **リュック**：1マス目は大きさの基準で、ゲームでは使わない。2〜6マス目が段階1〜5。描き直すときは `assets-raw/PL-BAG.png` を差し替えて `node tools/build-assets.mjs` を実行すれば入れ替わる（背中側の端と底は自動で合わせる）。
 - 主人公の体の絵からは、描き込まれていたリュックを切り離してある。姿勢ごとの位置と傾きは `tools/asset-recipe.json` の `bag.poses`。体の描き直しは要らない。
-- **野犬**：コマの順・大きさは今までと同じ。届いたら `assets-raw/EN-R1-01.png` を差し替え、`src/data/enemies.json` の頭の位置（弱点）を合わせ直す。
+- **野犬**：コマの順・大きさは今までと同じ。うなる姿勢の口の中に残った緑は、`tools/asset-recipe.json` の `fill` で口の色に埋めている。

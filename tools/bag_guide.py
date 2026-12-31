@@ -1,4 +1,4 @@
-"""リュック5段階の見本（大きさと形）を作る。1マス目は今のリュックの実物。使い方: python3 tools/bag_guide.py（要 pillow。先に tools/bag_temp.py と同じ場所で実行）"""
+"""リュック5段階の見本（大きさと形）を作る。1マス目は今のリュックの実物。使い方: python3 tools/bag_guide.py（要 pillow。リポジトリ直下で実行）"""
 from PIL import Image, ImageDraw
 
 W, H, BASE, BACK = 512, 512, 480, 330  # 底の高さと、背中に当たる線

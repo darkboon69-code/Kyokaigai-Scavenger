@@ -16,7 +16,7 @@ INFO = {
     "PL-BAG": ("リュック5段階", ["6マスで、段階ごとに大きくなっている", "右側（背中側）が縦にまっすぐ", "人・地面・影が描かれていない", "背景が緑一色"]),
     "EN-R1-01": ("普通の野犬", ["8コマの姿勢が見本と同じで、すべて違う", "どのコマも脚が4本", "肋骨・はげ・傷・大きな牙がなく、普通の犬に見える", "背景が緑一色"]),
 }
-GROUPS = [("まず、この2枚", "どちらから頼んでもかまいません。1枚できるたびに、Claudeのチャットへ送ってください。", "PL-BAG|EN-R1-01")]
+GROUPS = [("受け取り済みの2枚", "どちらも届きました。いま頼むものはありません。作り直したくなったときのために残しています。", "PL-BAG|EN-R1-01")]
 FIX = {
     "PL-BAG": ("大きさや向きが変わったとき", "同じチャットにそのまま送ります。",
                "Compare with the first attached guide again. Keep every pack exactly as tall and wide as its guide shape and in the same place, with the flat back panel on the right side and the bottom on the same line. Exactly 6 cells. No person, no loose straps on the right. Keep the pixel art style and the flat green background the same."),

@@ -456,11 +456,11 @@ test("リュックを買うと枠が増え、出撃と再読み込みのあと�
   expect((await state(page)).credits).toBe(0);
   await page.locator("#btn-back").click();
   await depart(page);
-  await expect(page.locator("#hud-bag")).toHaveText("0/16");
+  await expect(page.locator("#hud-bag")).toHaveText("0/20");
   await page.reload();
   await expect(page.locator("#btn-start")).toBeVisible({ timeout: 30_000 });
   await start(page);
-  await expect(page.locator("#hud-bag")).toHaveText("0/16");
+  await expect(page.locator("#hud-bag")).toHaveText("0/20");
 });
 
 test("品を拾い、荷物の画面で見て、置ける。開き直しても残る", async ({ page }) => {

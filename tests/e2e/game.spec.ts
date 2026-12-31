@@ -6,7 +6,7 @@ import { encode } from "../../src/core/save/codec";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null }
+interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -136,12 +136,32 @@ test("倒れると荷物を失い、やり直せる", async ({ page }) => {
   const all = (await state(page)).enemies;
   await start(page);
   await expect(page.locator("#btn-retry")).toBeVisible({ timeout: 20_000 }); // 野犬の前に立ち続ける
+  expect((await state(page)).day).toBe(2);
   await expect(page.locator("#screen")).toContainText("荷物2個（60C分）");
   await page.locator("#btn-retry").click();
   const s = await state(page);
   expect([s.mode, s.hp, s.enemies, s.bag]).toEqual(["play", 100, all, []]);
   await page.waitForTimeout(500);
   expect((await state(page)).mode).toBe("play");
+});
+
+test("昇降機から帰還すると、荷物が倉庫に入り、次の日になる", async ({ page }) => {
+  const data = newSave(1);
+  data.run = { room: "test_p0", x: 2410, y: 384, hp: 70, ammo: 12, bag: ["itm_can", "itm_can", "rel_plush"], drops: [] };
+  const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
+  await page.addInitScript((v) => { if (!localStorage.length) localStorage.setItem("kyokaigai:auto:a", v); }, text);
+  await open(page);
+  await start(page);
+  const [x, y] = await centerOf(page, "#pad-use");
+  await touch(page, "pointerdown", 1, x, y);
+  await touch(page, "pointerup", 1, x, y);
+  await expect(page.locator("#btn-next")).toBeVisible();
+  await expect(page.locator("#screen")).toContainText("3個を倉庫に入れました");
+  const kept = { day: 2, stored: { itm_can: 2, rel_plush: 1 }, bag: [] };
+  expect(await state(page)).toMatchObject(kept);
+  await page.reload(); // 途中で閉じても、品は二重にも失われもしない
+  await start(page);
+  expect(await state(page)).toMatchObject({ ...kept, hp: 100 });
 });
 
 test("品を拾い、荷物の画面で見て、置ける。開き直しても残る", async ({ page }) => {

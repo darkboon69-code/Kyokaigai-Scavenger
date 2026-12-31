@@ -36,6 +36,10 @@ describe("部屋の通り抜け", () => {
     const back = reach(room, [right, 12]);
     expect(Math.min(...back.map((s) => s.x)) / TILE).toBeLessThan(room.spawn[0]);
   });
+  it("昇降機の前に立てる", () => {
+    const g = room.gate ?? [0, 0];
+    expect(spots.some((s) => s.y === g[1] * TILE && Math.abs(s.x - (g[0] + 0.5) * TILE) < 60)).toBe(true);
+  });
   it("置いてある品は、すべて手が届く", () => {
     const far = (room.loot ?? []).filter(({ at: [c, r] }) => !spots.some((s) => s.y === r * TILE && Math.abs(s.x - (c + 0.5) * TILE) < tuning.pickReach));
     expect(far.map((l) => l.at)).toEqual([]);

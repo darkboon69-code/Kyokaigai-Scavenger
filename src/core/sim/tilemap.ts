@@ -8,6 +8,10 @@ export interface RoomData {
   solid: string[];
   /** 全滅してから敵が再び現れるまでの秒数（テスト用の部屋だけ） */
   respawnSec?: number;
+  /** 帰還できる昇降機の足元のマス */
+  gate?: [number, number];
+  /** 飾り。当たり判定はない */
+  props?: { prop: number; at: [number, number]; flip?: boolean }[];
   /** 品の置き場所と抽選表 */
   loot?: { at: [number, number]; table: string }[];
   /** 敵のIDと、足元のマス */

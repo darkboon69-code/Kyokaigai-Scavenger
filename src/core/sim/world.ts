@@ -48,7 +48,7 @@ export interface InputFrame {
 export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal"; item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate"; item: string }
 
 export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, heal: false };
 
@@ -97,6 +97,8 @@ export class World {
   readonly drops: Drop[] = [];
   /** 手の届く所にある品 */
   near: Drop | null = null;
+  /** 昇降機の前にいるか。品が手元にあるときは、先に品を拾う */
+  atGate = false;
   events: WorldEvent[] = [];
   private healWait = 0;
   private emptySec = 0;
@@ -323,7 +325,10 @@ export class World {
     this.healWait = Math.max(0, this.healWait - dt);
     for (const d of this.drops) fall(d, this.map, dt);
     this.near = null;
+    this.atGate = false;
     if (!this.alive) return;
+    const g = this.map.room.gate;
+    this.atGate = !!g && p.grounded && Math.abs((g[0] + 0.5) * TILE - p.x) < 60 && Math.abs(g[1] * TILE - p.y) < 1;
     let best = Infinity;
     for (const d of this.drops) {
       const dx = Math.abs(d.x - p.x);
@@ -332,6 +337,7 @@ export class World {
       this.near = d;
     }
     if (input.use && this.near) this.pick(this.near);
+    else if (input.use && this.atGate) this.events.push({ type: "gate", item: "" });
     if (input.heal) this.useItem(this.quickHeal());
   }
 

@@ -117,5 +117,11 @@
   "kind.relic": "旧時代品",
   "kind.consumable": "消耗品",
   "kind.key": "重要品",
-  "down.lost": "荷物{n}個（{value}C分）を失いました"
+  "down.lost": "荷物{n}個（{value}C分）を失いました",
+  "hud.gate": "昇降機　帰還する",
+  "home.title": "無事に帰還した",
+  "home.body": "{n}個を倉庫に入れました（売値の合計 {value}C）",
+  "home.none": "持ち帰った品はありません",
+  "home.note": "売るのは、拠点ができてからです",
+  "home.next": "{day}日目の探索へ"
 }

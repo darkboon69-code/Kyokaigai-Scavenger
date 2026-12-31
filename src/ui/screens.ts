@@ -1,6 +1,7 @@
 import type { SaveData } from "../core/save/schema";
 import type { LoadResult } from "../core/save/store";
 import { button, byId, el } from "./dom";
+import { itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
 
@@ -76,6 +77,19 @@ export class Screens {
         el("h1", {}, t("down.title")),
         el("p", { class: "dim" }, lost.n ? t("down.lost", lost) : t("down.body")),
         el("div", { class: "row" }, button(t("down.retry"), retry, "btn-retry", "main"), button(t("menu.toTitle"), this.act.toTitle, "btn-title")),
+      ),
+    );
+  }
+
+  /** 持ち帰った品の一覧 */
+  home(bag: string[], day: number, value: number, next: () => void): void {
+    this.root.replaceChildren(
+      el("div", { class: "title" },
+        el("h1", {}, t("home.title")),
+        el("p", {}, bag.length ? t("home.body", { n: bag.length, value }) : t("home.none")),
+        el("div", { class: "haul" }, ...bag.map((id) => itemIcon(id))),
+        el("p", { class: "dim" }, t("home.note")),
+        el("div", { class: "row" }, button(t("home.next", { day }), next, "btn-next", "main"), button(t("menu.toTitle"), this.act.toTitle, "btn-title")),
       ),
     );
   }

@@ -60,6 +60,14 @@ describe("拾得とバックパック", () => {
     hurt.step({ ...NO_INPUT, heal: true }, STEP);
     expect([hurt.player.hp, hurt.bag]).toEqual([90, ["use_bandage"]]);
   });
+  it("昇降機の前で帰還できる。品が手元にあれば先に拾う", () => {
+    const map = new TileMap({ id: "t", name: "t", spawn: [20, 12], solid: FLAT, gate: [20, 12] });
+    const w = new World(map, tuning, {}, { x: X, y: Y, drops: [at("itm_can")] }, loot());
+    const use = { ...NO_INPUT, use: true };
+    for (let i = 0; i < 3; i++) w.step(use, STEP);
+    expect(w.events.slice(0, 2).map((e) => e.type)).toEqual(["pick", "gate"]);
+    expect(w.bag).toEqual(["itm_can"]);
+  });
   it("続きから始めると、荷物・HP・残弾・落ちた品が戻る", () => {
     const w = make({ hp: 42, ammo: 5, bag: ["itm_can"], drops: [at("itm_lcd", 100)] });
     expect([w.player.hp, w.player.ammo, w.bag, w.drops.map((d) => d.item)]).toEqual([42, 5, ["itm_can"], ["itm_lcd"]]);

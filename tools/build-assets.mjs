@@ -26,6 +26,17 @@ function keyGreen(img, keepTeal = false) {
   return { w: img.w, h: img.h, px: out };
 }
 
+/** 紅紫の背景を透明にし、縁に残った紅紫を取り除く */
+function keyMagenta(img) {
+  const px = new Float32Array(img.w * img.h * 4);
+  for (let i = 0, j = 0; i < img.data.length; i += 3, j += 4) {
+    const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2], over = Math.max(0, Math.min(r, b) - g);
+    // 背景とまざった細い縁は、赤みも落とす
+    px.set([over > 25 ? Math.min(r - over, g + 12) : r - over, g, b - over, Math.min(1, Math.max(0, (100 - over) / 70))], j);
+  }
+  return { w: img.w, h: img.h, px };
+}
+
 function crop(src, x0, y0, w, h) {
   const px = new Float32Array(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -300,11 +311,44 @@ for (const [s, id] of ic.sheets.entries()) {
 await sharp(iconBuf, { raw: { width: ic.cell * ic.cols, height: ic.cell * iconRows, channels: 4 } }).webp({ quality: 88, alphaQuality: 100, effort: 6 }).toFile("assets/icons.webp");
 await writeFile("assets/icons.json", JSON.stringify({ cell: ic.cell, cols: ic.cols, sheets: Object.fromEntries(ic.sheets.map((id, i) => [id, i * 16])) }) + "\n");
 
-// 操作テスト用の仮背景。ST-00 から人物のいない範囲を取り、淡くする
-const bg = await sharp(`${RAW}/ST-00.png`).extract({ left: 560, top: 315, width: 784, height: 441 }).resize(768, 432).modulate({ saturation: 0.55 }).removeAlpha().raw().toBuffer();
-const haze = [168, 166, 152];
-for (let i = 0; i < bg.length; i++) bg[i] = Math.round(bg[i] * 0.62 + haze[i % 3] * 0.38);
-await sharp(bg, { raw: { width: 768, height: 432, channels: 3 } }).webp({ quality: 80 }).toFile("assets/bg-test.webp");
+// 背景：遠い層ほど、もやの色へ寄せて主人公を目立たせる
+const HAZE = [176, 172, 156];
+for (const [id, b] of Object.entries(recipe.back)) {
+  const img = await load(id), src = b.key ? keyGreen(img, true) : null;
+  const out = Buffer.alloc(img.w * img.h * 4);
+  for (let i = 0; i < img.w * img.h; i++) {
+    const c = src ? src.px.subarray(i * 4, i * 4 + 3) : img.data.subarray(i * 3, i * 3 + 3);
+    const gray = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+    for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round((gray + (c[k] - gray) * b.saturation) * (1 - b.haze) + HAZE[k] * b.haze);
+    out[i * 4 + 3] = src ? Math.round(src.px[i * 4 + 3] * 255) : 255;
+  }
+  await sharp(out, { raw: { width: img.w, height: img.h, channels: 4 } }).webp({ quality: 78, alphaQuality: 90, effort: 6 }).toFile(`assets/${id}.webp`);
+}
+await sharp(`${RAW}/TL-R1-GND.jpg`).resize(512, 512).webp({ quality: 80, effort: 6 }).toFile("assets/TL-R1-GND.webp");
+
+// 地面の端、足場、小物、昇降機
+const tiles = [], keyed = {};
+for (const [name, t] of Object.entries(recipe.tiles)) {
+  const img = keyed[t.sheet] ??= (t.key === "green" ? keyGreen(await load(t.sheet), true) : keyMagenta(await load(t.sheet)));
+  const w = Math.floor(img.w / t.cols), h = Math.floor(img.h / t.rows), more = (t.extend ?? 0) * 5;
+  t.cells.forEach(([c, ax, ay, scale = t.scale], i) => {
+    const x0 = (c % t.cols) * w, y0 = Math.floor(c / t.cols) * h;
+    let cell = crop(img, x0, y0, w, h);
+    if (t.clip) { cell.px.fill(0, 0, t.clip[0] * w * 4); cell.px.fill(0, t.clip[1] * w * 4); }
+    if (more) { // 昇降機の柱と綱を、画面の上の外まで伸ばす
+      const tall = { w, h: h + more, px: new Float32Array(w * (h + more) * 4) };
+      for (let y = 0; y < h + more; y++) {
+        const from = y < more ? y % t.extend : y - more;
+        tall.px.set(cell.px.subarray(from * w * 4, (from + 1) * w * 4), y * w * 4);
+      }
+      cell = tall;
+    }
+    tiles.push({ name: `${name}.${i}`, img: render(cell, [ax, ay + more], scale * D, 0, 960, 480, 880) });
+  });
+}
+const tileAtlas = pack(tiles, 2048);
+await sharp(tileAtlas.buf, { raw: { width: tileAtlas.width, height: tileAtlas.height, channels: 4 } }).webp({ quality: 88, alphaQuality: 100, effort: 6 }).toFile("assets/tiles.webp");
+await writeFile("assets/tiles.json", JSON.stringify({ density: D, frames: tileAtlas.frames }) + "\n");
 
 // ホーム画面のアイコン
 const head = keyGreen(await load("PL-A0-REF"));

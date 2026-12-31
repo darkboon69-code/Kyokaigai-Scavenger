@@ -5,7 +5,7 @@ import { loadBitmap } from "../platform/assets";
 import { el } from "./dom";
 
 export const ITEMS = items as unknown as Record<string, ItemDef>;
-export const UI = { fire: 0, jump: 1, dodge: 2, reload: 3, heal: 4, use: 5, bag: 6, map: 7, pause: 8 } as const;
+export const UI = { fire: 0, jump: 1, dodge: 2, reload: 3, heal: 4, use: 5, bag: 6, map: 7, pause: 8, exit: 15 } as const;
 const SHEETS = atlas.sheets as Record<string, number>;
 
 let sheet: ImageBitmap | null = null;

@@ -1,4 +1,18 @@
 {
+  "back": {
+    "BG-R1-FAR": { "haze": 0.42, "saturation": 0.7 },
+    "BG-R1-MID": { "haze": 0.4, "saturation": 0.65, "key": true },
+    "BG-R1-NEAR": { "haze": 0.3, "saturation": 0.6, "key": true }
+  },
+  "tiles": {
+    "floor": { "sheet": "TL-R1-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "cells": [[0, 92, 181], [1, 42, 181], [2, 42, 181], [3, 235, 181]] },
+    "deck": { "sheet": "TL-R1-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "clip": [160, 236], "cells": [[4, 79, 169], [5, 42, 169], [5, 42, 169], [6, 256, 169]] },
+    "prop": {
+      "sheet": "TL-R1-PRP", "key": "magenta", "cols": 4, "rows": 3,
+      "cells": [[0, 144, 262, 0.56], [1, 144, 245, 0.44], [2, 144, 257, 0.38], [3, 141, 253, 0.46], [4, 143, 268, 0.55], [5, 143, 259, 0.32], [6, 144, 254, 0.32], [7, 141, 253, 0.27], [8, 146, 258, 0.4], [9, 144, 256, 0.6], [10, 144, 268, 0.6], [11, 144, 266, 0.48]]
+    },
+    "gate": { "sheet": "TL-CM-01", "key": "green", "cols": 4, "rows": 3, "scale": 0.86, "cells": [[0, 144, 277], [1, 144, 277]], "extend": 34 }
+  },
   "icons": { "cell": 96, "cols": 8, "scale": 0.4, "sheets": ["IC-ITM-01", "IC-ITM-05", "IC-ITM-07", "UI-01"] },
   "fx": {
     "muzzle": { "sheet": "FX-01", "cells": [0, 1], "at": [104, 194], "scale": 0.26, "solid": 170 },

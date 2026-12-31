@@ -14,6 +14,7 @@ import type { Joint, Point } from "./bend";
 import { bendPoint } from "./bend";
 import { FoeView } from "./foe-view";
 import { FX_FRAMES, FxView } from "./fx-view";
+import { LAYERS, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
 import { choosePose } from "./pose";
 import { reloadPose } from "./reload";
@@ -45,7 +46,7 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 export class GameView {
   private readonly app = new Application();
   private readonly textures = new Map<string, Texture>();
-  private readonly back = new Container();
+  private readonly stage = new Stage();
   private readonly world = new Container();
   private readonly hero = new Container();
   private readonly fx = new FxView();
@@ -94,13 +95,17 @@ export class GameView {
       const { cell, cols } = iconAtlas;
       for (let n = 0; n < cols * (icons.height / cell); n++) this.fx.icons.push(new Texture({ source, frame: new Rectangle((n % cols) * cell, Math.floor(n / cols) * cell, cell, cell) }));
     }
-    const bg = await loadBitmap("bg-test.webp");
-    if (bg) {
-      const tex = Texture.from(bg);
-      tex.source.scaleMode = "nearest";
-      this.textures.set("bg-test", tex);
+    for (const id of [...LAYERS.map((l) => l.id), "TL-R1-GND"]) {
+      const img = await loadBitmap(`${id}.webp`);
+      if (img) this.stage.textures.set(id, Texture.from(img));
+      else this.missing.add(id);
     }
-    this.app.stage.addChild(this.back, this.world);
+    const tiles = await loadBitmap("tiles.webp");
+    if (tiles) {
+      const { source } = Texture.from(tiles);
+      for (const [name, [x, y, w, h]] of Object.entries(TILE_FRAMES)) this.stage.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
+    }
+    this.app.stage.addChild(this.stage.back, this.world);
     this.hero.addChild(...Object.values(this.parts));
   }
 
@@ -140,35 +145,18 @@ export class GameView {
   }
 
   setWorld(world: World): void {
-    for (const c of [this.back, this.world]) c.removeChildren();
+    this.world.removeChildren();
     const map = world.map;
-    const bg = this.textures.get("bg-test");
-    if (bg) for (let i = 0; i < 3; i++) {
-      const s = new Sprite(bg);
-      const flip = i % 2 === 1; // 左右反転を交互に並べ、継ぎ目を目立たなくする
-      s.scale.x = flip ? -1 : 1;
-      s.x = i * bg.width + (flip ? bg.width : 0);
-      this.back.addChild(s);
-    }
-    const ground = this.texture("TL-R1-GND");
-    const cells = new Map<string, Texture>();
     const edges = new Graphics();
-    for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
-      const kind = map.tile(c, r);
-      if (kind === "#") {
-        const cx = c % 8;
-        const cy = r % 8;
-        const key = `${cx},${cy}`;
-        const tex = cells.get(key) ?? new Texture({ source: ground.source, frame: new Rectangle(cx * TILE, cy * TILE, TILE, TILE) });
-        cells.set(key, tex);
-        const s = new Sprite(tex);
-        s.position.set(c * TILE, r * TILE);
-        this.world.addChild(s);
-        if (map.tile(c, r - 1) !== "#") edges.rect(c * TILE, r * TILE, TILE, 3).fill(0x9aa197);
-      } else if (kind === "=") edges.rect(c * TILE, r * TILE, TILE, 6).fill(0x8c5a3a).rect(c * TILE, r * TILE, TILE, 2).fill(0xc08a5a);
+    if (!this.stage.build(map)) { // 素材がないときの仮の地形
+      this.missing.add("TL-R1-GND");
+      for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
+        const kind = map.tile(c, r);
+        if (kind !== ".") edges.rect(c * TILE, r * TILE, TILE, kind === "#" ? TILE : 6).fill(kind === "#" ? 0x4b5250 : 0x8c5a3a);
+      }
     }
     this.drop = null;
-    this.world.addChild(edges, this.fx.items, this.foes.root, this.dropped, this.hero, this.fx.root);
+    this.world.addChild(this.stage.front, edges, this.fx.items, this.foes.root, this.dropped, this.hero, this.fx.root);
     for (const e of world.enemies) if (!hasFoeArt(e.id)) this.missing.add(e.id);
     this.camX = NaN;
   }
@@ -179,6 +167,7 @@ export class GameView {
     const py = lerp(p.prevY, p.y, alpha);
     this.fx.begin();
     this.fx.drawItems(world);
+    this.stage.openGate(world.atGate);
     this.follow(world, px, py, dt);
     this.foes.render(world, alpha);
     this.drawHero(world, Math.round(px), Math.round(py));
@@ -205,7 +194,7 @@ export class GameView {
     const x = Math.round(this.camX);
     const y = Math.round(this.camY);
     this.world.position.set(-x, -y);
-    this.back.position.set(-Math.round(x * 0.15), -Math.round(y * 0.6));
+    this.stage.scroll(x, maxY - y, this.width, world.map.height - TILE * 2 - maxY);
   }
 
   /** 絵の基準点が to に来るように、上へ deg 度傾けて置く */

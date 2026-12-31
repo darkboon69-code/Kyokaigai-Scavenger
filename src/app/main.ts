@@ -41,7 +41,7 @@ let save: SaveData;
 let loaded = store.load(SLOT);
 let world: World;
 let rng: Rng;
-let mode: "title" | "play" | "pause" | "bag" | "down" = "title";
+let mode: "title" | "play" | "pause" | "bag" | "down" | "home" = "title";
 let bootMs = 0;
 let last = 0;
 let sinceSave = 0;
@@ -62,7 +62,7 @@ function persist(): TextKey {
   // 新しい版や壊れたセーブは、利用者が選ぶまで上書きしない
   if (loaded.status === "future") return "data.locked";
   save.rng.loot = rng.state;
-  if (mode === "down") save.run = null;
+  if (mode === "down" || mode === "home") save.run = null;
   else if (mode !== "title") save.run = {
     room: map.room.id, x: world.player.x, y: world.player.y, hp: world.player.hp, ammo: world.player.ammo,
     bag: [...world.bag], drops: world.drops.map(({ item, x, y }) => ({ item, x, y })),
@@ -99,10 +99,24 @@ function play(): void {
 function down(): void {
   const lost = { n: world.bag.length, value: totalValue(world.bag) };
   mode = "down";
+  save.day++;
   persist();
   newWorld();
   setPlaying(false);
   screens.down(play, lost);
+}
+
+/** 荷物を倉庫へ移し、1日進める */
+function goHome(): void {
+  const bag = [...world.bag];
+  mode = "home";
+  const { stacks } = save.storage;
+  for (const id of bag) stacks[id] = (stacks[id] ?? 0) + 1;
+  save.day++;
+  persist();
+  newWorld();
+  setPlaying(false);
+  screens.home(bag, save.day, totalValue(bag), play);
 }
 
 /** 荷物を開いている間は時間を止める。found があれば入れ替え */
@@ -116,6 +130,7 @@ function openBag(found: Drop | null = null): void {
 
 function drainEvents(): void {
   for (const e of world.events.splice(0)) {
+    if (e.type === "gate") return goHome();
     if (e.type === "full") openBag(world.near);
     else hud.toast(t(e.type === "pick" ? "hud.got" : "hud.healed", { name: itemName(e.item) }));
   }
@@ -230,7 +245,7 @@ function frame(now: number): void {
     }
     const p = world.player;
     hud.update({ hp: p.hp, hpMax: tuning.hpMax, stamina: p.stamina, ammo: p.ammo, magazine: tuning.magazine, reloading: p.reloadTime > 0, kills: world.kills,
-      bag: world.bag.length, bagSize: tuning.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near });
+      bag: world.bag.length, bagSize: tuning.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near, gate: world.atGate });
     drainEvents();
     if (downSec > 1.2) down();
   }
@@ -260,7 +275,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, hp: p.hp, ammo: p.ammo, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, boots: boots(), credits: save.credits, bootMs };
+    return { mode, x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, shots: world.shots, hp: p.hp, ammo: p.ammo, kills: world.kills, enemies: world.enemies.length, bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: save.storage.stacks, boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

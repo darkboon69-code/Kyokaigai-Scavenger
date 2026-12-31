@@ -9,7 +9,7 @@ import { t } from "./text";
 
 const LABEL: Record<ButtonId, string> = { jump: t("pad.jump"), fire: t("pad.fire"), dodge: t("pad.dodge"), reload: t("pad.reload"), heal: t("pad.heal"), use: t("pad.use") };
 
-export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; magazine: number; reloading: boolean; kills: number; bag: number; bagSize: number; heals: number; near: Drop | null }
+export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; magazine: number; reloading: boolean; kills: number; bag: number; bagSize: number; heals: number; near: Drop | null; gate: boolean }
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -39,6 +39,7 @@ export class Hud {
     const r = config.stick.radius * 2;
     this.base.style.width = this.base.style.height = `${r}px`;
     this.nodes.get("heal")?.append(this.healText);
+    this.nodes.get("use")?.append(uiIcon("exit"));
     this.bag.append(uiIcon("bag"), this.bagText);
     this.bag.setAttribute("aria-label", t("hud.bag"));
     const pause = button("", onPause, "btn-pause");
@@ -96,11 +97,16 @@ export class Hud {
     this.healText.textContent = `${s0.heals}`;
     this.nodes.get("heal")?.classList.toggle("off", s0.heals === 0 || s0.hp >= s0.hpMax);
     const use = this.nodes.get("use");
-    if (use) use.hidden = !s0.near;
-    if (s0.near) this.pad.hidden.delete("use");
+    const act = s0.near !== null || s0.gate;
+    if (use) {
+      use.hidden = !act;
+      use.classList.toggle("gate", !s0.near && s0.gate);
+    }
+    if (act) this.pad.hidden.delete("use");
     else this.pad.hidden.add("use");
-    this.nearText.hidden = !s0.near;
+    this.nearText.hidden = !act;
     if (s0.near) this.nearText.textContent = t("hud.near", { name: itemName(s0.near.item), value: itemValue(s0.near.item) });
+    else if (act) this.nearText.textContent = t("hud.gate");
     this.hpFill.style.width = `${(s0.hp / s0.hpMax) * 100}%`;
     this.hpText.textContent = `${s0.hp}`;
     this.kills.textContent = t("hud.kills", { n: s0.kills });

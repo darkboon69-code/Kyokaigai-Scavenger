@@ -35,6 +35,10 @@ button.warn { border-color: #b4533c; }
 #pad-heal span { margin-top: -5px; }
 .pad.off { opacity: .4; }
 #pad-use { border-color: var(--lamp); }
+#pad-use .icon:last-child, #pad-use.gate .icon:first-child { display: none; }
+#pad-use.gate .icon:last-child { display: block; }
+.haul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 10px auto 0; max-width: 560px; }
+.haul .icon { width: 44px; height: 44px; }
 .near, .toast { position: absolute; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 4px; background: rgb(20 23 26 / .72); font-size: 13px; pointer-events: none; white-space: nowrap; }
 .near { bottom: max(10px, env(safe-area-inset-bottom)); border-left: 3px solid var(--lamp); }
 .toast { top: max(12px, env(safe-area-inset-top)); opacity: 0; transition: opacity .2s; }

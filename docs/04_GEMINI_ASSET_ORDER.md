@@ -125,7 +125,7 @@ Match the art style, pixel density and palette of the attached style reference.
 | 横につながる背景 | `Seamlessly tileable horizontally: the left and right edges must match.` |
 | 地形テクスチャ | `Seamlessly tileable texture in all four directions, flat front view, even lighting, no single eye-catching feature.` |
 
-### 3.3 完成例（`PL-A0-RUN`）
+### 3.3 完成例（`PL-A0-ACT`）
 
 ```text
 [3.1 の共通文]
@@ -134,7 +134,7 @@ per cell, generous empty margin around each. Strict side view facing right. Same
 same scale and same ground line in every cell. Cells read left to right, top to bottom.
 Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject.
 SUBJECT: the scavenger from the attached reference, WITHOUT ARMS (the arms are separate
-sprites; show a clean cloth-covered shoulder), 8-frame run cycle.
+sprites; show a clean cloth-covered shoulder), cell 1 idle, cell 2 idle breathing, ... （6章の文を入れる）
 ```
 
 ## 4. ID体系
@@ -195,7 +195,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 
 | ID | 型・背景 | 最終寸法 | SUBJECT（防具ごとに共通） |
 | :--- | :--- | :--- | :--- |
-| `PL-A{0-5}-RUN` | G42・KG | 128×128 | the scavenger from the attached reference, WITHOUT ARMS (clean cloth-covered shoulder), 8-frame run cycle: cells 1-4 with the near leg stepping forward, cells 5-8 with the far leg stepping forward, all 8 poses different |
+| `PL-A{0-5}-RUN` | G32・KG | 128×128 | 6-cell half run cycle WITHOUT ARMS, tracing the poses of a guide sheet. A0は `docs/gemini/RUN.md`、A1〜A5は `PL-A0-RUN` を1枚目、各 `-REF` を2枚目に添付する（文は `docs/gemini/B2.md` 以降）。反対の足の6コマは加工で作る |
 | `PL-A{0-5}-ACT` | G42・KG | 128×128 | same, WITHOUT ARMS: cell 1 idle, cell 2 idle breathing, cell 3 jump rising, cell 4 falling, cell 5 landing, cell 6 crouching, cell 7 sliding low on the ground, cell 8 recoiling from a hit |
 | `PL-A{0-5}-ROL` | G42・KG | 128×128 | same, WITH ARMS, no weapon: cells 1-4 forward dodge roll, cell 5 reaching forward to interact, cell 6 hanging with one hand raised overhead (do not draw any wire or rope), cell 7 collapsing to knees, cell 8 lying on the ground |
 | `PL-A{0-5}-ARM` | G22・KG | 96×96 | only detached arms of this character pointing straight right, no body, no weapon: cell 1 near arm with one-handed pistol grip, cell 2 near arm bent for a two-handed rifle grip, cell 3 far arm with one-handed support, cell 4 far arm reaching forward to hold a rifle barrel |
@@ -550,7 +550,7 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 
 **うまくいかないとき**
 - 腕が消えない：腕を体の後ろに隠した姿で作り、残った部分は開発側で消す。
-- 8コマの走りが崩れる：4コマ（接地・沈み・通過・跳ね）で作り、横2×縦2（G22）で納品する。
+- 歩きや走りで同じポーズが繰り返される：言葉では直りにくい。正しい脚の形を描いた見本を1枚目に添付し、なぞらせる（`docs/gemini/RUN.md`）。
 - コマごとに別人になる：1コマずつS11で作り、毎回 `-REF` を添付する。ファイル名は `PL-A0-RUN_0.png` のように番号を付ける。
 
 ## 8. 加工と容量

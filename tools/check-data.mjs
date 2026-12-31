@@ -30,8 +30,9 @@ for (const f of readdirSync("src/data").filter((n) => n.startsWith("room-"))) {
 
 const atlas = json("assets/player.json");
 for (const suit of Object.keys(atlas.suits)) {
-  for (const [part, n] of [["RUN", 8], ["ACT", 8], ["ROL", 8]]) for (let i = 0; i < n; i++) need(atlas.frames[`${suit}-${part}.${i}`], `${suit}-${part}.${i} がありません`);
-  need(atlas.suits[suit].runMs.length === 8 && atlas.suits[suit].runAir.length === 8, `${suit}: 走りの時間が8コマ分ありません`);
+  for (const part of ["ACT", "ROL"]) for (let i = 0; i < 8; i++) need(atlas.frames[`${suit}-${part}.${i}`], `${suit}-${part}.${i} がありません`);
+  const run = Object.keys(atlas.frames).filter((n) => n.startsWith(`${suit}-RUN.`)).length;
+  need(run === 12 && atlas.suits[suit].runMs.length === run, `${suit}: 走りは12コマと12個の時間が必要です`);
 }
 for (const [id, w] of Object.entries(atlas.weapons)) for (let a = 0; a < 17; a++) {
   need(atlas.frames[`${id}@${a}`], `${id}@${a} がありません`);

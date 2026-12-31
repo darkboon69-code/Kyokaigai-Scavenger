@@ -61,25 +61,46 @@ function bottomOf(c) {
   return c.h - 1;
 }
 
-/** 走りの加工：奥の足を暗くし、沈むコマの脚だけを伸ばす */
-function runCell(cell, p, darkSide) {
+/** 見本（tools/run_guide.py）と同じ計算で、腰・膝・足首・つま先の位置を出す */
+function legPoints(hx, hy, foot, r) {
+  const k = r.unit, ax = hx + foot[0] * k, ay = r.ground - foot[1] * k;
+  const dist = Math.min(Math.hypot(ax - hx, ay - hy), (r.thigh + r.shin) * k * 0.999);
+  const base = Math.atan2(ay - hy, ax - hx) - Math.acos((dist ** 2 + (r.thigh * k) ** 2 - (r.shin * k) ** 2) / (2 * dist * r.thigh * k));
+  const t = (-foot[2] * Math.PI) / 180;
+  return [[hx, hy, 21], [hx + Math.cos(base) * r.thigh * k, hy + Math.sin(base) * r.thigh * k, 17], [ax, ay, 13], [ax + Math.cos(t) * 24 * k, ay + Math.sin(t) * 24 * k, 9]];
+}
+
+/** 脚の輪郭までの距離（内側は負）と、いちばん近い部位 */
+function legDistance(pts, x, y, unit) {
+  let best = Infinity, part = 0;
+  for (let i = 0; i < 3; i++) {
+    const [x0, y0, r0] = pts[i], [x1, y1, r1] = pts[i + 1];
+    const f = Math.max(0, Math.min(1, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2)));
+    const d = Math.hypot(x - x0 - (x1 - x0) * f, y - y0 - (y1 - y0) * f) - (r0 + (r1 - r0) * f) * unit;
+    if (d < best) { best = d; part = i; }
+  }
+  return [best, part];
+}
+
+/** 手前と奥の脚を見分け、奥になるほうを暗くする。swap なら左右の足を入れ替えた絵になる */
+function runCell(cell, p, r, swap) {
   const c = { w: cell.w, h: cell.h, px: cell.px.slice() };
-  for (let y = p.hip - 12; y < c.h; y++) for (let x = 0; x < c.w; x++) {
-    const i = (y * c.w + x) * 4;
-    const coat = c.px[i] - c.px[i + 2] > 62 && y < p.hip + 38;
-    if (coat || (darkSide === "L") !== x < p.split) continue;
-    c.px[i] *= 0.62; c.px[i + 1] *= 0.62; c.px[i + 2] *= 0.7;
+  const hy = r.ground - p.hip * r.unit;
+  const legs = [legPoints(r.hipX - 6 * r.unit, hy, p.near, r), legPoints(r.hipX + 10 * r.unit, hy, p.far, r)];
+  const owner = new Int8Array(c.w * c.h).fill(-1), sum = [0, 0], count = [0, 0];
+  for (let y = Math.floor(hy - 20 * r.unit); y < c.h; y++) for (let x = 0; x < c.w; x++) {
+    const n = y * c.w + x, i = n * 4;
+    if (c.px[i + 3] < 0.05) continue;
+    const [dn, pn] = legDistance(legs[0], x, y, r.unit), [df, pf] = legDistance(legs[1], x, y, r.unit);
+    const o = dn <= Math.max(0, df) ? 0 : 1; // 重なった所は手前の脚
+    const coat = c.px[i] - c.px[i + 2] > 48 && y < hy + 40 * r.unit && (o ? pf : pn) === 0;
+    if (coat || Math.min(dn, df) > 12 * r.unit) continue;
+    owner[n] = o; sum[o] += c.px[i] + c.px[i + 1] + c.px[i + 2]; count[o]++;
   }
-  if (!p.lift) return c;
-  const out = { w: c.w, h: c.h, px: new Float32Array(c.px.length) };
-  const foot = p.foot + 2, from = foot - p.hip, to = from + p.lift;
-  for (let y = 0; y < c.h; y++) {
-    const sy = y < p.hip - p.lift ? y + p.lift : y < foot ? p.hip + ((y - p.hip + p.lift) * from) / to : c.h;
-    const row = Math.floor(sy);
-    if (row >= c.h) continue;
-    out.px.set(c.px.subarray(row * c.w * 4, (row + 1) * c.w * 4), y * c.w * 4);
-  }
-  return out;
+  const light = [sum[0] / count[0], sum[1] / count[1]];
+  const gain = swap ? [r.dark, Math.min(1.6, light[0] / light[1])] : [1, Math.min(1, (light[0] * r.dark) / light[1])];
+  for (let n = 0; n < owner.length; n++) if (owner[n] >= 0) for (let k = 0; k < 3; k++) c.px[n * 4 + k] = Math.min(255, c.px[n * 4 + k] * gain[owner[n]]);
+  return c;
 }
 
 /** 余白を切り詰めて棚詰めする */
@@ -131,11 +152,18 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
     frames.push({ name: `${suit}-${name}`, img: { ...img, ay: footY } });
     shoulder[`${suit}-${name}`] = footY - ay;
   };
-  const run = keyGreen(await load(`${suit}-RUN`));
-  sheets.run.forEach((p, i) => {
-    const cell = runCell(cellOf(run, p.cell), p, p.dark);
-    body(`RUN.${i}`, cell, [p.at[0], p.at[1] - (p.lift ?? 0)]);
-  });
+  // 走り：片足ぶん6コマの絵から、足を入れ替えて12コマにする。高さは地面の線を基準に揃える
+  const g = sheets.run, run = keyGreen(await load(`${suit}-RUN`));
+  const cw = Math.floor(run.w / 3), ch = Math.floor(run.h / 2), scale = K / g.unit;
+  for (let i = 0; i < g.poses.length * 2; i++) {
+    const n = i % g.poses.length, p = g.poses[n];
+    const cell = runCell(crop(run, (n % 3) * cw, Math.floor(n / 3) * ch, cw, ch), p, g, i >= g.poses.length);
+    const at = [g.hipX - 20 * g.unit, g.ground - (p.hip + 75) * g.unit]; // 肩
+    const ay = Math.round(footY - (g.ground - at[1]) * scale);
+    const name = `RUN.${String(i).padStart(2, "0")}`;
+    frames.push({ name: `${suit}-${name}`, img: { ...render(cell, at, scale, 0, size, footX, ay), ay: footY } });
+    shoulder[`${suit}-${name}`] = footY - ay;
+  }
   for (const part of ["ACT", "ROL"]) {
     const img = keyGreen(await load(`${suit}-${part}`));
     sheets[part].forEach((p, i) => {
@@ -164,7 +192,7 @@ const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) 
 }]));
 const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [id, {
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
-  farOffset: s.farOffset, runMs: s.run.map((p) => p.ms), runAir: s.run.map((p) => p.air ?? 0),
+  farOffset: s.farOffset, runMs: Array(s.run.poses.length * 2).fill(s.run.ms),
 }]));
 await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], shoulder, suits, weapons, frames: atlas.frames }) + "\n");
 

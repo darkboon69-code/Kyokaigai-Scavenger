@@ -169,8 +169,8 @@ export class GameView {
     const p = world.player;
     const suit = atlas.suits[SUIT];
     const weapon = atlas.weapons[WEAPON];
-    const pose = choosePose(world, suit.runMs, suit.runAir);
-    this.hero.position.set(x, y - pose.air);
+    const pose = choosePose(world, suit.runMs);
+    this.hero.position.set(x, y);
     this.hero.scale.x = p.facing;
     this.put(this.parts.body, `${SUIT}-${pose.frame}`, 0, 0);
     this.parts.body.alpha = world.invincible ? 0.75 : 1;
@@ -190,8 +190,8 @@ export class GameView {
     if (p.flashTime > 0) {
       const m = weapon.muzzle as [number, number];
       const [mx, my] = turn(hand[0] + m[0] + 4, hand[1] + m[1]);
-      this.shots.circle(x + mx * p.facing, y - pose.air + sy + my, 6).fill(0xf2b45a);
-      this.shots.circle(x + mx * p.facing, y - pose.air + sy + my, 3).fill(0xfff6d8);
+      this.shots.circle(x + mx * p.facing, y + sy + my, 6).fill(0xf2b45a);
+      this.shots.circle(x + mx * p.facing, y + sy + my, 3).fill(0xfff6d8);
     }
   }
 

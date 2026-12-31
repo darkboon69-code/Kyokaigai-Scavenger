@@ -21,7 +21,7 @@ FAR = ((66, 57, 50), (74, 52, 40), (26, 20, 18))
 
 
 def upper_body():
-    n = np.array(Image.open("assets-raw/PL-A0-RUN.png").convert("RGB")).astype(float)[0:378, 672:1008]
+    n = np.array(Image.open("docs/gemini/guide/RUN-BODY-A0.png").convert("RGB")).astype(float)[0:378, 672:1008]
     m = np.maximum(n[..., 0], n[..., 2])
     a = np.clip((100 - (n[..., 1] - m)) / 70, 0, 1)
     n[..., 1] = np.minimum(n[..., 1], m + 4)

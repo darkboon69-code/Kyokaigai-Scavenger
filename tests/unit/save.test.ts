@@ -1,0 +1,104 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { checksum, decode, encode } from "../../src/core/save/codec";
+import { isSaveData, newSave } from "../../src/core/save/schema";
+import type { KeyValue } from "../../src/core/save/store";
+import { SaveStore } from "../../src/core/save/store";
+
+class Memory implements KeyValue {
+  map = new Map<string, string>();
+  full = false;
+  getItem = (k: string): string | null => this.map.get(k) ?? null;
+  setItem = (k: string, v: string): void => { if (this.full) throw new Error("QuotaExceeded"); this.map.set(k, v); };
+  removeItem = (k: string): void => void this.map.delete(k);
+}
+const meta = { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 };
+const make = (kv = new Memory()): { kv: Memory; store: SaveStore } => ({ kv, store: new SaveStore(kv, "test", () => meta.savedAt) });
+const withDay = (day: number) => ({ ...newSave(1), day });
+
+describe("セーブの形式", () => {
+  it("書き出して読み込むと同じ内容になる", () => {
+    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2 } };
+    const r = decode(encode(data, meta));
+    expect(r.ok && r.data).toEqual(data);
+  });
+  it("設計書の見本を読める", () => {
+    const doc = readFileSync("docs/02_ARCHITECTURE_DESIGN.md", "utf8");
+    const text = [...doc.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1] ?? "").find((s) => s.includes('"format"')) ?? "";
+    const sample = JSON.parse(text) as { data: unknown };
+    expect(isSaveData(sample.data)).toBe(true);
+  });
+  it("途中で切れた・書き換わった・別物のデータを見分ける", () => {
+    const text = encode(withDay(3), meta);
+    expect(decode(text.slice(0, -20))).toEqual({ ok: false, reason: "broken" });
+    expect(decode(text.replace('"day":3', '"day":9'))).toEqual({ ok: false, reason: "broken" });
+    expect(decode('{"hello":1}')).toEqual({ ok: false, reason: "format" });
+    expect(decode("null")).toEqual({ ok: false, reason: "format" });
+    expect(decode("")).toEqual({ ok: false, reason: "broken" });
+  });
+  it("形が欠けたデータは、検査値が合っていても受け付けない", () => {
+    const { world: _w, ...data } = newSave(1);
+    const env = { format: "kyokaigai-save", version: 1, ...meta, checksum: checksum(JSON.stringify(data)), data };
+    expect(decode(JSON.stringify(env)).ok).toBe(false);
+  });
+  it("知らない品のIDを消さない", () => {
+    const data = newSave(1);
+    data.storage.stacks.itm_future = 3;
+    const r = decode(encode(data, meta));
+    expect(r.ok && r.data.storage.stacks.itm_future).toBe(3);
+  });
+  it("古い版は順番に変換して読む", () => {
+    const text = encode(withDay(1), meta);
+    const up = (d: unknown) => ({ ...(d as object), day: (d as { day: number }).day * 10 + 1 });
+    const r = decode(text, 3, { 1: up, 2: up });
+    expect(r.ok && r.data.day).toBe(111);
+    expect(decode(text, 3, { 1: up }).ok).toBe(false);
+  });
+});
+
+describe("セーブの保管", () => {
+  it("2世代を交互に書き、新しいほうを読む", () => {
+    const { kv, store } = make();
+    expect(store.load("auto").status).toBe("empty");
+    for (let d = 1; d <= 5; d++) {
+      expect(store.write("auto", withDay(d))).toBe("ok");
+      const r = store.load("auto");
+      expect(r.status === "ok" && r.data.day).toBe(d);
+    }
+    expect(kv.map.size).toBe(2);
+  });
+  it("最新が壊れたら一つ前に戻り、次の保存で壊れたほうを直す", () => {
+    const { kv, store } = make();
+    store.write("auto", withDay(1));
+    store.write("auto", withDay(2));
+    kv.map.set("kyokaigai:auto:b", "{こわれた");
+    const r = store.load("auto");
+    expect(r.status === "ok" && [r.data.day, r.recovered]).toEqual([1, true]);
+    store.write("auto", withDay(3));
+    const after = store.load("auto");
+    expect(after.status === "ok" && [after.data.day, after.recovered]).toEqual([3, false]);
+  });
+  it("容量不足で失敗しても、直前のセーブが残る", () => {
+    const { kv, store } = make();
+    store.write("auto", withDay(1));
+    kv.full = true;
+    expect(store.write("auto", withDay(2))).toBe("failed");
+    const r = store.load("auto");
+    expect(r.status === "ok" && r.data.day).toBe(1);
+  });
+  it("新しい版のセーブは上書きしない", () => {
+    const { kv, store } = make();
+    const future = JSON.stringify({ format: "kyokaigai-save", version: 99, data: {} });
+    kv.map.set("kyokaigai:auto:a", future);
+    expect(store.load("auto").status).toBe("future");
+    expect(store.write("auto", withDay(1))).toBe("locked");
+    expect([...kv.map.values()]).toEqual([future]);
+  });
+  it("枠どうしは混ざらない", () => {
+    const { store } = make();
+    store.write("auto", withDay(1));
+    store.write("slot1", withDay(7));
+    const r = store.load("auto");
+    expect(r.status === "ok" && r.data.day).toBe(1);
+  });
+});

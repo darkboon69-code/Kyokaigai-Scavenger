@@ -1,0 +1,9 @@
+{
+  "buttons": [
+    { "id": "jump", "right": 52, "bottom": 60, "size": 64 },
+    { "id": "fire", "right": 136, "bottom": 76, "size": 76 },
+    { "id": "dodge", "right": 60, "bottom": 140, "size": 60 }
+  ],
+  "hitMargin": 6,
+  "stick": { "area": 0.45, "radius": 56, "dead": 0.12 }
+}

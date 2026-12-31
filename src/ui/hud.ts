@@ -1,0 +1,76 @@
+import config from "../data/pad.json";
+import type { ButtonId, PadConfig } from "../platform/pad-model";
+import { PadModel } from "../platform/pad-model";
+import { button, el } from "./dom";
+import { t } from "./text";
+
+const LABEL: Record<ButtonId, string> = { jump: t("pad.jump"), fire: t("pad.fire"), dodge: t("pad.dodge") };
+
+export class Hud {
+  readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
+  private readonly nodes = new Map<ButtonId, HTMLElement>();
+  private readonly base = el("div", { class: "stick" });
+  private readonly knob = el("div", { class: "knob" });
+  private readonly fill = el("i");
+
+  constructor(private readonly root: HTMLElement, onPause: () => void) {
+    for (const b of (config as PadConfig).buttons) {
+      const node = el("div", { class: "pad", id: `pad-${b.id}` }, LABEL[b.id]);
+      node.style.width = node.style.height = `${b.size}px`;
+      this.nodes.set(b.id, node);
+      root.append(node);
+    }
+    const r = config.stick.radius * 2;
+    this.base.style.width = this.base.style.height = `${r}px`;
+    const pause = button("Ⅱ", onPause, "btn-pause");
+    pause.setAttribute("aria-label", t("menu.pause"));
+    root.append(
+      this.base, this.knob,
+      el("div", { class: "top l" }, t("hud.stamina"), el("div", { class: "bar" }, this.fill)),
+      el("div", { class: "top r" }, pause),
+    );
+
+    const at = (e: PointerEvent): [number, number, number] => {
+      const box = root.getBoundingClientRect();
+      return [e.pointerId, e.clientX - box.left, e.clientY - box.top];
+    };
+    root.addEventListener("pointerdown", (e) => {
+      if ((e.target as Element).closest("button") || (e.pointerType === "mouse" && e.button !== 0)) return;
+      e.preventDefault();
+      try {
+        root.setPointerCapture(e.pointerId);
+      } catch {
+        // 捕捉できなくても、画面内の操作は続けられる
+      }
+      this.pad.down(...at(e));
+    });
+    root.addEventListener("pointermove", (e) => this.pad.move(...at(e)));
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const)
+      root.addEventListener(type, (e) => this.pad.up(e.pointerId));
+  }
+
+  layout(): void {
+    const style = getComputedStyle(document.documentElement);
+    const inset = (name: string): number => parseFloat(style.getPropertyValue(name)) || 0;
+    this.pad.area = { width: this.root.clientWidth, height: this.root.clientHeight, insetRight: inset("--sar"), insetBottom: inset("--sab") };
+    for (const [id, node] of this.nodes) {
+      const c = this.pad.center(id);
+      node.style.left = `${c.x - c.r}px`;
+      node.style.top = `${c.y - c.r}px`;
+    }
+  }
+
+  update(stamina: number): void {
+    for (const [id, node] of this.nodes) node.classList.toggle("on", this.pad.isHeld(id));
+    const s = this.pad.stick();
+    this.base.hidden = this.knob.hidden = !s.active;
+    if (s.active) {
+      const r = config.stick.radius;
+      this.base.style.left = `${s.baseX - r}px`;
+      this.base.style.top = `${s.baseY - r}px`;
+      this.knob.style.left = `${s.baseX + s.x * r - 24}px`;
+      this.knob.style.top = `${s.baseY + s.y * r - 24}px`;
+    }
+    this.fill.style.width = `${stamina}%`;
+  }
+}

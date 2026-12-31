@@ -198,7 +198,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | `PL-A{0-5}-RUN` | G42・KG | 128×128 | the scavenger from the attached reference, WITHOUT ARMS (clean cloth-covered shoulder), 8-frame run cycle: cells 1-4 with the near leg stepping forward, cells 5-8 with the far leg stepping forward, all 8 poses different |
 | `PL-A{0-5}-ACT` | G42・KG | 128×128 | same, WITHOUT ARMS: cell 1 idle, cell 2 idle breathing, cell 3 jump rising, cell 4 falling, cell 5 landing, cell 6 crouching, cell 7 sliding low on the ground, cell 8 recoiling from a hit |
 | `PL-A{0-5}-ROL` | G42・KG | 128×128 | same, WITH ARMS, no weapon: cells 1-4 forward dodge roll, cell 5 reaching forward to interact, cell 6 hanging with one hand raised overhead (do not draw any wire or rope), cell 7 collapsing to knees, cell 8 lying on the ground |
-| `PL-A{0-5}-ARM` | G22・KG | 80×80 | only detached arms of this character pointing straight right, no body, no weapon: cell 1 near arm with one-handed pistol grip, cell 2 near arm bent for a two-handed rifle grip, cell 3 far arm with one-handed support, cell 4 far arm reaching forward to hold a rifle barrel |
+| `PL-A{0-5}-ARM` | G22・KG | 96×96 | only detached arms of this character pointing straight right, no body, no weapon: cell 1 near arm with one-handed pistol grip, cell 2 near arm bent for a two-handed rifle grip, cell 3 far arm with one-handed support, cell 4 far arm reaching forward to hold a rifle barrel |
 
 ### 6.3 武器
 
@@ -542,7 +542,7 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | ◎ | `RUN`・`ACT` に腕がない。武器に手がない |
 | ◎ | 全コマで同じ人物・同じ機体に見える |
 | ◎ | 文字、ロゴ、実在の商品や作品の特徴が入っていない |
-| ◎ | 縮小（人物なら高さ80px）しても何か分かる |
+| ◎ | 縮小（人物なら高さ96px）しても何か分かる |
 | ○ | 背景が一色で、被写体に背景色が混ざっていない |
 | ○ | 足元の高さが揃っている |
 | ○ | 発光、影、火花が焼き込まれていない |

@@ -1,0 +1,74 @@
+export const SAVE_FORMAT = "kyokaigai-save";
+export const SAVE_VERSION = 1;
+
+export interface GearItem { def: string; level: number; rarity: number; affixes: { id: string; value: number }[]; pity: number }
+
+export interface RunState { room: string; x: number; y: number }
+
+export interface SaveData {
+  day: number;
+  credits: number;
+  debt: number;
+  supplies: { food: number; water: number };
+  arrears: { power: boolean };
+  equipment: { weapon: string; armor: string; accessories: (string | null)[] };
+  gear: Record<string, GearItem>;
+  storage: { stacks: Record<string, number>; gear: string[] };
+  accessorySlots: number;
+  facilities: Record<string, number>;
+  goods: string[];
+  skills: string[];
+  keyItems: string[];
+  blueprints: string[];
+  world: {
+    gates: string[];
+    camps: Record<string, { slots: number; items: string[] }>;
+    bosses: string[];
+    visitedRooms: string[];
+    flags: Record<string, number | boolean | string>;
+    bestDepth: number;
+  };
+  quests: { active: { id: string; progress: number; dueDay: number }[]; done: string[] };
+  run: RunState | null;
+  rng: Record<string, number>;
+}
+
+export function newSave(seed: number): SaveData {
+  return {
+    day: 1, credits: 500, debt: 0,
+    supplies: { food: 1, water: 1 },
+    arrears: { power: false },
+    equipment: { weapon: "g1", armor: "g2", accessories: [null, null, null] },
+    gear: {
+      g1: { def: "wpn_hg_1", level: 0, rarity: 0, affixes: [], pity: 0 },
+      g2: { def: "arm_0", level: 0, rarity: 0, affixes: [], pity: 0 },
+    },
+    storage: { stacks: {}, gear: [] },
+    accessorySlots: 1,
+    facilities: { fac_bench: 0, fac_bed: 0, fac_pc: 0, fac_locker: 0 },
+    goods: [], skills: [], keyItems: [], blueprints: [],
+    world: { gates: [], camps: {}, bosses: [], visitedRooms: [], flags: {}, bestDepth: 0 },
+    quests: { active: [], done: [] },
+    run: null,
+    rng: { loot: seed >>> 0, craft: (seed ^ 0x9e3779b9) >>> 0 },
+  };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** 見本と同じ形かを確かめる。知らない項目は消さずに残す。 */
+function sameShape(v: unknown, sample: unknown): boolean {
+  if (Array.isArray(sample)) return Array.isArray(v);
+  if (isObj(sample)) return isObj(v) && Object.keys(sample).every((k) => sameShape(v[k], sample[k]));
+  if (typeof sample === "number") return typeof v === "number" && Number.isFinite(v);
+  return typeof v === typeof sample;
+}
+
+export function isSaveData(v: unknown): v is SaveData {
+  const { run: _run, gear: _gear, facilities: _fac, rng: _rng, ...sample } = newSave(0);
+  if (!isObj(v) || !sameShape(v, sample)) return false;
+  if (!isObj(v.gear) || !isObj(v.facilities) || !isObj(v.rng)) return false;
+  const eq = v.equipment;
+  if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
+  return v.run === null || (isObj(v.run) && sameShape(v.run, { room: "", x: 0, y: 0 }));
+}

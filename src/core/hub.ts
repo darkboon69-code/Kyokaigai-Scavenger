@@ -1,5 +1,7 @@
+import type { CraftData } from "./craft";
+import { affixValue, applyAffixes, roll } from "./craft";
 import { Rng } from "./rng";
-import type { SaveData } from "./save/schema";
+import type { GearItem, SaveData } from "./save/schema";
 import type { ItemDef } from "./sim/loot";
 import type { MeleeDef, PlayerTuning } from "./sim/world";
 
@@ -24,6 +26,7 @@ export interface Economy {
   /** effect は段階ごとの効き目、next は次の段階への費用 */
   facilities: Record<FacilityId, { effect: number[]; next: Cost[] }>;
   weapon: { powerPerLevel: number; next: Cost[] };
+  craft: CraftData;
 }
 
 export const FACILITIES: FacilityId[] = ["fac_bench", "fac_bed", "fac_pc", "fac_locker"];
@@ -67,7 +70,9 @@ export class Hub {
   }
 
   price(id: string): number {
-    return Math.round((this.items[id]?.value ?? 0) * (this.hot().includes(id) ? this.eco.hotRate : 1));
+    // 消耗品に売値の特性を付けると、買ってすぐ売るだけで増えてしまう
+    const bonus = this.isMaterial(id) ? affixValue(this.gun?.affixes ?? [], "afx_value") : 0;
+    return Math.round((this.items[id]?.value ?? 0) * (this.hot().includes(id) ? this.eco.hotRate : 1) * (1 + bonus));
   }
 
   /** 次の設備と武器の強化に使う数 */
@@ -79,7 +84,7 @@ export class Hub {
   /** 廃品と旧時代品のうち、強化に使わない分 */
   spare(): [id: string, n: number][] {
     return Object.keys(this.save.storage.stacks)
-      .filter((id) => this.items[id]?.kind === "junk" || this.items[id]?.kind === "relic")
+      .filter((id) => this.isMaterial(id))
       .map((id): [string, number] => [id, Math.max(0, this.count(id) - this.needed(id))])
       .filter(([, n]) => n > 0);
   }
@@ -188,8 +193,12 @@ export class Hub {
     return this.eco.facilities[id].next[this.stage(id)] ?? null;
   }
 
+  get gun(): GearItem | undefined {
+    return this.save.gear[this.save.equipment.weapon];
+  }
+
   get weaponLevel(): number {
-    return this.save.gear[this.save.equipment.weapon]?.level ?? 0;
+    return this.gun?.level ?? 0;
   }
 
   weaponCost(): Cost | null {
@@ -220,11 +229,51 @@ export class Hub {
 
   upgradeWeapon(): boolean {
     const cost = this.weaponCost();
-    const gear = this.save.gear[this.save.equipment.weapon];
+    const gear = this.gun;
     if (!gear || this.weaponCapped || !this.affordable(cost)) return false;
     this.spend(cost);
     gear.level++;
     return true;
+  }
+
+  // ---- 再構築 ----
+
+  /** 再構築に入れられるのは、廃品と旧時代品 */
+  isMaterial(id: string): boolean {
+    const kind = this.items[id]?.kind;
+    return kind === "junk" || kind === "relic";
+  }
+
+  score(list: string[]): number {
+    return list.reduce((n, id) => n + (this.items[id]?.rarity ?? 0), 0);
+  }
+
+  /** 空いている枠を、強化に使わない品のうち安い物から埋める */
+  fillCheap(list: string[]): string[] {
+    const rest = this.spare().flatMap(([id, n]) => Array.from({ length: Math.max(0, n - list.filter((v) => v === id).length) }, () => id));
+    rest.sort((a, b) => (this.items[a]?.value ?? 0) - (this.items[b]?.value ?? 0));
+    return [...list, ...rest].slice(0, this.eco.craft.slots);
+  }
+
+  /** 素材を使って結果を出す。採用を決めるまで、次の再構築はできない */
+  reforge(list: string[]): boolean {
+    const { gun, save, eco } = this;
+    if (!gun || gun.pending || list.length !== eco.craft.slots || !list.every((id) => this.isMaterial(id) && this.count(id) >= list.filter((v) => v === id).length)) return false;
+    for (const id of list) this.add(id, -1);
+    const rng = new Rng(save.rng.craft ?? 1);
+    const { result, pity } = roll(eco.craft, this.score(list), gun.pity, rng);
+    save.rng.craft = rng.state;
+    gun.pity = pity;
+    gun.pending = result;
+    return true;
+  }
+
+  /** 結果を採用するか、今のままにするか */
+  settleReforge(adopt: boolean): void {
+    const { gun } = this;
+    if (!gun?.pending) return;
+    if (adopt) Object.assign(gun, gun.pending);
+    gun.pending = null;
   }
 
   // ---- 出撃前の支払い ----
@@ -261,15 +310,15 @@ export class Hub {
     return { hungry: by("food") === "free", thirsty: by("water") === "free" };
   }
 
-  /** 設備・武器・不調を反映した主人公の性能 */
-  tune(base: PlayerTuning, state: { hungry: boolean; thirsty: boolean } | null): PlayerTuning {
+  /** 設備・武器・特性・不調を反映した主人公の性能 */
+  tune(raw: PlayerTuning, state: { hungry: boolean; thirsty: boolean } | null): PlayerTuning {
     const { penalty, weapon } = this.eco;
+    const base = applyAffixes({ ...raw, power: raw.power + this.weaponLevel * weapon.powerPerLevel }, this.gun?.affixes ?? []);
     const hp = base.hpMax + this.effect("fac_bed");
     return {
       ...base,
       hpMax: Math.round(hp * (state?.hungry ? 1 - penalty.hungryHp : 1)),
       staminaMax: Math.round(base.staminaMax * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
-      power: base.power + this.weaponLevel * weapon.powerPerLevel,
       bagSize: this.bagSize(base.bagSize),
       ammoMax: this.ammoMax(),
       ...(this.melees[this.save.equipment.melee] ? { melee: this.melees[this.save.equipment.melee] } : {}),

@@ -41,6 +41,8 @@ export interface Enemy extends Box {
   flash: number;
   /** 近接攻撃でたまるよろめき。時間とともに抜ける */
   stun: number;
+  /** 燃えている残り時間と、1秒あたりの傷 */
+  burn: number; burnPower: number;
 }
 
 export interface Target { x: number; y: number; h: number; alive: boolean }
@@ -53,7 +55,7 @@ export const LOCK_SEC = 0.25;
 export function createEnemy(id: string, def: EnemyDef, x: number, y: number): Enemy {
   return {
     id, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: -1, hp: def.hp,
-    state: "idle", time: 0, homeX: x, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0,
+    state: "idle", time: 0, homeX: x, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0, burn: 0, burnPower: 0,
   };
 }
 

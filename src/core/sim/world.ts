@@ -32,6 +32,8 @@ export interface PlayerTuning {
   bagSize: number; pickReach: number;
   /** 持てる弾の上限。装填済みの分も数える */
   ammoMax: number;
+  /** 武器の特性：弾が突き抜ける敵の数、燃える強さ（攻撃力に対する1秒あたりの割合）、敵が品を落とす率の上乗せ */
+  pierce?: number; burn?: number; dropRate?: number;
   /** 持っている近接武器。なければ切り替えられない */
   melee?: MeleeDef;
 }
@@ -111,9 +113,12 @@ export interface Player extends Box {
   runTime: number; stateTime: number; landTime: number; flashTime: number;
 }
 
-export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean }
+export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
 export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" }
 
+/** 燃え続ける時間と、傷を受ける間隔 */
+export const BURN_SEC = 3;
+const BURN_TICK = 0.5;
 /** セーフゾーンの目印から左右へ、敵に見つからない広さ */
 const SAFE_REACH = 170;
 
@@ -489,13 +494,15 @@ export class World {
     const y = s.y + my;
     // 銃口より近い敵や壁には、その場で当てる
     const blocked = this.map.raycast(s.x, s.y, x, y);
-    if (this.hitEnemy(s.x, s.y, blocked?.x ?? x, blocked?.y ?? y, k.power)) return;
+    const through = new Set<Enemy>();
+    let pierce = k.pierce ?? 0;
+    while (this.hitEnemy(s.x, s.y, blocked?.x ?? x, blocked?.y ?? y, k.power, through)) if (pierce-- <= 0) return;
     if (blocked) {
       this.sparks.push({ ...blocked, time: 0.15, kind: "wall" });
       this.cue("bullet.stone", blocked);
       return;
     }
-    this.bullets.push({ x, y, prevX: x, prevY: y, vx: dx * k.bulletSpeed, vy: dy * k.bulletSpeed, left: k.bulletRange, damage: k.power, hostile: false });
+    this.bullets.push({ x, y, prevX: x, prevY: y, vx: dx * k.bulletSpeed, vy: dy * k.bulletSpeed, left: k.bulletRange, damage: k.power, hostile: false, pierce, through });
   }
 
   private updateItems(input: InputFrame, dt: number): void {
@@ -601,10 +608,11 @@ export class World {
   }
 
   /** 線分に最初に当たる敵へ傷を与える。弱点は体の内側にあるので、通り道が弱点を通れば弱点とみなす。 */
-  private hitEnemy(x0: number, y0: number, x1: number, y1: number, power: number): boolean {
+  private hitEnemy(x0: number, y0: number, x1: number, y1: number, power: number, through: Set<Enemy>): boolean {
     let first: Enemy | null = null;
     let at = Infinity;
     for (const e of this.enemies) {
+      if (through.has(e)) continue;
       // 頭は体の判定より前や上へ出ているので、弱点にも当たる
       const t = Math.min(segmentRect(x0, y0, x1, y1, rectOf(e)) ?? Infinity, segmentRect(x0, y0, x1, y1, weakRect(e)) ?? Infinity);
       if (t < at) {
@@ -618,6 +626,12 @@ export class World {
     const ey = y0 + ((y1 - y0) / n) * (n * at + first.w);
     const weak = segmentRect(x0, y0, ex, ey, weakRect(first)) !== null;
     this.cue(first.def.ai === "dog" ? "bullet.flesh" : "bullet.metal", first, weak ? 1.3 : 1);
+    through.add(first);
+    if (this.tune.burn) {
+      if (first.burn <= 0) this.cue("ignite", first);
+      first.burn = BURN_SEC;
+      first.burnPower = this.tune.power * this.tune.burn;
+    }
     this.damageEnemy(first, power * (weak ? this.tune.weakRate : 1));
     this.sparks.push({ x: x0 + (x1 - x0) * at, y: y0 + (y1 - y0) * at, time: 0.15, kind: weak ? "weak" : "hit" });
     return true;
@@ -639,7 +653,7 @@ export class World {
     this.enemies = this.enemies.filter((o) => o !== e);
     if (this.target === e) this.target = null;
     const drop = this.loot?.foes[e.id];
-    if (this.loot && drop && this.loot.rng.next() < drop.rate) this.scatter(drop.table, e.x, e.y - 10, -190);
+    if (this.loot && drop && this.loot.rng.next() < drop.rate * (1 + (this.tune.dropRate ?? 0))) this.scatter(drop.table, e.x, e.y - 10, -190);
     this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.35, kind: "dead" });
   }
 
@@ -672,11 +686,20 @@ export class World {
     this.emptySec = wait && this.enemies.length === 0 ? this.emptySec + dt : 0;
     if (wait && this.emptySec > wait) this.spawnEnemies();
     for (const e of this.enemies) {
+      if (e.burn > 0) {
+        e.burn = Math.max(0, e.burn - dt);
+        // 撃ち続けて残り時間が戻っても途切れないよう、全体の時計で刻む
+        if (Math.floor(this.time / BURN_TICK) > Math.floor((this.time - dt) / BURN_TICK)) {
+          this.cue("burn", e);
+          this.damageEnemy(e, e.burnPower * BURN_TICK);
+          if (e.hp <= 0) continue;
+        }
+      }
       const { state, x } = e;
       const shot = stepEnemy(e, { x: p.x, y: p.y, h: p.h, alive }, this.map, dt);
       if (e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(`${e.def.ai}.${e.state}`, e);
       if (e.def.ai === "dog" && e.grounded && Math.floor(e.x / DOG_STEP) !== Math.floor(x / DOG_STEP)) this.cue("dog.step", e);
-      if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true });
+      if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, pierce: 0, through: new Set() });
       if (e.def.ai === "dog" && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
     }
   }
@@ -694,7 +717,7 @@ export class World {
       if (b.hostile) {
         // 回避や無敵の間は、弾が体を通り抜ける
         if (segmentRect(b.x, b.y, ex, ey, rectOf(this.player)) !== null && this.hurt(b.damage, b.x - b.vx)) return false;
-      } else if (this.hitEnemy(b.x, b.y, ex, ey, b.damage)) return false;
+      } else while (this.hitEnemy(b.x, b.y, ex, ey, b.damage, b.through)) if (b.pierce-- <= 0) return false;
       if (hit) {
         this.sparks.push({ ...hit, time: 0.15, kind: "wall" });
         this.cue("bullet.stone", hit);

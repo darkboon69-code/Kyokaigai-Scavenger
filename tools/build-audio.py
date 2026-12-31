@@ -191,6 +191,9 @@ add("bullet.flesh", *[mix((drive(src(f"{I}impactPunch_medium_00{i}", 0.02), 2), 
 add("bullet.stone", *[mix((src(G + h), 0.6), (drive(src(f"{I}impactMining_00{i}"), 3), 0.8), (grit(0.5, 70, 0.6), 0.45, 0.03)) for h, i in (("hammer-3", 0), ("hammer-4", 1), ("hammer-3", 2), ("hammer-4", 3))])
 add("bullet.metal", *[mix((src(f"{I}impactMetal_light_00{i}"), 0.9), (src(G + "hammer-5"), 0.5), (src(G + "clang-4"), 0.25)) for i in (0, 2, 3)])
 
+add("ignite", mix((src(F + "matchstick-1", 0, 0.7), 0.8), (band(src(G + "campfire-1", 11.55, 0.5), 80), 0.7, 0.05)))
+add("burn", *[band(src(G + "campfire-1", a, 0.5), 80) for a in (3.3, 4.6, 10.35)])
+
 # ---- 敵
 add("dog.bark", *[src(f"{G}dog-{i}", rate=0.88) for i in (1, 2, 3, 5)])
 add("dog.growl", src(G + "roar-4", rate=1.15))

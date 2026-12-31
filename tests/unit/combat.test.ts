@@ -139,7 +139,7 @@ describe("武器", () => {
     e.facing = -1;
     e.vx = 0;
     // 胴の上（高さ60）と頭のてっぺん（高さ74）の間を水平に通す
-    w.bullets.push({ x: e.x - 100, y: e.y - 68, prevX: e.x - 100, prevY: e.y - 68, vx: 900, vy: 0, left: 300, damage: 10, hostile: false });
+    w.bullets.push({ x: e.x - 100, y: e.y - 68, prevX: e.x - 100, prevY: e.y - 68, vx: 900, vy: 0, left: 300, damage: 10, hostile: false, pierce: 0, through: new Set() });
     run(w, 10);
     expect(e.def.hp - e.hp).toBeCloseTo(10 * tuning.weakRate, 5);
   });

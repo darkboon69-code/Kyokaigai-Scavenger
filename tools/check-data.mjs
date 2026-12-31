@@ -77,6 +77,13 @@ for (const [id, m] of Object.entries(json("src/data/melee.json"))) {
   need(`melee.${id}` in texts && `melee.${id}.note` in texts, `melee.json: 文言 melee.${id} がありません`);
   need(m.from < m.to && m.to < 1 && m.reach > 40, `melee.json: ${id} の当たる時間か距離が正しくありません`);
 }
+const { craft } = eco;
+craft.odds.forEach((o, i) => need(o.rates.length === 5 && o.rates.reduce((a, b) => a + b, 0) === 100 && o.from > (craft.odds[i - 1]?.from ?? -1), `economy.json: 再構築の確率 ${o.from}点〜 の合計が100%ではありません`));
+for (const [id, a] of Object.entries(craft.affixes)) {
+  need(`afx.${id}` in texts, `economy.json: 文言 afx.${id} がありません`);
+  need(a.ranges.length === 4 && a.ranges.every((r) => r === null || (r[0] > 0 && r[0] <= r[1])), `economy.json: 特性 ${id} の幅が正しくありません`);
+}
+for (let q = 1; q <= 4; q++) need(Object.values(craft.affixes).filter((a) => a.ranges[q - 1]).length >= q, `economy.json: 等級 ${q} の特性が足りません`);
 eco.pouches.forEach((p, i) => need(`pouch.${i + 1}` in texts && p.add > (eco.pouches[i - 1]?.add ?? 0), `economy.json: 弾帯 ${i + 1} が正しくありません`));
 for (const id of Object.keys(eco.ammo.items)) need(id in items, `economy.json: 弾の材料 ${id} がありません`);
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);

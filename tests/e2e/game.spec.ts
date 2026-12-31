@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; camps: Record<string, { slots: number; items: string[] }> }
+interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -471,3 +471,49 @@ test("触れると音が出る。歩く、撃つで録音が鳴り、音量は�
   await expect(page.locator("#vol-amb")).toHaveValue("30");
   await expect(page.locator("#vol-sfx")).toHaveValue("80");
 });
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`拳銃を再構築し、見比べて選べる。開き直しても結果は変わらない（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => {
+      d.gear.g1 = { def: "wpn_hg_1", level: 2, rarity: 1, affixes: [{ id: "afx_mag", value: 2 }], pity: 0, pending: null };
+      d.storage.stacks = { itm_can: 4, itm_umbrella: 3, rel_camera: 3, rel_watch: 2 };
+    });
+    const seen = async (...ids: string[]): Promise<void> => { for (const id of ids) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 }); };
+    await page.locator("#btn-start").click();
+    await page.locator("#hub-fac_bench").click();
+    await page.locator("#btn-forge").scrollIntoViewIfNeeded();
+    await page.locator("#btn-forge").click();
+    await seen("btn-reforge", "btn-fill", "put-4", "odds", "btn-back");
+    await expect(page.locator("#btn-reforge")).toBeDisabled();
+    await page.locator("#mat-rel_camera").click();
+    await page.locator("#mat-rel_camera").click();
+    await page.locator("#put-1").click(); // 入れすぎた分は戻せる
+    await page.locator("#btn-fill").click();
+    await expect(page.locator("#odds")).toContainText("70%");
+    await page.locator("#btn-reforge").click();
+    await seen("btn-keep", "btn-adopt", "btn-back");
+    const s = await state(page);
+    expect(Object.values(s.stored).reduce((a, b) => a + b, 0)).toBe(7);
+    expect(s.gun).toMatchObject({ rarity: 1, affixes: [{ id: "afx_mag", value: 2 }] });
+    expect(s.gun.pending).not.toBeNull();
+    await page.reload();
+    await page.locator("#btn-start").click();
+    expect((await state(page)).gun).toEqual(s.gun);
+    await page.locator("#hub-fac_bench").click();
+    await page.locator("#btn-forge").scrollIntoViewIfNeeded();
+    await page.locator("#btn-forge").click();
+    await page.locator("#btn-keep").click();
+    expect((await state(page)).gun).toEqual({ ...s.gun, pending: null });
+    for (let i = 0; i < 3; i++) await page.locator("#mat-rel_camera, #mat-rel_watch").locator("visible=true").last().click({ timeout: 2000 }).catch(() => undefined);
+    await page.locator("#btn-fill").click();
+    await page.locator("#btn-reforge").click();
+    const got = (await state(page)).gun.pending;
+    await page.locator("#btn-adopt").click();
+    expect((await state(page)).gun).toMatchObject({ ...got, pending: null, level: 2 });
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-back").click();
+    await depart(page);
+    expect((await state(page)).ammo).toBe((await state(page)).magazine);
+  });
+}

@@ -1,4 +1,6 @@
 import atlas from "../../assets/hub.json";
+import { oddsFor, RARITIES, sure } from "../core/craft";
+import type { Roll } from "../core/save/schema";
 import type { FacilityId, Hub, Need, Pay, Plan } from "../core/hub";
 import { FACILITIES } from "../core/hub";
 import type { PlayerTuning } from "../core/sim/world";
@@ -27,7 +29,7 @@ export async function loadHubArt(): Promise<void> {
   [room] = await Promise.all([loadBitmap("HB-ROOM-1.webp"), loadSheet()]);
 }
 
-type Panel = "room" | "sell" | "buy" | "gear" | "store" | "go" | FacilityId;
+type Panel = "room" | "sell" | "buy" | "gear" | "store" | "go" | "forge" | FacilityId;
 type Face = 0 | 1 | 2 | 3; // 普通、笑顔、不機嫌、心配
 
 export interface HubActions {
@@ -41,6 +43,8 @@ export interface HubActions {
 export class HubScreen {
   private panel: Panel = "room";
   private picked: string | null = null;
+  /** 再構築に入れた素材 */
+  private mats: string[] = [];
   private want: Partial<Record<Need, Pay>> = {};
   private say: { face: Face; text: string } | null = null;
   private readonly canvas = el("canvas", { class: "hub-room" });
@@ -50,6 +54,7 @@ export class HubScreen {
   private open(panel: Panel): void {
     this.panel = panel;
     this.picked = null;
+    this.mats = [];
     this.say = null;
     this.draw();
   }
@@ -113,7 +118,7 @@ export class HubScreen {
     if (this.panel === "room") {
       for (const id of FACILITIES) {
         const cost = this.hub.facilityCost(id);
-        const ready = this.hub.affordable(cost) || (id === "fac_bench" && !this.hub.weaponCapped && this.hub.affordable(this.hub.weaponCost()));
+        const ready = this.hub.affordable(cost) || (id === "fac_bench" && (!!this.hub.gun?.pending || (!this.hub.weaponCapped && this.hub.affordable(this.hub.weaponCost()))));
         root.append(button(`${t(`fac.${id}` as TextKey)}${ready ? "　▲" : ""}`, () => this.open(id), `hub-${id}`, `hub-tag${ready ? " ready" : ""}`));
       }
       root.append(el("div", { class: "hub-bar" },
@@ -135,12 +140,13 @@ export class HubScreen {
     if (panel === "sell" || panel === "buy" || panel === "gear") return this.shop(panel);
     if (panel === "store") return this.store();
     if (panel === "go") return this.go();
+    if (panel === "forge") return this.hub.gun?.pending ? this.compare(this.hub.gun, this.hub.gun.pending) : this.forge();
     return this.facility(panel as FacilityId);
   }
 
   private frame(title: string, ...body: (HTMLElement | false | null)[]): HTMLElement {
     return el("div", { class: "panel hub-panel" },
-      el("div", { class: "head" }, el("h2", {}, title), button(t("common.back"), () => this.open("room"), "btn-back")), ...body);
+      el("div", { class: "head" }, el("h2", {}, title), button(t("common.back"), () => this.open(this.panel === "forge" ? "fac_bench" : "room"), "btn-back")), ...body);
   }
 
   /** 倉庫の品を並べる。印は「今日高い」と「強化に使う」 */
@@ -276,10 +282,12 @@ export class HubScreen {
       el("p", {}, stage < 3 ? `${text(stage)}　→　${text(stage + 1)}` : text(stage)),
       costLine(hub, hub.facilityCost(id), t("fac.upgrade"), "btn-upgrade", () => { hub.upgrade(id); this.commit(); }, null),
     ];
-    if (id === "fac_bench") parts.push(el("div", { class: "sub" },
-      el("b", {}, t("fac.weapon", { n: hub.weaponLevel, power: this.base.power + hub.weaponLevel * hub.eco.weapon.powerPerLevel })),
-      costLine(hub, hub.weaponCost(), t("fac.weaponUp"), "btn-weapon", () => { hub.upgradeWeapon(); this.commit(); }, hub.weaponCapped ? t("fac.capped") : null)));
-    if (id === "fac_bench") {
+    if (id === "fac_bench" && hub.gun) {
+      const line = costLine(hub, hub.weaponCost(), t("fac.weaponUp"), "btn-weapon", () => { hub.upgradeWeapon(); this.commit(); }, hub.weaponCapped ? t("fac.capped") : null);
+      const forge = button(t(hub.gun.pending ? "forge.choose" : "forge.go"), () => this.open("forge"), "btn-forge", hub.gun.pending ? "main" : "");
+      parts.push(el("div", { class: "sub" },
+        el("b", {}, t("fac.weapon", { n: hub.weaponLevel, power: Math.round(hub.tune(this.base, null).power * 10) / 10 }), "　", this.badge(hub.gun.rarity)),
+        el("div", { class: "buy" }, line, forge)));
       parts.push(craftLine(hub, () => this.commit()));
     }
     if (id === "fac_pc") {
@@ -288,6 +296,81 @@ export class HubScreen {
         el("div", { class: "costs", id: "hot-list" }, ...hot.map((k) => el("span", {}, itemIcon(k), `${itemName(k)} ${hub.price(k)}C`)))));
     }
     return this.frame(t("fac.title", { name: t(`fac.${id}` as TextKey), n: stage + 1 }), el("div", { class: "hub-scroll wide" }, ...parts));
+  }
+
+  // ---- 再構築 ----
+
+  private badge(rarity: number): HTMLElement {
+    return el("span", { class: `rar q${rarity}` }, t(`rar.${rarity}` as TextKey));
+  }
+
+  private traits(r: Roll): string[] {
+    const { affixes } = this.hub.eco.craft;
+    return r.affixes.flatMap(({ id, value }) => {
+      const def = affixes[id];
+      return def ? [t(`afx.${id}` as TextKey, { n: Math.round(value * (def.unit === "%" ? 100 : 1)) })] : [];
+    });
+  }
+
+  private forge(): HTMLElement {
+    const { hub, mats } = this;
+    const { craft } = hub.eco, { gun } = hub;
+    const left = (id: string): number => hub.count(id) - mats.filter((v) => v === id).length;
+    const ids = this.stored().filter((id) => hub.isMaterial(id));
+    const grid = el("div", { class: "slots" });
+    for (const id of ids) {
+      const cell = button("", () => { mats.push(id); this.draw(); }, `mat-${id}`, `slot r${ITEMS[id]?.rarity ?? 0}`);
+      cell.disabled = left(id) <= 0 || mats.length >= craft.slots;
+      cell.setAttribute("aria-label", `${itemName(id)} ${left(id)}`);
+      cell.append(itemIcon(id), el("i", { class: "count" }, String(left(id))));
+      if (hub.needed(id) > 0) cell.append(el("i", { class: "mark" }, "材"));
+      const point = ITEMS[id]?.rarity ?? 0;
+      if (point > 0) cell.append(el("i", { class: "point" }, `+${point}`));
+      grid.append(cell);
+    }
+    const slots = el("div", { class: "slots small forge-slots" });
+    for (let i = 0; i < craft.slots; i++) {
+      const id = mats[i];
+      const cell = button("", () => { mats.splice(i, 1); this.draw(); }, `put-${i}`, "slot");
+      cell.disabled = !id;
+      if (id) {
+        cell.setAttribute("aria-label", t("store.back", { name: itemName(id) }));
+        cell.append(itemIcon(id));
+      }
+      slots.append(cell);
+    }
+    const score = hub.score(mats), { rates, next } = oddsFor(craft, score), fixed = sure(craft, score, gun?.pity ?? 0);
+    const good = rates.reduce((n, r, i) => n + (i >= 3 ? r : 0), 0);
+    const odds = el("div", { class: "odds", id: "odds" }, ...RARITIES.map((r) => {
+      const rate = fixed ? (r >= 3 ? ((rates[r] ?? 0) * 100) / good : 0) : rates[r] ?? 0;
+      return el("div", { class: rate ? "" : "none" }, this.badge(r), el("b", {}, `${Math.round(rate)}%`));
+    }));
+    const go = button(mats.length < craft.slots ? t("forge.need", { n: craft.slots - mats.length }) : t("forge.go"), () => {
+      if (hub.reforge(mats)) this.mats = [];
+      this.commit();
+    }, "btn-reforge", "main");
+    go.disabled = mats.length < craft.slots;
+    const filled = hub.fillCheap(mats);
+    const fill = button(t("forge.fill"), () => { this.mats = filled; this.draw(); }, "btn-fill");
+    fill.disabled = filled.length === mats.length;
+    const now = gun && el("div", { class: "forge-now" }, this.badge(gun.rarity), el("span", { class: "dim" }, this.traits(gun).join("・") || t("forge.none")));
+    return this.frame(t("forge.title"), el("div", { class: "cols" },
+      el("div", { class: "hub-scroll" }, now ?? null, ids.length ? grid : el("p", { class: "dim" }, t("forge.empty"))),
+      el("div", { class: "side" },
+        slots, el("div", { class: "dim" }, mats.length ? `${t("forge.score", { n: score })}（${fixed ? t("forge.sure") : next === null ? t("forge.top") : t("forge.next", { n: next })}）` : t("forge.hint")), odds,
+        el("div", { class: "row forge-go" }, fill, go))));
+  }
+
+  /** 今の性能と結果を並べ、どちらを残すか選んでもらう */
+  private compare(now: Roll, got: Roll): HTMLElement {
+    const card = (r: Roll, title: TextKey, label: TextKey, adopt: boolean): HTMLElement => {
+      const lines = this.traits(r);
+      return el("div", { class: `forge-card q${r.rarity}`, id: adopt ? "forge-new" : "forge-now" },
+        el("div", {}, el("b", {}, t(title)), "　", this.badge(r.rarity)),
+        el("div", { class: "grow" }, ...(lines.length ? lines.map((v) => el("div", {}, v)) : [el("div", { class: "dim" }, t("forge.none"))])),
+        button(t(label), () => { this.hub.settleReforge(adopt); this.commit(); }, adopt ? "btn-adopt" : "btn-keep", adopt ? "main" : ""));
+    };
+    return this.frame(t("forge.title"), el("div", { class: "forge-cards" }, card(now, "forge.now", "forge.keep", false), card(got, "forge.new", "forge.adopt", true)), el("p", { class: "dim" }, t("forge.note")));
   }
 
   private go(): HTMLElement {

@@ -39,6 +39,11 @@ export const MIGRATIONS: Record<number, Migration> = {
     const data = d as { run: object | null };
     return { ...data, run: data.run ? { ...data.run, rested: false } : null };
   },
+  // 6版：採用を決めていない再構築の結果を足した
+  5: (d) => {
+    const data = d as { gear: Record<string, object> };
+    return { ...data, gear: Object.fromEntries(Object.entries(data.gear).map(([id, g]) => [id, { ...g, pending: null }])) };
+  },
 };
 
 /** FNV-1a（32bit）。破損の検出だけが目的 */

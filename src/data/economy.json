@@ -31,5 +31,28 @@
     { "credits": 220, "items": { "itm_copper": 1, "itm_battery": 1 } },
     { "credits": 380, "items": { "itm_wrench": 1, "itm_battery": 2 } },
     { "credits": 600, "items": { "itm_copper": 2, "itm_board": 1 } },
-    { "credits": 900, "items": { "itm_board": 2, "itm_chain": 1 } }] }
+    { "credits": 900, "items": { "itm_board": 2, "itm_chain": 1 } }] },
+  "craft": {
+    "slots": 5,
+    "odds": [
+      { "from": 0, "rates": [70, 25, 5, 0, 0] },
+      { "from": 4, "rates": [40, 40, 17, 3, 0] },
+      { "from": 8, "rates": [15, 40, 33, 11, 1] },
+      { "from": 12, "rates": [5, 22, 43, 25, 5] },
+      { "from": 16, "rates": [0, 10, 40, 38, 12] }],
+    "pity": { "score": 12, "count": 10 },
+    "affixes": {
+      "afx_power": { "unit": "%", "ranges": [[0.04, 0.08], [0.06, 0.12], [0.1, 0.16], [0.14, 0.2]] },
+      "afx_reload": { "unit": "%", "ranges": [[0.06, 0.1], [0.08, 0.15], [0.12, 0.2], [0.18, 0.28]] },
+      "afx_mag": { "unit": "", "ranges": [[1, 2], [2, 3], [3, 4], [4, 6]] },
+      "afx_weak": { "unit": "%", "ranges": [[0.1, 0.2], [0.15, 0.3], [0.25, 0.4], [0.35, 0.5]] },
+      "afx_speed": { "unit": "%", "ranges": [[0.08, 0.15], [0.12, 0.2], [0.18, 0.28], [0.25, 0.35]] },
+      "afx_pierce": { "unit": "", "ranges": [null, [1, 1], [1, 1], [1, 2]] },
+      "afx_burn": { "unit": "%", "ranges": [null, [0.18, 0.28], [0.25, 0.4], [0.35, 0.5]] },
+      "afx_hp": { "unit": "", "ranges": [[4, 8], [6, 12], [10, 16], [14, 22]] },
+      "afx_dodge": { "unit": "%", "ranges": [[0.06, 0.1], [0.08, 0.15], [0.12, 0.2], [0.18, 0.25]] },
+      "afx_drop": { "unit": "%", "ranges": [[0.1, 0.2], [0.15, 0.3], [0.25, 0.4], [0.35, 0.5]] },
+      "afx_value": { "unit": "%", "ranges": [[0.03, 0.06], [0.05, 0.1], [0.08, 0.14], [0.12, 0.2]] }
+    }
+  }
 }

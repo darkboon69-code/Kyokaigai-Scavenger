@@ -1,7 +1,11 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
-export interface GearItem { def: string; level: number; rarity: number; affixes: { id: string; value: number }[]; pity: number }
+export interface Affix { id: string; value: number }
+/** 再構築の結果。等級と特性 */
+export interface Roll { rarity: number; affixes: Affix[] }
+/** pending は、採用するか決めていない再構築の結果。pity は逸品以上が出なかった回数 */
+export interface GearItem extends Roll { def: string; level: number; pity: number; pending: Roll | null }
 
 /** 出撃中の中断データ。drops が null なら、部屋の品をまだ並べていない */
 export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; bag: string[]; drops: { item: string; x: number; y: number }[] | null; hungry: boolean; thirsty: boolean; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean }
@@ -53,8 +57,8 @@ export function newSave(seed: number): SaveData {
     equipment: { weapon: "g1", armor: "g2", accessories: [null, null, null], melee: "mel_pipe", pouch: 0 },
     ammo: 50, melees: ["mel_pipe"],
     gear: {
-      g1: { def: "wpn_hg_1", level: 0, rarity: 0, affixes: [], pity: 0 },
-      g2: { def: "arm_0", level: 0, rarity: 0, affixes: [], pity: 0 },
+      g1: { def: "wpn_hg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null },
+      g2: { def: "arm_0", level: 0, rarity: 0, affixes: [], pity: 0, pending: null },
     },
     storage: { stacks: {}, gear: [] },
     pack: [],
@@ -78,10 +82,14 @@ function sameShape(v: unknown, sample: unknown): boolean {
   return typeof v === typeof sample;
 }
 
+const isRoll = (v: unknown): boolean => sameShape(v, { rarity: 0, affixes: [] }) && [0, 1, 2, 3, 4].includes((v as Roll).rarity) && (v as Roll).affixes.every((a) => sameShape(a, { id: "", value: 0 }));
+const isGear = (v: unknown): boolean => sameShape(v, { def: "", level: 0, pity: 0 }) && isRoll(v) && ((v as GearItem).pending === null || isRoll((v as GearItem).pending));
+
 export function isSaveData(v: unknown): v is SaveData {
   const { run: _run, gear: _gear, facilities: _fac, rng: _rng, ...sample } = newSave(0);
   if (!isObj(v) || !sameShape(v, sample)) return false;
   if (!isObj(v.gear) || !isObj(v.facilities) || !isObj(v.rng)) return false;
+  if (!Object.values(v.gear).every(isGear)) return false;
   const eq = v.equipment;
   if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
   if (!Number.isInteger(v.ammo) || (v.ammo as number) < 0 || !(v.melees as unknown[]).includes((eq as { melee: string }).melee)) return false;

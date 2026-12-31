@@ -157,3 +157,26 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .volume b { width: 4em; }
 .volume input { flex: 1; height: 40px; accent-color: var(--lamp); touch-action: pan-x; }
 .volume .num { width: 2.4em; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 再構築。等級は色だけでなく、名前と枠の形でも分かるようにする */
+.rar { display: inline-block; margin-right: 8px; padding: 0 8px; border: 1px solid #7b8586; border-radius: 4px; font-size: 12px; line-height: 1.6; }
+.rar.q1 { border-color: #7f9a6a; color: #b9d3a3; }
+.rar.q2 { border: 3px double #6d9cc4; color: #a9d0f2; }
+.rar.q3 { border: 2px dashed #b58ad0; color: #dcbcf0; }
+.rar.q4 { border: 2px solid var(--lamp); background: #4a3514; color: #ffd48f; }
+.point { position: absolute; right: 2px; top: 0; font: 700 11px/1.4 system-ui, sans-serif; color: #a9d0f2; text-shadow: 0 0 3px #000; }
+.hub-panel .forge-slots { grid-template-columns: repeat(5, minmax(0, 46px)); margin: 0 0 5px; }
+.hub-panel .slots.forge-slots .slot { width: 100%; }
+.forge-now { margin-bottom: 6px; }
+.buy > .buy { flex: 1; }
+.forge-slots .slot:disabled { opacity: 1; border-style: dashed; }
+.odds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 4px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.odds div { display: grid; justify-items: center; }
+.odds .rar { margin: 0; padding: 0 5px; }
+.odds .none { opacity: .4; }
+.forge-cards { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.forge-card { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 8px 12px; background: #1b2022; border: 1px solid var(--line); border-radius: 6px; }
+.forge-card .grow { overflow-y: auto; touch-action: pan-y; line-height: 1.7; }
+#forge-new { border-color: var(--lamp); }
+.forge-go { flex-wrap: nowrap; }
+.forge-go button { flex: 1; padding-inline: 4px; white-space: nowrap; }

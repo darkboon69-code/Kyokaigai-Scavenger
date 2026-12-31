@@ -80,6 +80,12 @@ export class FxView {
       const y = lerp(b.prevY, b.y, alpha);
       this.put(b.hostile ? "bolt.0" : "tracer.0", x + (b.hostile ? 8 : 4) * Math.sign(b.vx), y, 1, Math.atan2(b.vy, b.vx));
     }
+    // 燃えている敵。銃口の炎の絵を上向きに立て、揺らす
+    for (const e of world.enemies) if (e.burn > 0) for (let i = 0; i < 3; i++) {
+      const wave = Math.sin(world.time * 17 + i * 2.1);
+      const s = this.put(`muzzle.${(Math.floor(world.time * 12) + i) % 2}`, lerp(e.prevX, e.x, alpha) + (i - 1) * e.w * 0.26, lerp(e.prevY, e.y, alpha) - e.h * (0.36 + 0.16 * (i % 2)), 0.9 + wave * 0.1, -Math.PI / 2 + wave * 0.14);
+      if (s) s.alpha = Math.min(1, e.burn * 2) * 0.9;
+    }
     for (const s of world.sparks) {
       const [frame, scale, life] = LOOK[s.kind];
       const t = Math.min(0.999, Math.max(0, 1 - s.time / life));

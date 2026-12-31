@@ -530,6 +530,14 @@ type Condition =
 
 **特性の例**：貫通、炎上、弾速、リロード短縮、弱点倍率、装弾数、最大HP、回避の消費軽減、毒耐性、ドロップ率、売値。
 
+**今の実装（基本形）**：作業台から拳銃だけを再構築できる（`src/core/craft.ts`、数値は `src/data/economy.json` の `craft`）。
+- 素材は廃品と旧時代品。お金はかからない。強化の段階は変わらない。
+- 等級の表示名は、並・良品・希少・逸品・伝説。名前と枠の形でも区別する。
+- 特性は11種（例のうち毒耐性を除く10種と、威力）。値の幅は等級ごとに決まり、貫通と炎上は希少から付く。
+- 結果は `gear.pending` に保存する。採用を決めるまで次はできず、開き直しても結果は変わらない。
+- 威力の特性は近接にも効く。貫通・炎上・弱点は銃だけ。売値の特性は廃品と旧時代品だけに効く（買った消耗品の転売で増えないようにするため）。
+- R1の素材は2点までなので、合計は最大10点。救済（12点以上）と特性の固定は、逸品以上の素材が出るP2から意味を持つ。特性の固定はまだない。
+
 ### 7.6 解析
 未鑑定アーティファクトを解析機に入れると、換金品・レア素材・アクセサリー・設備素材のいずれかになる。結果は解析機に入れた時点で決めて保存し、再読み込みでは変わらない。解析は即時に終わるが、1日の回数は設備レベルで3〜8回。
 
@@ -594,7 +602,7 @@ R4の中断保存は種・階層・部屋の状態だけを持ち、地形は種
 ```json
 {
   "format": "kyokaigai-save",
-  "version": 5,
+  "version": 6,
   "appVersion": "0.1.0",
   "savedAt": "2026-12-31T00:00:00Z",
   "seq": 42,
@@ -615,9 +623,9 @@ R4の中断保存は種・階層・部屋の状態だけを持ち、地形は種
     "ammo": 62,
     "melees": ["mel_pipe"],
     "gear": {
-      "g1": { "def": "wpn_hg_1", "level": 3, "rarity": 1, "affixes": [{ "id": "afx_reload", "value": 0.08 }], "pity": 0 },
-      "g2": { "def": "arm_0", "level": 1, "rarity": 0, "affixes": [], "pity": 0 },
-      "g3": { "def": "acc_dogtag", "level": 0, "rarity": 1, "affixes": [{ "id": "afx_hp", "value": 6 }], "pity": 0 }
+      "g1": { "def": "wpn_hg_1", "level": 3, "rarity": 1, "affixes": [{ "id": "afx_reload", "value": 0.08 }], "pity": 0, "pending": null },
+      "g2": { "def": "arm_0", "level": 1, "rarity": 0, "affixes": [], "pity": 0, "pending": null },
+      "g3": { "def": "acc_dogtag", "level": 0, "rarity": 1, "affixes": [{ "id": "afx_hp", "value": 6 }], "pity": 0, "pending": null }
     },
     "storage": { "stacks": { "itm_can": 14, "itm_copper": 6 }, "gear": [] },
     "pack": ["use_bandage"],

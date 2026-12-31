@@ -135,6 +135,8 @@ export interface Player extends Box {
 export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
 export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" | "puff" }
 
+/** 射程の短い銃で狙う距離の上限。弾は銃口から出るので、腕と銃の長さだけ遠くまで狙える */
+const LOCK_RANGE = 360;
 /** 噴射の炎が見える時間 */
 export const JET_SEC = 0.24;
 /** 燃え続ける時間と、傷を受ける間隔 */
@@ -452,20 +454,27 @@ export class World {
     const bent = size < 45 ? Math.max(0, ((size - k.aimDead) * 45) / (45 - k.aimDead)) : Math.min(size, k.aimMaxDeg);
     // しゃがみは下を押し続ける姿勢なので、下向きには狙わず水平に撃つ
     const attack = input.fire || p.swing > 0; // 1回押しただけの一振りも、最後まで敵を狙う
+    const shooting = p.mode === "gun" && this.canFire(input);
     let want = !attack || (p.crouching && stick < 0) ? 0 : Math.sign(stick) * bent;
     this.target = null;
     if (attack && !this.dodging) {
       const from = this.shoulder(0); // 傾きで肩が動いても、標的の選び方が揺れないようにする
       const side = Math.abs(input.x) < 0.2 ? p.facing : input.x > 0 ? 1 : -1;
       const tilt = bent === 0 || (p.crouching && stick < 0) ? null : want;
-      this.target = pickTarget({ ...from, range: p.mode === "melee" && k.melee ? k.melee.reach + 30 : k.bulletRange, maxDeg: k.aimMaxDeg, side, stick: tilt, current: before }, this.enemies, this.map);
+      this.target = pickTarget({ ...from, range: p.mode === "melee" && k.melee ? k.melee.reach + 30 : Math.max(k.bulletRange, Math.min(LOCK_RANGE, k.bulletRange + k.muzzleReach)), maxDeg: k.aimMaxDeg, side, stick: tilt, current: before }, this.enemies, this.map);
       if (this.target) {
         if (p.swing <= 0) p.facing = this.target.x >= p.x ? 1 : -1; // 後ろの敵を撃つときは、向き直って後ずさりする
-        const at = this.shoulder();
-        want = Math.max(-k.aimMaxDeg, Math.min(k.aimMaxDeg, assist(angleTo(at.x, at.y, this.target), tilt, k.aimOffsetMax)));
+        const aimFrom = (deg: number): number => {
+          const at = this.shoulder(deg);
+          return Math.max(-k.aimMaxDeg, Math.min(k.aimMaxDeg, assist(angleTo(at.x, at.y, this.target as Enemy), tilt, k.aimOffsetMax)));
+        };
+        want = aimFrom(p.aim);
+        if (shooting) for (let i = 0; i < 3; i++) want = aimFrom(want); // 狙うと肩も動くので、合うまでくり返す
       }
     }
-    p.aim = approach(p.aim, want, (k.aimMaxDeg / k.aimReturnSec) * dt);
+    // 弾が出る瞬間は、必ず狙いを合わせておく。合わせている途中で撃つと、最初の1発が外れる
+    if (shooting) p.aim = want;
+    else p.aim = approach(p.aim, want, (k.aimMaxDeg / k.aimReturnSec) * dt);
   }
 
   /** 持っている弾の総数 */
@@ -560,10 +569,16 @@ export class World {
     e.vx = push;
   }
 
+  /** この計算で弾が出るか */
+  private canFire(input: InputFrame): boolean {
+    const p = this.player;
+    return input.fire && p.fireCooldown <= 0 && !this.dodging && p.hurtTime <= 0 && p.reloadTime <= 0 && p.ammo > 0;
+  }
+
   private updateFire(input: InputFrame): void {
     const p = this.player;
     const k = this.tune;
-    if (!input.fire || p.fireCooldown > 0 || this.dodging || p.hurtTime > 0 || p.reloadTime > 0 || p.ammo <= 0) return;
+    if (!this.canFire(input)) return;
     p.ammo--;
     p.fireCooldown = 1 / k.fireRate;
     p.flashTime = 0.06;

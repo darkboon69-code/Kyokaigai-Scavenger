@@ -40,9 +40,31 @@ const still = (w: World): World => {
 describe("自動照準", () => {
   it("撃つだけで、射程内の敵へ角度が合い、当たる", () => {
     const w = still(make([[DRONE, 26, 6]]));
-    run(w, 40, { fire: true });
+    const e = first(w);
+    run(w, 10, { fire: true });
     expect(w.player.aim).toBeGreaterThan(15);
-    expect(first(w).hp).toBeLessThan(first(w).def.hp);
+    run(w, 30, { fire: true });
+    expect(e.hp).toBeLessThan(e.def.hp);
+  });
+  it.each([[DRONE, 26, 6], [DRONE, 14, 6], [DRONE, 24, 5], [DRONE, 29, 9], [DOG, 23, 12], [DOG, 28, 12]] as const)("最初の1発から狙いが合い、当たる（%s %i,%i）", (id, x, y) => {
+    const w = still(make([[id, x, y]]));
+    const e = first(w);
+    run(w, 1, { fire: true });
+    expect(w.target).toBe(e);
+    run(w, 45);
+    expect([w.shots, e.hp < e.def.hp]).toEqual([1, true]);
+  });
+  it("続けて別の敵へ狙いを移しても、次の1発から当たる", () => {
+    const w = still(make([[DOG, 24, 12], [DRONE, 25, 5]]));
+    const [dog, drone] = w.enemies as [Enemy, Enemy];
+    run(w, 1, { fire: true });
+    run(w, 14, { fire: true });
+    expect(w.target).toBe(dog);
+    w.enemies = [drone];
+    run(w, 2, { fire: true });
+    expect(w.shots).toBe(2);
+    run(w, 40);
+    expect(drone.hp).toBeLessThan(drone.def.hp);
   });
   it("撃っていないときは狙わない", () => {
     const w = still(make([[DRONE, 26, 6]]));

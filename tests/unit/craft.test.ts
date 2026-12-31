@@ -128,7 +128,7 @@ describe("特性の効き目", () => {
     expect(hurt([{ id: "afx_pierce", value: 1 }])).toEqual([true, true, false]);
   });
   it("銃口より近い敵も突き抜け、同じ敵には1回だけ当たる", () => {
-    const w = world([{ id: "afx_pierce", value: 1 }], 12, 16);
+    const w = world([{ id: "afx_pierce", value: 1 }], 12, 13.5);
     run(w, 5);
     run(w, 1, true);
     run(w, 60);

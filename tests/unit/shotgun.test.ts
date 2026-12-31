@@ -90,6 +90,14 @@ describe("散弾", () => {
     run(far, 40, { fire: true });
     expect(lost(far)).toBe(0);
   });
+  it("弾が届く敵なら、最初の1発から狙う", () => {
+    const w = make(tune(), ["EN-R1-02", 12]);
+    for (const e of w.enemies) { e.y = 230; e.prevY = 230; }
+    run(w, 1, { fire: true });
+    expect(w.player.aim).toBeGreaterThan(10);
+    run(w, 30);
+    expect(lost(w)).toBeGreaterThan(0);
+  });
   it("届くぎりぎりの敵は傷つくが、ひるまない", () => {
     const w = make(tune(), ["EN-R1-03", 13]);
     run(w, 30, { fire: true });

@@ -1,5 +1,6 @@
 [
   {"id": "ST-00", "layout": "S169", "key": "OP", "size": [640, 360], "batch": "B0"},
+  {"id": "PL-BAG", "layout": "G32", "key": "KG", "size": [130, 170], "batch": "BG"},
   {"id": "PL-A0-REF", "layout": "S23", "key": "KG", "size": [256, 384], "batch": "B0"},
   {"id": "PL-A1-REF", "layout": "S23", "key": "KG", "size": [256, 384], "batch": "B2"},
   {"id": "PL-A2-REF", "layout": "S23", "key": "KG", "size": [256, 384], "batch": "B3"},

@@ -16,6 +16,8 @@ export type LootTable = Record<string, number>;
 export interface LootData {
   items: Record<string, ItemDef>;
   tables: Record<string, LootTable>;
+  /** 置き場所に品がある確率（表ごと）。なければ必ずある */
+  spots?: Record<string, number>;
   /** 敵が落とす確率と、その表 */
   foes: Record<string, { rate: number; table: string }>;
 }

@@ -17,7 +17,7 @@
         {"prop": 6, "at": [37, 12]}, {"prop": 10, "at": [29, 11]}
       ],
       "loot": [
-        {"at": [22, 12], "table": "r1"}, {"at": [40, 12], "table": "r1"}, {"at": [30, 8], "table": "r1"}
+        {"at": [22, 12], "table": "r1", "rate": 1}, {"at": [40, 12], "table": "r1"}, {"at": [30, 8], "table": "r1"}
       ],
       "solid": [
         "####........................................",
@@ -291,7 +291,7 @@
         {"at": [8, 12], "table": "r1"}, {"at": [26, 12], "table": "r1"}, {"at": [55, 12], "table": "r1"},
         {"at": [76, 12], "table": "r1"}, {"at": [33, 7], "table": "r1"}, {"at": [19, 15], "table": "r1"},
         {"at": [47, 15], "table": "r1"}, {"at": [60, 9], "table": "r1_relic"}, {"at": [69, 6], "table": "r1_relic"},
-        {"at": [38, 2], "table": "r1_relic", "needs": "double_jump"}, {"at": [40, 2], "table": "r1_relic", "needs": "double_jump"}
+        {"at": [38, 2], "table": "r1_relic", "needs": "double_jump", "rate": 0.75}, {"at": [40, 2], "table": "r1_relic", "needs": "double_jump", "rate": 0.75}
       ],
       "enemies": [
         {"id": "EN-R1-02", "at": [28, 5]},
@@ -524,8 +524,8 @@
         {"prop": 4, "at": [33, 9]}, {"prop": 10, "at": [14, 9]}
       ],
       "loot": [
-        {"at": [14, 9], "table": "r1_relic"}, {"at": [31, 9], "table": "r1_relic"}, {"at": [36, 9], "table": "r1_relic"},
-        {"at": [21, 8], "table": "r1_relic"}, {"at": [10, 12], "table": "r1"}, {"at": [18, 12], "table": "r1"},
+        {"at": [14, 9], "table": "r1_relic", "rate": 0.75}, {"at": [31, 9], "table": "r1_relic", "rate": 0.75}, {"at": [36, 9], "table": "r1_relic", "rate": 0.75},
+        {"at": [21, 8], "table": "r1_relic", "rate": 0.75}, {"at": [10, 12], "table": "r1"}, {"at": [18, 12], "table": "r1"},
         {"at": [39, 9], "table": "r1"}
       ],
       "enemies": [

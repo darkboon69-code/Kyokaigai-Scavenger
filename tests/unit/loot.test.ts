@@ -103,8 +103,14 @@ describe("拾得とバックパック", () => {
     expect(share).toBeGreaterThan(0.7);
     expect(share).toBeLessThan(0.8);
   });
-  it("テスト部屋には、持ちきれない数の品が並ぶ", () => {
-    const w = new World(new TileMap(testRoom as unknown as RoomData), tuning, enemyDefs as unknown as Record<string, EnemyDef>, undefined, loot());
-    expect(w.drops.length).toBeGreaterThan(tuning.bagSize);
+  it("置き場所の品は確率で並び、率が1の場所には必ずある", () => {
+    const room = testRoom as unknown as RoomData, spots = room.loot?.length ?? 0;
+    const drops = (r: RoomData, seed: number, all = false): string[] => new World(new TileMap(r), tuning, enemyDefs as unknown as Record<string, EnemyDef>, undefined, { ...loot(seed), ...(all ? { spots: {} } : {}) }).drops.map((d) => `${d.item}@${d.x}`);
+    expect(drops(room, 1, true).length).toBe(spots);
+    expect(drops({ ...room, loot: (room.loot ?? []).map((s) => ({ ...s, rate: 1 })) }, 1).length).toBe(spots);
+    expect(drops(room, 7)).toEqual(drops(room, 7));
+    const mean = Array.from({ length: 200 }, (_, i) => drops(room, i + 1).length).reduce((a, b) => a + b, 0) / 200 / spots;
+    expect(mean).toBeGreaterThan(0.28);
+    expect(mean).toBeLessThan(0.42);
   });
 });

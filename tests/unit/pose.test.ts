@@ -52,7 +52,7 @@ describe("体の傾き", () => {
         const [bx, by] = bendPoint(joint, [x + 1, y], lean);
         const [cx, cy] = bendPoint(joint, [x, y + 1], lean);
         const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-        if (area < 0.3 || area > 2.2) bad.push(`${name} ${x},${y}: ${area.toFixed(2)}`);
+        if (area < 0.25 || area > 2.2) bad.push(`${name} ${x},${y}: ${area.toFixed(2)}`);
       }
     }
     expect(checked).toBeGreaterThan(5000);

@@ -1,5 +1,5 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export interface Affix { id: string; value: number }
 /** 再構築の結果。等級と特性 */
@@ -23,7 +23,7 @@ export interface SaveData {
   debt: number;
   supplies: { food: number; water: number };
   arrears: { power: boolean };
-  equipment: { weapon: string; armor: string; accessories: (string | null)[]; melee: string; /** 弾帯の段階。0は無し */ pouch: number };
+  equipment: { weapon: string; armor: string; accessories: (string | null)[]; melee: string; /** 弾帯の段階。0は無し */ pouch: number; /** リュックの段階。0は最初のもの */ bag: number };
   /** 持っている弾の総数。出撃中は装填済みの分も含む */
   ammo: number;
   /** 買った近接武器 */
@@ -56,7 +56,7 @@ export function newSave(seed: number): SaveData {
     day: 1, credits: 500, debt: 0,
     supplies: { food: 1, water: 1 },
     arrears: { power: false },
-    equipment: { weapon: "g1", armor: "g2", accessories: [null, null, null], melee: "mel_pipe", pouch: 0 },
+    equipment: { weapon: "g1", armor: "g2", accessories: [null, null, null], melee: "mel_pipe", pouch: 0, bag: 0 },
     ammo: 50, melees: ["mel_pipe"],
     gear: {
       g1: { def: "wpn_hg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null },

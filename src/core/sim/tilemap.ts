@@ -30,7 +30,7 @@ export interface RoomData {
   /** 飾り。当たり判定はない */
   props?: { prop: number; at: [number, number]; flip?: boolean }[];
   /** 品の置き場所と抽選表 */
-  loot?: { at: [number, number]; table: string; /** 今はまだ届かない品が必要とするスキル */ needs?: string }[];
+  loot?: { at: [number, number]; table: string; /** 品がある確率。表の値より優先する */ rate?: number; /** 今はまだ届かない品が必要とするスキル */ needs?: string }[];
   /** 敵のIDと、足元のマス */
   enemies?: { id: string; at: [number, number] }[];
 }

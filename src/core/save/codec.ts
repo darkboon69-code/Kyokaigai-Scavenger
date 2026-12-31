@@ -51,6 +51,11 @@ export const MIGRATIONS: Record<number, Migration> = {
     for (const id of data.run?.bag ?? []) stacks[id] = (stacks[id] ?? 0) + 1;
     return { ...data, storage: { ...data.storage, stacks }, run: null };
   },
+  // 8版：リュックの段階
+  7: (d) => {
+    const data = d as { equipment: object };
+    return { ...data, equipment: { ...data.equipment, bag: 0 } };
+  },
 };
 
 /** FNV-1a（32bit）。破損の検出だけが目的 */

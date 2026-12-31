@@ -240,7 +240,13 @@ export class HubScreen {
     const next = hub.eco.pouches[equipment.pouch];
     const pouch = next ? button(`${next.price}C`, () => { if (hub.buyPouch()) this.bought(t(`pouch.${equipment.pouch}` as TextKey)); }, "buy-pouch", "main") : el("span", { class: "now" }, t("gear.max"));
     if (next) (pouch as HTMLButtonElement).disabled = credits < next.price;
+    const bag = hub.eco.bags[equipment.bag], shown = Math.min(hub.eco.bags.length, equipment.bag + 1), size = (n: number): number => hub.bagSize(this.base.bagSize, n);
+    const bagBuy = bag ? button(`${bag.price}C`, () => { if (hub.buyBag()) this.bought(t(`bagpack.${equipment.bag}` as TextKey)); }, "buy-bag", "main") : el("span", { class: "now" }, t("gear.max"));
+    if (bag) (bagBuy as HTMLButtonElement).disabled = credits < bag.price;
     return el("div", { class: "hub-scroll wide" },
+      el("div", { class: "line" }, picture(`BAG.${shown}`, "arms bagpack"), el("div", { class: "grow" },
+        el("b", { id: "bagpack-name" }, t(`bagpack.${shown}` as TextKey)),
+        el("div", { class: "dim" }, bag ? t("bagpack.effect", { a: size(equipment.bag), b: size(shown), n: shown, max: hub.eco.bags.length }) : t("bagpack.have", { n: size(equipment.bag) }))), bagBuy),
       el("div", { class: "line" }, el("div", { class: "grow" },
         el("b", {}, t(`pouch.${Math.min(3, equipment.pouch + (next ? 1 : 0))}` as TextKey)),
         el("div", { class: "dim" }, next ? t("pouch.effect", { a: hub.ammoMax(), b: hub.ammoMax(equipment.pouch + 1) }) : t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() }))), pouch),

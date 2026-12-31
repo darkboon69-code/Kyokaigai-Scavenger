@@ -177,6 +177,44 @@ function pack(frames, width) {
   return { buf, width, height, frames: Object.fromEntries(Object.entries(json).sort(([a], [b]) => (a < b ? -1 : 1))) };
 }
 
+// リュックは体の絵から切り離し、段階ごとの絵に差し替えられるようにする
+const bagPoses = {};
+/** 絵 img からリュックの画素だけを取り出した絵を返し、元からは消す */
+function takeBag(img, name) {
+  const pose = recipe.bag.poses[name], { size: w, px } = img, out = Buffer.alloc(px.length);
+  if (!pose) throw new Error(`${name}: リュックの位置がありません`);
+  const [cx, cy] = [img.ax + pose[0], img.ay + pose[1]], t = (pose[2] * Math.PI) / 180, { edge } = recipe.bag;
+  const at = (x, y) => (Math.max(0, Math.min(w - 1, y)) * w + Math.max(0, Math.min(w - 1, x))) * 4;
+  const coat = (i) => px[i + 3] && px[i] - px[i + 1] >= 36 && px[i] > 84; // 上着・首巻き・頭巾
+  const take = [];
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+    const i = at(x, y);
+    if (!px[i + 3] || coat(i)) continue;
+    const u = (x - cx) * Math.cos(t) - (y - cy) * Math.sin(t), v = (x - cx) * Math.sin(t) + (y - cy) * Math.cos(t);
+    if (v < edge[0][0] || v > (pose[3] ?? edge.at(-1)[0] + 6) || u < -44) continue;
+    const n = Math.max(1, edge.findIndex(([e]) => v <= e)), [v0, u0] = edge[n - 1], [v1, u1] = edge[n];
+    if (u > u0 + (u1 - u0) * Math.min(1, (v - v0) / (v1 - v0))) continue;
+    let near = 0; // 上着の縁取りは体に残す
+    if (px[i] < 75) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) near += coat(at(x + a, y + b)) ? 1 : 0;
+    if (near < 4) take.push(i);
+  }
+  const move = (i) => { px.copy(out, i, i, i + 4); px.fill(0, i, i + 4); };
+  take.forEach(move);
+  // 切り離したあとに浮いた小さなかけらも、リュックの側へ移す
+  const seen = new Uint8Array(w * w);
+  for (let s = 0; s < w * w; s++) {
+    if (seen[s] || !px[s * 4 + 3]) continue;
+    const part = [s];
+    seen[s] = 1;
+    for (const n of part) for (const m of [n - 1, n + 1, n - w, n + w, n - w - 1, n - w + 1, n + w - 1, n + w + 1]) if (m >= 0 && m < w * w && !seen[m] && px[m * 4 + 3]) { seen[m] = 1; part.push(m); }
+    const x = part.reduce((a, n) => a + (n % w), 0) / part.length, y = part.reduce((a, n) => a + Math.floor(n / w), 0) / part.length;
+    if (part.length < 160 && Math.hypot(x - cx, y - cy) < 75) part.forEach((n) => move(n * 4));
+  }
+  bagPoses[name] = [pose[0] / D, pose[1] / D, pose[2]];
+  return { ...img, px: out };
+}
+const pushBody = (suit, name, img) => frames.push({ name: `${suit}-${name}.bag`, img: takeBag(img, name) }, { name: `${suit}-${name}`, img });
+
 const frames = [];
 const D = recipe.density; // 画像はゲーム内の大きさの D 倍で持つ
 const K = (recipe.playerHeight / recipe.sourceHeight) * D;
@@ -206,7 +244,7 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
       img = render(cell, at, K, deg, size, footX, ay);
     }
     if (joint) addJoint(name, joint, ay);
-    frames.push({ name: `${suit}-${name}`, img: { ...img, ay: footY } });
+    pushBody(suit, name, { ...img, ay: footY });
   };
   // 走り：片足ぶん6コマの絵から、足を入れ替えて12コマにする。高さは地面の線を基準に揃える
   const g = sheets.run, run = keyGreen(await load(`${suit}-RUN`));
@@ -218,7 +256,7 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
     const ay = Math.round(footY - (g.ground - at[1]) * scale);
     const name = `RUN.${String(i).padStart(2, "0")}`;
     addJoint(name, g.joint, ay);
-    frames.push({ name: `${suit}-${name}`, img: { ...render(cell, at, scale, 0, size, footX, ay), ay: footY } });
+    pushBody(suit, name, { ...render(cell, at, scale, 0, size, footX, ay), ay: footY });
   }
   for (const part of ["ACT", "ROL"]) {
     const img = keyGreen(await load(`${suit}-${part}`));
@@ -274,10 +312,22 @@ for (const suit of Object.keys(recipe.suits)) for (const [sheet, m] of Object.en
   motions[sheet] = m.cells.map((p, i) => {
     const cell = crop(img, (i % 3) * w, Math.floor(i / 3) * h, w, h), at = [originX, bottomOf(cell) + 1], hands = [p.near, p.far];
     const [up, low] = splitWaist(cell, p.hip, hands, fist);
-    for (const [part, c] of Object.entries({ up, low, fist: circle(cell, hands, fist) })) frames.push({ name: `${suit}-${sheet}.${i}.${part}`, img: render(c, at, scale, 0, size, footX, footY) });
+    pushBody(suit, `${sheet}.${i}.up`, render(up, at, scale, 0, size, footX, footY));
+    for (const [part, c] of Object.entries({ low, fist: circle(cell, hands, fist) })) frames.push({ name: `${suit}-${sheet}.${i}.${part}`, img: render(c, at, scale, 0, size, footX, footY) });
     const point = (v) => v.map((n, k) => Math.round(((n - at[k]) * scale * 10) / D) / 10);
     return { hip: point(p.hip), grip: point(p[m.hold]), angle: p.angle };
   });
+}
+// 段階1〜5のリュック。背中側の端と底を基準に置く（段階0は体の絵から切り離したもの）
+{
+  const b = recipe.bag, img = keyGreen(await load(b.sheet)), w = Math.floor(img.w / b.cols), h = Math.floor(img.h / b.rows), box = 260;
+  for (let n = 1; n <= b.levels; n++) {
+    const cell = crop(img, (n % b.cols) * w, Math.floor(n / b.cols) * h, w, h);
+    let right = 0, bottom = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (cell.px[(y * w + x) * 4 + 3] > 0.6) { right = Math.max(right, x); bottom = y; }
+    const pic = render(cell, [right + 1, bottom + 1], (b.scale * 1536) / img.w * D, 0, box, 180, 220);
+    frames.push({ name: `BAG.${n}`, img: outline({ ...pic, ax: 180 - b.back, ay: 220 - b.foot }) });
+  }
 }
 for (const [id, w] of Object.entries(recipe.melee)) frames.push({ name: id, img: outline(render(keyGreen(await load(id)), w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D)) });
 for (const [id, w] of Object.entries(recipe.weapons)) {
@@ -296,7 +346,7 @@ const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
   farOffset: s.farOffset, runMs: Array(s.run.poses.length * 2).fill(s.run.ms),
 }]));
-await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, joints, motions, suits, weapons, frames: atlas.frames }) + "\n");
+await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, bags: bagPoses, joints, motions, suits, weapons, frames: atlas.frames }) + "\n");
 
 // 敵：コマの同じ位置を足元の基準にして、並び順のまま切り出す
 const foes = [], rotors = {};
@@ -408,6 +458,13 @@ for (const id of [...recipe.hub.facilities, ...recipe.hub.people]) {
 for (const id of Object.keys(recipe.melee)) { // 店の一覧に出す絵
   const cell = keyGreen(await load(id));
   hub.push({ name: id, img: render(cell, middle(cell), 0.17, 0, 260, 130, 130, true) });
+}
+{
+  const b = recipe.bag, img = keyGreen(await load(b.sheet)), w = Math.floor(img.w / b.cols), h = Math.floor(img.h / b.rows);
+  for (let n = 1; n <= b.levels; n++) {
+    const cell = crop(img, (n % b.cols) * w, Math.floor(n / b.cols) * h, w, h);
+    hub.push({ name: `BAG.${n}`, img: render(cell, middle(cell), (0.24 * 1536) / img.w, 0, 200, 100, 100, true) });
+  }
 }
 const hubAtlas = pack(hub, 2048);
 await sharp(hubAtlas.buf, { raw: { width: hubAtlas.width, height: hubAtlas.height, channels: 4 } }).webp({ quality: 86, alphaQuality: 95, effort: 6 }).toFile("assets/hub.webp");

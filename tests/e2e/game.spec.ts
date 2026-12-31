@@ -429,7 +429,9 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     await page.locator("#tab-buy").click();
     await seen("buy-ammo", "buy-ammo-max", "btn-back");
     await page.locator("#tab-gear").click();
-    await seen("buy-pouch", "btn-back");
+    await seen("buy-bag", "btn-back");
+    await page.locator("#buy-pouch").scrollIntoViewIfNeeded();
+    await seen("buy-pouch");
     await page.locator("#gear-mel_hammer").scrollIntoViewIfNeeded();
     await seen("gear-mel_hammer");
     await page.locator("#btn-back").click();
@@ -441,6 +443,25 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     await seen("btn-depart", "btn-back", "pay-food-free", "pay-power-free", "go-rent");
   });
 }
+
+test("リュックを買うと枠が増え、出撃と再読み込みのあとも残る", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.credits = 1000; });
+  await page.locator("#btn-start").click();
+  await page.locator("#btn-shop").click();
+  await page.locator("#tab-gear").click();
+  await page.locator("#buy-bag").click();
+  await page.locator("#buy-bag").click();
+  await expect(page.locator("#buy-bag")).toBeDisabled();
+  expect((await state(page)).credits).toBe(0);
+  await page.locator("#btn-back").click();
+  await depart(page);
+  await expect(page.locator("#hud-bag")).toHaveText("0/16");
+  await page.reload();
+  await expect(page.locator("#btn-start")).toBeVisible({ timeout: 30_000 });
+  await start(page);
+  await expect(page.locator("#hud-bag")).toHaveText("0/16");
+});
 
 test("品を拾い、荷物の画面で見て、置ける。開き直しても残る", async ({ page }) => {
   await open(page);

@@ -57,7 +57,7 @@
   "down.title": "倒れてしまった",
   "down.body": "荷物は持っていませんでした",
   "down.retry": "拠点へ戻る",
-  "enemy.dog": "変異野犬",
+  "enemy.dog": "野犬",
   "enemy.drone": "暴走警備ドローン",
   "room.test_p0": "操作テスト場",
   "item.itm_can": "空き缶",
@@ -311,5 +311,12 @@
   "hud.locked": "格子戸　こちら側からは開かない",
   "hud.opened": "近道が開いた。倒れても開いたまま残る",
   "hud.gateOpen": "昇降機が開通した。次からここへ出撃できる",
-  "go.from": "出撃地"
+  "go.from": "出撃地",
+  "bagpack.1": "継ぎ当てのリュック",
+  "bagpack.2": "帆布の登山リュック",
+  "bagpack.3": "鉄パイプの背負子",
+  "bagpack.4": "軍払い下げの大型ザック",
+  "bagpack.5": "荷運び屋の大背負い",
+  "bagpack.effect": "持てる数 {a} → {b}（段階 {n}/{max}）",
+  "bagpack.have": "持てる数 {n}"
 }

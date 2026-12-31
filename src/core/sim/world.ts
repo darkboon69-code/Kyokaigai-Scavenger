@@ -29,7 +29,7 @@ export interface PlayerTuning {
   /** 標的を狙っているときに、上下へずらせる角度 */
   aimOffsetMax: number;
   power: number; weakRate: number; magazine: number; reloadSec: number;
-  bagSize: number; pickReach: number;
+  bagSize: number; /** リュックの段階。見た目に使う */ bagLevel?: number; pickReach: number;
   /** 持てる弾の上限。装填済みの分も数える */
   ammoMax: number;
   /** 武器の特性：弾が突き抜ける敵の数、燃える強さ（攻撃力に対する1秒あたりの割合）、敵が品を落とす率の上乗せ */
@@ -199,7 +199,7 @@ export class World {
     if (at?.carry) Object.assign(this.player, at.carry);
     this.bag.push(...at?.bag ?? []);
     if (at?.drops) this.drops.push(...at.drops.map((d) => makeDrop(d.item, d.x, d.y)));
-    else for (const s of map.room.loot ?? []) this.scatter(s.table, (s.at[0] + 0.5) * TILE, s.at[1] * TILE);
+    else for (const s of map.room.loot ?? []) if (this.present(s.rate ?? this.loot?.spots?.[s.table] ?? 1)) this.scatter(s.table, (s.at[0] + 0.5) * TILE, s.at[1] * TILE);
     this.spawnEnemies();
   }
 
@@ -246,6 +246,11 @@ export class World {
   /** 足元の材質 */
   private get floor(): string {
     return this.map.ground(this.player).thin ? "metal" : "stone";
+  }
+
+  /** 確率が1なら乱数を使わない */
+  private present(rate: number): boolean {
+    return rate >= 1 || !this.loot || this.loot.rng.next() < rate;
   }
 
   step(input: InputFrame, dt: number): void {

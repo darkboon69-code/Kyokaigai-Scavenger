@@ -134,6 +134,9 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .slots.many { grid-template-columns: repeat(6, 50px); }
 .slots.many .slot { width: 50px; height: 50px; }
 .slots.many .slot .icon { width: 42px; height: 42px; }
+.slots.lots { grid-template-columns: repeat(7, 46px); gap: 5px; }
+.slots.lots .slot { width: 46px; height: 46px; }
+.slots.lots .slot .icon { width: 38px; height: 38px; }
 @media (max-height: 340px) {
   .pays { flex-wrap: nowrap; }
   .pays button { min-height: 38px; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
@@ -204,3 +207,4 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .dot.shut { width: 3px; border-radius: 0; background: #e0644a; } .dot.unknown { border: 1px dashed #6c787a; border-radius: 3px; color: #8d999b; }
 .hub-panel .head .from { flex: 1; margin: 0; flex-wrap: nowrap; }
 .hub-panel .head h2 { white-space: nowrap; }
+.arms.bagpack { height: 56px; }

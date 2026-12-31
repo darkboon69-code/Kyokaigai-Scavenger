@@ -1,5 +1,6 @@
-"""野犬のポーズ見本を作る。使い方: python3 tools/dog_guide.py（要 pillow。リポジトリ直下で実行）"""
+"""野犬のポーズ見本を作る。--stray を付けると、口を閉じた普通の犬の見本になる。使い方: python3 tools/dog_guide.py [--stray]（要 pillow。リポジトリ直下で実行）"""
 import math
+import sys
 from PIL import Image, ImageDraw
 
 SS, W, H, GROUND = 3, 480, 540, 440
@@ -16,6 +17,11 @@ POSES = [
     (215, 168, 104, (78, 14), 24, 125, ((112, 0), (134, 0)), ((-96, 0), (-72, 0))),      # 7 身を低くする
     (225, 176, 226, (78, 34), 46, 196, ((142, 120), (164, 142)), ((-150, 36), (-128, 22))),  # 8 飛びかかる
 ]
+
+STRAY = "--stray" in sys.argv
+if STRAY:  # 攻撃の2コマのほかは口を閉じる
+    POSES = [(*p[:4], [0, 0, 0, 2, 4, 0, 10, 34][i], *p[5:]) for i, p in enumerate(POSES)]
+    JAW = HEAD
 
 
 def capsule(d, p, q, r0, r1, col, grow=0):
@@ -63,6 +69,8 @@ def cell(p):
     nose = (skull[0] + 58, skull[1] + 14)
     m = math.radians(12 + mouth)
     chin = (skull[0] + 6 + math.cos(m) * 50, skull[1] + 16 + math.sin(m) * 50)
+    if STRAY and mouth < 9:
+        chin = (skull[0] + 40, skull[1] + 24 + mouth)
     mid = ((hip[0] + sho[0]) / 2, (hip[1] + sho[1]) / 2 + 6)
     for g in (3, 0):
         c = lambda col: LINE if g else col
@@ -70,7 +78,7 @@ def cell(p):
         capsule(d, hip, mid, 40, 38, c(BODY), g)
         capsule(d, mid, sho, 38, 50, c(BODY), g)
         capsule(d, sho, skull, 42, 30, c(BODY), g)
-        capsule(d, (skull[0] + 8, skull[1] + 16), chin, 19, 13, c(JAW), g)
+        capsule(d, (skull[0] + 8, skull[1] + 16), chin, *((13, 8) if STRAY else (19, 13)), c(JAW), g)
         capsule(d, skull, nose, 33, 15, c(HEAD), g)
         capsule(d, (skull[0] - 14, skull[1] - 22), (skull[0] - 30, skull[1] - 50), 12, 4, c(HEAD), g)
     n0 = (sho[0] + head[0] * 0.42, sho[1] - head[1] * 0.42)
@@ -86,4 +94,4 @@ def cell(p):
 sheet = Image.new("RGB", (W * 4, H * 2))
 for i, p in enumerate(POSES):
     sheet.paste(cell(p), (i % 4 * W, i // 4 * H))
-sheet.save("docs/gemini/guide/DOG-GUIDE.png")
+sheet.save(f"docs/gemini/guide/{'STRAY' if STRAY else 'DOG'}-GUIDE.png")

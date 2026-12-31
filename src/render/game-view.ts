@@ -51,6 +51,9 @@ const SIZES = new Map(manifest.map((a) => [a.id, a.size as [number, number]]));
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
+/** 絵の名前から、荷物の中心と傾きを引く */
+const bagPose = (name: string): [number, number, number] => (atlas.bags as unknown as Record<string, [number, number, number]>)[name.replace(`${SUIT}-`, "")] ?? [0, 0, 0];
+
 export class GameView {
   private readonly app = new Application();
   private readonly textures = new Map<string, Texture>();
@@ -59,11 +62,14 @@ export class GameView {
   private readonly hero = new Container();
   private readonly fx = new FxView();
   private readonly foes = new FoeView();
+  /** 背中の荷物。段階0は体から切り離した絵、1からは差し替えの絵 */
+  private readonly bagBase = new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY });
+  private readonly bagArt = new Sprite();
   private readonly parts = {
     far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), near: new Sprite(),
   };
   /** 近接のときの体：脚の上に、腰から上・武器・こぶしを重ねる */
-  private readonly melee = { legs: new Sprite(), torso: new Sprite(), gun: new Sprite(), fists: new Sprite() };
+  private readonly melee = { legs: new Sprite(), bag: new Sprite(), torso: new Sprite(), gun: new Sprite(), fists: new Sprite() };
   private readonly upper = new Container();
   /** 近接武器の通った跡 */
   private readonly trail = new Graphics();
@@ -121,8 +127,9 @@ export class GameView {
       for (const [name, [x, y, w, h]] of Object.entries(TILE_FRAMES)) this.stage.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
     }
     this.app.stage.addChild(this.stage.back, this.world, this.fade);
-    const { legs, torso, gun, fists } = this.melee;
-    this.upper.addChild(torso, gun, fists);
+    const { legs, bag, torso, gun, fists } = this.melee;
+    this.hero.addChild(this.bagArt, this.bagBase);
+    this.upper.addChild(bag, torso, gun, fists);
     this.hero.addChild(...Object.values(this.parts), legs, this.upper, this.trail);
   }
 
@@ -231,9 +238,17 @@ export class GameView {
     sprite.rotation = (-deg * Math.PI) / 180;
   }
 
-  /** 体の絵を、照準に合わせて曲げて置く */
-  private putBody(name: string, joint: Joint | undefined, lean: number): void {
-    const mesh = this.parts.body;
+  /** 体と背中の荷物を、照準に合わせて曲げて置く */
+  private putBody(name: string, joint: Joint | undefined, lean: number, level: number): void {
+    this.bend(this.parts.body, name, joint, lean);
+    if (level <= 0) this.bend(this.bagBase, `${name}.bag`, joint, lean);
+    else {
+      const [x, y, deg] = bagPose(name);
+      this.put(this.bagArt, `BAG.${level}`, joint && lean ? bendPoint(joint, [x, y], lean) : [x, y], deg + (joint ? lean : 0));
+    }
+  }
+
+  private bend(mesh: Mesh, name: string, joint: Joint | undefined, lean: number): void {
     const tex = this.texture(name);
     const [, , w, h, ax, ay] = FRAMES[name] ?? [0, 0, tex.width, tex.height, tex.width / 2, tex.height];
     const d = FRAMES[name] ? atlas.density : 1;
@@ -263,10 +278,14 @@ export class GameView {
     const melee = pose.arms && !!j && p.mode === "melee" && world.tune.melee;
     for (const s of [far, mag, gun, near]) s.visible = pose.arms && !!j && !melee;
     body.visible = !melee;
+    const level = world.tune.bagLevel ?? 0;
+    this.bagBase.visible = level <= 0;
+    this.bagArt.visible = level > 0;
+    this.bagBase.tint = this.bagArt.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
     this.melee.legs.visible = this.upper.visible = !!melee;
     this.trail.clear();
     if (!pose.arms || !j) {
-      this.putBody(name, undefined, 0);
+      this.putBody(name, undefined, 0, level);
       if (world.alive && p.sliding) this.drawSlideArms(p.mode === "gun", p.reloadTime <= 0);
       return;
     }
@@ -274,7 +293,7 @@ export class GameView {
     if (melee) return this.drawMelee(world, name, j);
     // 腰から上を照準の側へ傾け、頭はさらに同じだけ向ける
     const lean = j.rigid ? 0 : p.aim * world.tune.leanRatio;
-    this.putBody(name, j, lean);
+    this.putBody(name, j, lean, level);
     const shoulder = bendPoint(j, [0, j.shoulder], lean);
     const hand = suit.hand.near1 as Point;
     const reach = (dx: number, dy: number): Point => {
@@ -339,7 +358,7 @@ export class GameView {
     const m = world.tune.melee;
     const cells = m && MOTIONS[m.pose];
     if (!m || !cells) return;
-    const { legs, torso, gun, fists } = this.melee;
+    const { legs, bag, torso, gun, fists } = this.melee;
     const t = p.swing > 0 ? 1 - p.swing / m.sec : null;
     const n = swingFrame(m, t);
     const cell = cells[n] as Grip;
@@ -351,6 +370,13 @@ export class GameView {
     legs.position.set(0, 0);
     legs.scale.set(1 / atlas.density);
     this.put(torso, `${id}.up`, [0, 0], 0);
+    this.bagBase.visible = false;
+    const level = world.tune.bagLevel ?? 0;
+    if (level > 0) {
+      const [bx, by, deg] = bagPose(`${id}.up`);
+      this.put(bag, `BAG.${level}`, [bx, by], deg);
+    } else this.put(bag, `${id}.up.bag`, [0, 0], 0);
+    this.bagArt.visible = false;
     this.put(fists, `${id}.fist`, [0, 0], 0);
     this.put(gun, m.art, cell.grip, cell.angle);
     // 狙いの上下は、腰から上をまとめて傾けて合わせる
@@ -358,7 +384,7 @@ export class GameView {
     this.upper.pivot.set(...cell.hip);
     this.upper.position.set(...hip);
     this.upper.rotation = (-lean * Math.PI) / 180;
-    legs.tint = torso.tint = fists.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
+    legs.tint = bag.tint = torso.tint = fists.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
     if (t === null || n < 3 || t > m.to + 0.12) return;
 
     const fade = t > m.to ? 1 - (t - m.to) / 0.12 : 1;

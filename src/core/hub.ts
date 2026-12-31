@@ -19,6 +19,7 @@ export interface Economy {
   ammo: { pack: number; price: number; yield: number; items: Record<string, number> };
   /** 弾帯。上の段階を買うと、前の物と入れ替わる */
   pouches: { price: number; add: number }[];
+  bags: { price: number; add: number }[];
   /** 簡易倉庫に入る数 */
   camp: { slots: number };
   /** 備蓄に回せる品 */
@@ -148,6 +149,14 @@ export class Hub {
     return true;
   }
 
+  buyBag(): boolean {
+    const next = this.eco.bags[this.save.equipment.bag];
+    if (!next || this.save.credits < next.price) return false;
+    this.save.credits -= next.price;
+    this.save.equipment.bag++;
+    return true;
+  }
+
   /** 持っていれば装備し、なければ買って装備する */
   takeMelee(id: string): boolean {
     const def = this.melees[id];
@@ -163,8 +172,9 @@ export class Hub {
 
   // ---- 荷造り ----
 
-  bagSize(base: number): number {
-    return base + this.effect("fac_locker");
+  /** 持てる数。リュックの段階とロッカーの分を足す */
+  bagSize(base: number, level = this.save.equipment.bag): number {
+    return base + (this.eco.bags[level - 1]?.add ?? 0) + this.effect("fac_locker");
   }
 
   packItem(id: string, size: number): boolean {
@@ -320,6 +330,7 @@ export class Hub {
       hpMax: Math.round(hp * (state?.hungry ? 1 - penalty.hungryHp : 1)),
       staminaMax: Math.round(base.staminaMax * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
       bagSize: this.bagSize(base.bagSize),
+      bagLevel: this.save.equipment.bag,
       ammoMax: this.ammoMax(),
       ...(this.melees[this.save.equipment.melee] ? { melee: this.melees[this.save.equipment.melee] } : {}),
     };

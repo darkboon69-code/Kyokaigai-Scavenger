@@ -4,7 +4,7 @@
 | :--- | :--- |
 | 版 | v0.1 |
 | 関連文書 | [01 企画書](01_PROPOSAL.md) ／ [02 設計書](02_ARCHITECTURE_DESIGN.md) ／ [03 開発計画書](03_DEVELOPMENT_PLAN.md) |
-| 総数 | **143枚**（うちMVPに必要なのはB0とB1の**31枚**。近接武器6枚と、両手の近接攻撃3枚を追加） |
+| 総数 | **144枚**（うちMVPに必要なのはB0とB1の**31枚**。近接武器6枚、両手の近接攻撃3枚、リュックの段階1枚を追加） |
 
 ---
 
@@ -168,6 +168,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | **B1** | MVP（縦切り） | 29 | 実機で走る・撃つ・拾う・帰るが違和感なく見える |
 | **ML** | 近接武器 | 6 | 5種類を持ち替えて、手と武器がずれない |
 | **MM** | 両手の近接攻撃 | 3 | 踏み込んで打つ動きが、武器5種類とも手とずれない |
+| **BG** | リュックの段階 | 1 | 5段階が背中で見分けられる（[`gemini/BAG-DOG.md`](gemini/BAG-DOG.md)。同じ文書で、野犬の描き直しも頼む） |
 | **B2** | R1の完成と拠点の設備 | 24 | R1を最初からボスまで仮図形なしで遊べる |
 | **B3** | R2 | 32 | 同上 |
 | **B4** | R3 | 26 | 同上 |
@@ -242,6 +243,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | `PL-A0-MLE` | G22・KG | 96×96 | ML | `PL-A0-ARM` と同じ4本の腕で、手だけを握りこぶしにした物 |
 | `PL-A0-MSW` | G32・KG | 240×160 | MM | 両手の振り下ろし（水道管・板金ナタ・コンクリ大槌）。文と見本は [`gemini/MELEE-MOTION.md`](gemini/MELEE-MOTION.md) |
 | `PL-A0-MSP` | G32・KG | 240×160 | MM | 両手の槍の突き（標識の槍）。文と見本は [`gemini/MELEE-MOTION.md`](gemini/MELEE-MOTION.md) |
+| `PL-BAG` | G32・KG | 130×170 | BG | リュックの段階1〜5（1マス目は大きさの基準）。文と見本は [`gemini/BAG-DOG.md`](gemini/BAG-DOG.md) |
 | `PL-A0-MKN` | G32・KG | 240×160 | MM | 両手のナイフの突き（研ぎ直しナイフ）。文と見本は [`gemini/MELEE-MOTION.md`](gemini/MELEE-MOTION.md) |
 
 ### 6.4 敵
@@ -250,7 +252,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
-| `EN-R1-01` | G42・KG | 160×160 | B1 | mutated stray dog, patchy fur, old collar, overgrown jaw (変異野犬) |
+| `EN-R1-01` | G42・KG | 160×160 | B1 | ordinary lean stray dog, dusty tan-brown fur, worn red collar, realistic animal, not a monster (野犬。変異野犬から描き直し。文は [`gemini/BAG-DOG.md`](gemini/BAG-DOG.md)) |
 | `EN-R1-02` | G42・KG | 160×160 | B1 | small rusty hovering security drone with cracked lens and dangling cable (暴走警備ドローン) |
 | `EN-R1-03` | G42・KG | 160×160 | B2 | hostile scavenger in a hooded raincoat and dust mask holding a crude gun (敵対スカベンジャー) |
 | `EN-R2-01` | G42・KG | 160×160 | B3 | heavy bipedal security robot, riot shield arm, hazard paint worn away (強化警備ロボ) |

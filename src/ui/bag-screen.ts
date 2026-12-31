@@ -31,7 +31,7 @@ export class BagScreen {
     const { world, found } = this;
     const { bag } = world;
     const max = world.tune.bagSize;
-    const grid = el("div", { class: `slots${max > 12 ? " many" : ""}`, id: "bag-slots" });
+    const grid = el("div", { class: `slots${bag.length > 18 || max > 18 ? " many lots" : max > 12 ? " many" : ""}`, id: "bag-slots" });
     for (let i = 0; i < Math.max(max, bag.length); i++) {
       const id = bag[i];
       const cell = button("", () => { this.picked = id ? i : null; this.draw(); }, `slot-${i}`, `slot r${id ? ITEMS[id]?.rarity ?? 0 : 0}${this.picked === i ? " on" : ""}`);

@@ -62,7 +62,7 @@ describe("セーブの形式", () => {
   });
   it("3版のデータには、弾50発と最初の近接武器を足す", () => {
     const { ammo: _a, melees: _m, ...old } = newSave(1);
-    const { melee: _e, pouch: _p, ...equipment } = old.equipment;
+    const { melee: _e, pouch: _p, bag: _b, ...equipment } = old.equipment;
     const data = { ...old, equipment, credits: 777 };
     const env = { format: "kyokaigai-save", version: 3, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));

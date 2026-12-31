@@ -68,6 +68,13 @@ describe("弾薬と近接武器", () => {
     for (const [id, n] of Object.entries(economy.ammo.items)) h.add(id, n * 2);
     expect([h.craftAmmo(), h.save.ammo, h.craftAmmo(), h.save.ammo, h.count("itm_can")]).toEqual([true, 40, false, 40, 1]);
   });
+  it("リュックは5段階まで買え、持てる数と見た目の段階が増える", () => {
+    const h = make({ credits: 9500 });
+    const sizes = [h.bagSize(12)];
+    while (h.buyBag()) sizes.push(h.bagSize(12));
+    expect(sizes).toEqual([12, 14, 16, 18, 20, 22]);
+    expect([h.save.credits, h.save.equipment.bag, h.buyBag()]).toEqual([0, 5, false]);
+  });
   it("弾帯を買うと、上限が増える", () => {
     const h = make({ credits: 10_000 });
     const seen = [h.ammoMax()];

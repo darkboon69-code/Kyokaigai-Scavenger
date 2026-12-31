@@ -98,6 +98,8 @@ for (const [id, a] of Object.entries(craft.affixes)) {
   need(a.ranges.length === 4 && a.ranges.every((r) => r === null || (r[0] > 0 && r[0] <= r[1])), `economy.json: 特性 ${id} の幅が正しくありません`);
 }
 for (let q = 1; q <= 4; q++) need(Object.values(craft.affixes).filter((a) => a.ranges[q - 1]).length >= q, `economy.json: 等級 ${q} の特性が足りません`);
+for (const [i] of eco.bags.entries()) need(`BAG.${i + 1}` in JSON.parse(readFileSync('assets/hub.json', 'utf8')).frames && `BAG.${i + 1}` in JSON.parse(readFileSync('assets/player.json', 'utf8')).frames, `リュック ${i + 1} の絵がありません`);
+eco.bags.forEach((b, i) => need(`bagpack.${i + 1}` in texts && b.price > (eco.bags[i - 1]?.price ?? 0) && b.add > (eco.bags[i - 1]?.add ?? 0), `economy.json: リュック ${i + 1} が正しくありません`));
 eco.pouches.forEach((p, i) => need(`pouch.${i + 1}` in texts && p.add > (eco.pouches[i - 1]?.add ?? 0), `economy.json: 弾帯 ${i + 1} が正しくありません`));
 for (const id of Object.keys(eco.ammo.items)) need(id in items, `economy.json: 弾の材料 ${id} がありません`);
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);

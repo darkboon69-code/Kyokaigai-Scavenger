@@ -6,6 +6,7 @@
   "shop": [{ "item": "use_bandage", "price": 40 }, { "item": "use_medkit", "price": 120 }, { "item": "use_canfood", "price": 60 }, { "item": "use_water", "price": 40 }, { "item": "use_campkit", "price": 200 }],
   "ammo": { "pack": 10, "price": 20, "yield": 20, "items": { "itm_can": 1, "itm_lighter": 1 } },
   "pouches": [{ "price": 250, "add": 25 }, { "price": 700, "add": 50 }, { "price": 1500, "add": 100 }],
+  "bags": [{ "price": 300, "add": 2 }, { "price": 700, "add": 4 }, { "price": 1400, "add": 6 }, { "price": 2600, "add": 8 }, { "price": 4500, "add": 10 }],
   "camp": { "slots": 8 },
   "stock": { "use_canfood": "food", "use_water": "water" },
   "facilities": {

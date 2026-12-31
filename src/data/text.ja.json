@@ -95,7 +95,7 @@
   "pad.heal": "回復",
   "pad.use": "拾う",
   "hud.bag": "バックパック",
-  "hud.near": "{name}　{value}C",
+  "hud.near": "↓ 拾う　{name}　{value}C",
   "hud.got": "{name}を拾った",
   "hud.healed": "{name}を使った",
   "bag.title": "バックパック {n}/{max}",
@@ -219,5 +219,6 @@
   "melee.mel_spear": "標識の槍",
   "melee.mel_spear.note": "長柄：離れた所から突ける。範囲は狭い",
   "melee.mel_hammer": "コンクリ大槌",
-  "melee.mel_hammer.note": "大槌：遅いが重い。2発でよろめかせる"
+  "melee.mel_hammer.note": "大槌：遅いが重い。2発でよろめかせる",
+  "hud.noRoom": "いっぱいで持てない。手のボタンで入れ替え"
 }

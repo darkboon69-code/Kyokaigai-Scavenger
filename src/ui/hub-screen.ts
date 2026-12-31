@@ -3,7 +3,6 @@ import type { Cost, FacilityId, Hub, Need, Pay, Plan } from "../core/hub";
 import { FACILITIES } from "../core/hub";
 import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap } from "../platform/assets";
-import { meleeArt } from "../render/melee-art";
 import { itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
 import { ITEMS, itemIcon } from "./icons";
@@ -97,9 +96,9 @@ export class HubScreen {
     }
   }
 
-  private face(n: Face): HTMLCanvasElement {
-    const c = el("canvas", { class: "face" });
-    const f = FRAMES[`NP-SIS.${n}`];
+  private picture(name: string, kind: string): HTMLCanvasElement {
+    const c = el("canvas", { class: kind });
+    const f = FRAMES[name];
     if (f) {
       c.width = f[2];
       c.height = f[3];
@@ -226,7 +225,7 @@ export class HubScreen {
       }));
     }
     return el("div", { class: "panel hub-panel shop" },
-      el("div", { class: "sis" }, this.face(talk.face)),
+      el("div", { class: "sis" }, this.picture(`NP-SIS.${talk.face}`, "face")),
       el("div", { class: "grow" },
         el("div", { class: "head" }, el("p", { id: "sis-say" }, talk.text), button(t("common.back"), () => this.open("room"), "btn-back")),
         tabs, main));
@@ -265,9 +264,7 @@ export class HubScreen {
         const act = equipment.melee === id ? el("span", { class: "now" }, t("gear.now"))
           : button(owned ? t("gear.equip") : `${m.price}C`, () => { if (hub.takeMelee(id)) { if (owned) this.commit(); else this.bought(name); } }, `gear-${id}`, owned ? "" : "main");
         if (!owned && act instanceof HTMLButtonElement) act.disabled = credits < m.price;
-        const art = meleeArt(m.art)?.canvas;
-        art?.setAttribute("class", "arms");
-        return el("div", { class: "line" }, art ?? null, el("div", { class: "grow" }, el("b", {}, name), el("div", { class: "dim" }, t(`melee.${id}.note` as TextKey))), act);
+        return el("div", { class: "line" }, this.picture(m.art, "arms"), el("div", { class: "grow" }, el("b", {}, name), el("div", { class: "dim" }, t(`melee.${id}.note` as TextKey))), act);
       }));
   }
 

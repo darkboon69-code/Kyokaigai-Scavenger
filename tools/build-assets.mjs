@@ -91,6 +91,16 @@ function render(src, anchor, scale, deg, size, ax, ay, soft = false) {
   return { px: out, size, ax, ay };
 }
 
+/** 背景に溶けないよう、外側に濃い輪郭を1px足す */
+function outline(img) {
+  const { px, size } = img, out = Buffer.from(px);
+  const solid = (x, y) => x >= 0 && y >= 0 && x < size && y < size && px[(y * size + x) * 4 + 3] > 0;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    if (!solid(x, y) && (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))) out.set([38, 27, 24, 255], (y * size + x) * 4);
+  }
+  return { ...img, px: out };
+}
+
 function bottomOf(c) {
   for (let y = c.h - 1; y >= 0; y--) for (let x = 0; x < c.w; x++) if (c.px[(y * c.w + x) * 4 + 3] > 0.6) return y;
   return c.h - 1;
@@ -236,6 +246,17 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
     frames.push({ name: `${suit}-ARM.${name}`, img: render(cell, p.at, recipe.armScale * D, 0, 140 * D, 70 * D, 70 * D) });
   }
 }
+// 近接武器と、それを握る腕
+const fists = {};
+for (const suit of Object.keys(recipe.suits)) {
+  const arm = keyGreen(await load(`${suit}-MLE`)), half = arm.w / 2;
+  for (const [name, p] of Object.entries(recipe.fist)) {
+    const cell = crop(arm, (p.cell % 2) * half, Math.floor(p.cell / 2) * half, half, half);
+    frames.push({ name: `${suit}-MLE.${name}`, img: render(cell, p.at, recipe.armScale * D, 0, 140 * D, 70 * D, 70 * D) });
+    fists[name] = p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10);
+  }
+}
+for (const [id, w] of Object.entries(recipe.melee)) frames.push({ name: id, img: outline(render(keyGreen(await load(id)), w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D)) });
 for (const [id, w] of Object.entries(recipe.weapons)) {
   const img = keyGreen(await load(id));
   frames.push({ name: id, img: render(img, w.grip, w.scale * D, 0, 140 * D, 70 * D, 70 * D) });
@@ -252,7 +273,7 @@ const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
   farOffset: s.farOffset, runMs: Array(s.run.poses.length * 2).fill(s.run.ms),
 }]));
-await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, joints, suits, weapons, frames: atlas.frames }) + "\n");
+await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, joints, fists, suits, weapons, frames: atlas.frames }) + "\n");
 
 // 敵：コマの同じ位置を足元の基準にして、並び順のまま切り出す
 const foes = [], rotors = {};
@@ -359,6 +380,10 @@ for (const id of [...recipe.hub.facilities, ...recipe.hub.people]) {
     const cell = crop(img, (i % 2) * half, Math.floor(i / 2) * half, half, half);
     hub.push({ name: `${id}.${i}`, img: render(cell, [middle(cell)[0], bottomOf(cell) + 1], recipe.hub.scale, 0, 420, 210, 400, true) });
   }
+}
+for (const id of Object.keys(recipe.melee)) { // 店の一覧に出す絵
+  const cell = keyGreen(await load(id));
+  hub.push({ name: id, img: render(cell, middle(cell), 0.17, 0, 260, 130, 130, true) });
 }
 const hubAtlas = pack(hub, 2048);
 await sharp(hubAtlas.buf, { raw: { width: hubAtlas.width, height: hubAtlas.height, channels: 4 } }).webp({ quality: 86, alphaQuality: 95, effort: 6 }).toFile("assets/hub.webp");

@@ -69,7 +69,7 @@ export interface InputFrame {
 export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "empty"; item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "empty" | "noRoom"; item: string }
 
 export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, heal: false, swap: false };
 
@@ -127,6 +127,11 @@ export class World {
   events: WorldEvent[] = [];
   /** 今の一振りで当てた敵 */
   private readonly struck = new Set<Enemy>();
+  /** 前の計算で、下を押していたか */
+  private wasDown = false;
+  /** 近接ボタンを押したことを覚えておく残り時間。振り終わる直前の1回を無駄にしない */
+  private swingWait = 0;
+  private wasFire = false;
   private healWait = 0;
   private emptySec = 0;
   private readonly gravity: number;
@@ -213,7 +218,8 @@ export class World {
     this.updateMode(input);
     this.updateReload(input, dt);
     if (p.mode === "gun") this.updateFire(input);
-    else this.updateMelee(input);
+    else this.updateMelee(input, dt);
+    this.wasFire = input.fire;
     this.updateItems(input, dt);
     this.updateEnemies(dt);
     this.updateShots(dt);
@@ -339,17 +345,20 @@ export class World {
     if (!input.swap && !empty) return;
     p.mode = p.mode === "gun" ? "melee" : "gun";
     p.reloadTime = 0;
+    this.swingWait = 0;
     p.fireCooldown = Math.max(p.fireCooldown, 0.15);
     if (empty) this.events.push({ type: "empty", item: "" });
   }
 
-  private updateMelee(input: InputFrame): void {
+  private updateMelee(input: InputFrame, dt: number): void {
     const p = this.player;
     const m = this.tune.melee;
     if (!m) return;
+    this.swingWait = input.fire && !this.wasFire ? 0.25 : Math.max(0, this.swingWait - dt);
     if (this.dodging || p.hurtTime > 0 || !this.alive) p.swing = 0;
-    else if (input.fire && p.swing <= 0 && p.fireCooldown <= 0) {
+    else if ((input.fire || this.swingWait > 0) && p.swing <= 0 && p.fireCooldown <= 0) {
       p.swing = m.sec;
+      this.swingWait = 0;
       this.struck.clear();
     }
     const t = 1 - p.swing / m.sec;
@@ -405,6 +414,10 @@ export class World {
     const p = this.player;
     this.healWait = Math.max(0, this.healWait - dt);
     for (const d of this.drops) fall(d, this.map, dt);
+    // 立ったまま下を新しく押したときだけ拾う。押し続けや、狙いを下げる操作では拾わない
+    const down = input.y > 0.6 && Math.abs(input.x) < 0.5;
+    const stoop = down && !this.wasDown && !input.fire && p.grounded && !this.dodging;
+    this.wasDown = down;
     this.near = null;
     this.atGate = false;
     if (!this.alive) return;
@@ -418,6 +431,11 @@ export class World {
       this.near = d;
     }
     if (input.use && this.near) this.pick(this.near);
+    else if (stoop && this.near) {
+      // しゃがむたびに荷物の画面が開かないよう、いっぱいのときは知らせるだけにする
+      if (this.bag.length < this.tune.bagSize) this.pick(this.near);
+      else this.events.push({ type: "noRoom", item: this.near.item });
+    }
     else if (input.use && this.atGate) this.events.push({ type: "gate", item: "" });
     if (input.heal) this.useItem(this.quickHeal());
   }

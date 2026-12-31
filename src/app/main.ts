@@ -173,6 +173,7 @@ function drainEvents(): void {
   for (const e of world.events.splice(0)) {
     if (e.type === "gate") return goHome();
     if (e.type === "empty") hud.toast(t("hud.noAmmo"));
+    else if (e.type === "noRoom") hud.toast(t("hud.noRoom"));
     else if (e.type === "full") openBag(world.near);
     else hud.toast(t(e.type === "pick" ? "hud.got" : "hud.healed", { name: itemName(e.item) }));
   }

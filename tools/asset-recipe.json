@@ -1,4 +1,16 @@
 {
+  "melee": {
+    "W-KN-1": { "grip": [330, 364], "scale": 0.052 },
+    "W-BL-1": { "grip": [300, 371], "scale": 0.064 },
+    "W-BD-1": { "grip": [228, 360], "scale": 0.068 },
+    "W-PL-1": { "grip": [433, 378], "scale": 0.105 },
+    "W-HM-1": { "grip": [250, 380], "scale": 0.072 }
+  },
+  "fist": {
+    "near1": { "cell": 0, "at": [95, 268], "hand": [360, 270] },
+    "near2": { "cell": 1, "at": [153, 195], "hand": [268, 378] },
+    "far": { "cell": 3, "at": [110, 228], "hand": [349, 230] }
+  },
   "hub": { "scale": 0.72, "facilities": ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK"], "people": ["NP-SIS"] },
   "back": {
     "BG-R1-FAR": { "haze": 0.42, "saturation": 0.7 },

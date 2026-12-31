@@ -82,6 +82,20 @@ describe("近接攻撃", () => {
     run(w, Math.ceil(m.sec * 60) + 5);
     expect(1e6 - (w.enemies[0]?.hp ?? 0)).toBeCloseTo(tuning.power * m.ratio, 5);
   });
+  it("持ち替えた直後や、振り終わる直前に軽く押しても、次の一振りが出る", () => {
+    const w = make("mel_hammer");
+    run(w, 5);
+    run(w, 1, { swap: true });
+    run(w, 1, { fire: true });
+    run(w, 10);
+    expect(w.player.swing).toBeGreaterThan(0.7);
+    run(w, 34); // 残り約0.2秒
+    run(w, 1, { fire: true });
+    run(w, 14);
+    expect(w.player.swing).toBeGreaterThan(0.7);
+    run(w, 60); // 1回押しただけなら、それ以上は続かない
+    expect(w.player.swing).toBe(0);
+  });
   it("届かない敵、壁の向こうの敵には当たらない", () => {
     const wall = FLAT.map((l, i) => (i < 12 ? `${l.slice(0, 22)}#${l.slice(23)}` : l));
     for (const w of [make("mel_pipe", [[DOG, 27, 12]]), make("mel_spear", [[DOG, 25, 12]], {}, wall)]) {

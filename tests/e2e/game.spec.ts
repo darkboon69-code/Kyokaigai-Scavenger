@@ -304,10 +304,10 @@ test("品を拾い、荷物の画面で見て、置ける。開き直しても�
   await expect.poll(async () => (await state(page)).near).not.toBeNull();
   await page.keyboard.up("d");
   await expect(page.locator("#hud-near")).toBeVisible();
-  const [x, y] = await centerOf(page, "#pad-use");
-  await touch(page, "pointerdown", 1, x, y);
-  await touch(page, "pointerup", 1, x, y);
+  await touch(page, "pointerdown", 1, 150, 200); // スティックを下へ倒して拾う
+  await touch(page, "pointermove", 1, 150, 255);
   await expect.poll(async () => (await state(page)).bag.length).toBe(1);
+  await touch(page, "pointerup", 1, 150, 255);
   await expect(page.locator("#hud-bag")).toHaveText("1/12");
   const drops = (await state(page)).drops;
   await page.locator("#btn-bag").click();

@@ -17,7 +17,7 @@ INFO = {
     "W-PL-1": ("標識の槍（長柄）", [*SIDE, "端が切れていない", FLAT]),
     "W-HM-1": ("コンクリ大槌（大槌）", [*SIDE, "大きなかたまりが右にある", FLAT]),
 }
-GROUPS = [("まずこの2枚", "先にこの2枚を送ってもらえれば、手と武器の合わせ方を確かめられます。", "W-BL|PL-"), ("残りの武器4枚", "最初の2枚に問題がないと分かってからが安心です。", "W-KN|W-BD|W-PL|W-HM")]
+GROUPS = [("受け取り済みの6枚", "すべて届きました。いま頼むものはありません。作り直したくなったときのために残しています。", "W-|PL-")]
 FIX = {
     "PL-A0-MLE": ("腕の位置や形が変わったとき", "同じチャットに、もう一度「今の腕」を付けて送ります。",
                   "The arms moved or changed. Start again from the attached image and keep the sleeves, positions, sizes and angles exactly the same. Change only the four hands into closed fists."),
@@ -61,7 +61,7 @@ body = ""
 for title, note, pat in GROUPS:
     now = title.startswith("まず")
     ids = [i for i in jobs if re.match(pat, i)]
-    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], now and n == 0) for n, i in enumerate(ids))}</div></section>'
+    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], False) for n, i in enumerate(ids))}</div></section>'
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>

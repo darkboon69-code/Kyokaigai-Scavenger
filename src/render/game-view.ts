@@ -17,8 +17,6 @@ import { FX_FRAMES, FxView } from "./fx-view";
 import { LAYERS, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
 import { choosePose } from "./pose";
-import type { MeleeArt } from "./melee-art";
-import { meleeArt } from "./melee-art";
 import { reloadPose } from "./reload";
 import { swingPose } from "./swing";
 
@@ -59,7 +57,6 @@ export class GameView {
   };
   /** 近接武器の通った跡 */
   private readonly trail = new Graphics();
-  private readonly melee = new Map<string, MeleeArt>();
   /** 装填で捨てた弾倉 */
   private readonly dropped = new Sprite();
   private drop: { x: number; y: number; vy: number; floor: number; time: number } | null = null;
@@ -292,24 +289,16 @@ export class GameView {
     const lean = j.rigid ? 0 : p.aim * world.tune.leanRatio + s.lean;
     this.putBody(name, j, lean);
     const shoulder = bendPoint(j, [0, j.shoulder], lean);
-    const [hx, hy] = turnUp(...((s.bent ? suit.hand.near2 : suit.hand.near1) as Point), s.arm);
+    const [hx, hy] = turnUp(...((s.bent ? atlas.fists.near2 : atlas.fists.near1) as Point), s.arm);
     const hand: Point = [shoulder[0] + hx, shoulder[1] + hy];
     mag.visible = false;
-    this.put(far, `${SUIT}-ARM.far2`, bendPoint(j, [suit.farOffset, j.shoulder], lean), m.two ? s.arm - (s.bent ? 32 : 0) : -50);
-    this.put(near, `${SUIT}-ARM.${s.bent ? "near2" : "near1"}`, shoulder, s.arm);
-    const art = this.melee.get(m.art) ?? meleeArt(m.art);
-    if (art) {
-      if (!this.melee.has(m.art)) {
-        this.melee.set(m.art, art);
-        this.textures.set(m.art, Texture.from(art.canvas));
-        this.missing.add(m.art);
-      }
-      gun.texture = this.texture(m.art);
-      gun.pivot.set(art.ax, art.ay);
-      gun.position.set(...hand);
-      gun.scale.set(1 / art.density);
-      gun.rotation = (-s.weapon * Math.PI) / 180;
-    }
+    const back = bendPoint(j, [suit.farOffset, j.shoulder], lean);
+    // 両手の武器は、奥の手を柄の少し先へ向ける
+    const [gx, gy] = turnUp(16, 0, s.weapon);
+    const reach = (Math.atan2(back[1] - hand[1] - gy, hand[0] + gx - back[0]) * 180) / Math.PI;
+    this.put(far, `${SUIT}-MLE.far`, back, m.two ? reach : -50);
+    this.put(near, `${SUIT}-MLE.${s.bent ? "near2" : "near1"}`, shoulder, s.arm);
+    this.put(gun, m.art, hand, s.weapon);
     if (t === null || t < m.from || t > m.to + 0.12) return;
     const fade = t > m.to ? 1 - (t - m.to) / 0.12 : 1;
     const at = (deg: number, r: number): Point => {

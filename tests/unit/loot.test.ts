@@ -68,6 +68,25 @@ describe("拾得とバックパック", () => {
     expect(w.events.slice(0, 2).map((e) => e.type)).toEqual(["pick", "gate"]);
     expect(w.bag).toEqual(["itm_can"]);
   });
+  it("下を押すたびに1個ずつ拾う。押し続けや、撃ちながらでは拾わない", () => {
+    const w = make({ drops: [at("itm_can"), at("itm_lcd"), at("itm_cord")] });
+    const step = (n: number, input: object): void => { for (let i = 0; i < n; i++) w.step({ ...NO_INPUT, ...input }, STEP); };
+    step(5, {});
+    step(30, { y: 1 });
+    expect(w.bag).toHaveLength(1);
+    step(2, {});
+    step(5, { y: 1 });
+    expect(w.bag).toHaveLength(2);
+    step(2, {});
+    step(5, { y: 1, fire: true });
+    expect(w.bag).toHaveLength(2);
+  });
+  it("いっぱいのときに下を押しても、画面は開かず知らせるだけ", () => {
+    const w = make({ bag: Array.from({ length: tuning.bagSize }, () => "itm_can"), drops: [at("itm_lcd")] });
+    for (let i = 0; i < 5; i++) w.step(NO_INPUT, STEP);
+    w.step({ ...NO_INPUT, y: 1 }, STEP);
+    expect([w.events.map((e) => e.type), w.drops.length]).toEqual([["noRoom"], 1]);
+  });
   it("続きから始めると、荷物・HP・残弾・落ちた品が戻る", () => {
     const w = make({ hp: 42, ammo: 5, bag: ["itm_can"], drops: [at("itm_lcd", 100)] });
     expect([w.player.hp, w.player.ammo, w.bag, w.drops.map((d) => d.item)]).toEqual([42, 5, ["itm_can"], ["itm_lcd"]]);

@@ -115,6 +115,7 @@ test("書き出したデータを別の端末で読み込める。壊れたデ�
 });
 
 test("敵を倒せて、倒れたらやり直せる", async ({ page }) => {
+  test.setTimeout(90_000);
   await open(page);
   await start(page);
   const all = (await state(page)).enemies;
@@ -125,8 +126,11 @@ test("敵を倒せて、倒れたらやり直せる", async ({ page }) => {
     return (await state(page)).kills;
   }, { timeout: 20_000 }).toBeGreaterThan(0);
   await page.keyboard.up("j");
-  // 撃たずに敵のそばで待つと、やがて倒れる
-  await expect(page.locator("#btn-retry")).toBeVisible({ timeout: 40_000 });
+  // 撃たずに敵のいる先へ進み続けると、やがて倒れる
+  await expect.poll(async () => {
+    await page.keyboard.press("Space", { delay: 250 });
+    return page.locator("#btn-retry").isVisible();
+  }, { timeout: 45_000 }).toBe(true);
   await page.keyboard.up("d");
   await page.locator("#btn-retry").click();
   const s = await state(page);

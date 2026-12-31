@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import economy from "../../src/data/economy.json";
 import items from "../../src/data/items.json";
+import melee from "../../src/data/melee.json";
 import loot from "../../src/data/loot.json";
 import tuning from "../../src/data/player.json";
 import type { Economy } from "../../src/core/hub";
@@ -8,10 +9,11 @@ import { FACILITIES, Hub } from "../../src/core/hub";
 import { Rng } from "../../src/core/rng";
 import { newSave } from "../../src/core/save/schema";
 import type { ItemDef } from "../../src/core/sim/loot";
+import type { MeleeDef } from "../../src/core/sim/world";
 import { rollTable } from "../../src/core/sim/loot";
 
 const defs = items as unknown as Record<string, ItemDef>;
-const make = (edit: Partial<ReturnType<typeof newSave>> = {}): Hub => new Hub({ ...newSave(1), ...edit }, economy as unknown as Economy, defs);
+const make = (edit: Partial<ReturnType<typeof newSave>> = {}): Hub => new Hub({ ...newSave(1), ...edit }, economy as unknown as Economy, defs, melee as unknown as Record<string, MeleeDef>);
 
 describe("売買", () => {
   it("売ると品が減り、所持金が増える。持っていない品は売れない", () => {
@@ -48,6 +50,39 @@ describe("売買", () => {
   it("所持金が足りなければ買えない", () => {
     const h = make({ credits: 50 });
     expect([h.buy("use_bandage"), h.buy("use_bandage"), h.save.credits, h.count("use_bandage")]).toEqual([true, false, 10, 1]);
+  });
+});
+
+describe("弾薬と近接武器", () => {
+  it("最初は50発。上限と所持金の範囲でだけ買える", () => {
+    const h = make({ credits: 25 });
+    expect([h.save.ammo, h.ammoMax(), h.buyAmmo(10)]).toEqual([50, 50, 0]);
+    h.save.ammo = 5;
+    expect([h.buyAmmo(10), h.save.ammo, h.save.credits]).toEqual([10, 15, 5]);
+    expect([h.buyAmmo(10), h.save.ammo, h.save.credits]).toEqual([2, 17, 1]);
+    h.save.credits = 1000;
+    expect([h.buyAmmo(999), h.save.ammo]).toEqual([33, 50]);
+  });
+  it("材料から作れる。あふれるときは材料を使わない", () => {
+    const h = make({ ammo: 20 });
+    for (const [id, n] of Object.entries(economy.ammo.items)) h.add(id, n * 2);
+    expect([h.craftAmmo(), h.save.ammo, h.craftAmmo(), h.save.ammo, h.count("itm_can")]).toEqual([true, 40, false, 40, 1]);
+  });
+  it("弾帯を買うと、上限が増える", () => {
+    const h = make({ credits: 10_000 });
+    const seen = [h.ammoMax()];
+    while (h.buyPouch()) seen.push(h.ammoMax());
+    expect(seen).toEqual([50, 75, 100, 150]);
+  });
+  it("近接武器は1度買えば、持ち替えは無料", () => {
+    const h = make({ credits: 500 });
+    expect([h.takeMelee("mel_hammer"), h.takeMelee("mel_knife"), h.save.credits]).toEqual([false, true, 320]);
+    expect([h.takeMelee("mel_pipe"), h.takeMelee("mel_knife"), h.save.credits]).toEqual([true, true, 320]);
+    expect(h.tune(tuning, null).melee?.art).toBe("W-KN-1");
+  });
+  it("弾を作る材料は、買うより安く済む", () => {
+    const cost = Object.entries(economy.ammo.items).reduce((n, [id, c]) => n + (defs[id]?.value ?? 0) * c, 0);
+    expect(cost).toBeLessThan(make().ammoPrice(economy.ammo.yield));
   });
 });
 

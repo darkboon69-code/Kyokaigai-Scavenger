@@ -128,8 +128,8 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .buy { display: flex; align-items: center; gap: 12px; }
 .buy button { flex: none; }
 .short { color: #ffab93; }
-.sub { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.hub-scroll > p { margin: 4px 0 8px; }
+.sub { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
+.hub-scroll > p { margin: 0 0 2px; }
 @media (max-width: 700px) { .sis { width: 104px; } .hub-bar button { padding-inline: 12px; font-size: 14px; } }
 .slots.many { grid-template-columns: repeat(6, 50px); }
 .slots.many .slot { width: 50px; height: 50px; }
@@ -142,3 +142,8 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
   .hub-panel .head button { min-height: 38px; }
   .go-foot { font-size: 13px; line-height: 1.35; }
 }
+#pad-swap { font-size: 12px; }
+.pad .blade, #pad-fire.melee .icon:first-child { display: none; }
+#pad-fire.melee .blade { display: block; width: 58%; height: 58%; }
+.arms { flex: none; width: 104px; height: 44px; object-fit: contain; }
+.line .now { color: var(--lamp); padding: 0 18px; }

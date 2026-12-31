@@ -5,7 +5,8 @@
     { "id": "dodge", "right": 60, "bottom": 140, "size": 60 },
     { "id": "reload", "right": 216, "bottom": 56, "size": 48 },
     { "id": "heal", "right": 200, "bottom": 132, "size": 48 },
-    { "id": "use", "right": 56, "bottom": 212, "size": 52 }
+    { "id": "use", "right": 56, "bottom": 212, "size": 52 },
+    { "id": "swap", "right": 132, "bottom": 162, "size": 50 }
   ],
   "hitMargin": 6,
   "stick": { "area": 0.45, "radius": 56, "dead": 0.12 }

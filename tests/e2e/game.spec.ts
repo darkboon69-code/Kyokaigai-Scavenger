@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number }
+interface State { mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; reserve: number; rounds: number; weapon: string; melee: string }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -209,6 +209,52 @@ test("所持金ゼロの家賃の日でも、無料の食事で出撃できる",
   expect(await state(page)).toMatchObject({ mode: "play", hp: 92, hpMax: 92, credits: 0, debt: 700 });
 });
 
+test("弾は減ったまま残り、店と作業台で補充できる。弾帯で上限が増える", async ({ page }) => {
+  await seed(page, (d) => { d.ammo = 14; d.credits = 1000; d.storage.stacks = { itm_can: 1, itm_lighter: 1 }; });
+  await start(page);
+  expect(await state(page)).toMatchObject({ ammo: 12, reserve: 2 });
+  await page.keyboard.down("j");
+  await expect.poll(async () => (await state(page)).weapon, { timeout: 15_000 }).toBe("melee"); // 撃ち尽くすと持ち替わる
+  await page.keyboard.up("j");
+  expect(await state(page)).toMatchObject({ ammo: 0, reserve: 0, shots: 14 });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#btn-resume")).toBeVisible();
+  await page.reload(); // 開き直しても、弾は戻らない
+  await start(page);
+  expect(await state(page)).toMatchObject({ ammo: 0, reserve: 0, rounds: 0 });
+
+  await seed(page, (d) => { d.ammo = 0; d.credits = 1000; d.storage.stacks = { itm_can: 1, itm_lighter: 1 }; });
+  await page.locator("#btn-start").click();
+  await page.locator("#hub-fac_bench").click();
+  await page.locator("#btn-craft-ammo").click();
+  expect(await state(page)).toMatchObject({ rounds: 20, stored: {} });
+  await page.locator("#btn-back").click();
+  await page.locator("#btn-shop").click();
+  await page.locator("#tab-gear").click();
+  await page.locator("#buy-pouch").click();
+  await page.locator("#gear-mel_knife").click();
+  await page.locator("#tab-buy").click();
+  await page.locator("#buy-ammo").click();
+  await expect(page.locator("#ammo-have")).toHaveText("30/75発");
+  await page.locator("#buy-ammo-max").click();
+  expect(await state(page)).toMatchObject({ rounds: 75, credits: 1000 - 250 - 180 - 20 - 90, melee: "mel_knife" });
+  await page.locator("#btn-back").click();
+  await depart(page);
+  expect(await state(page)).toMatchObject({ ammo: 12, reserve: 63 });
+});
+
+test("近接に切り替えて、弾を使わずに敵を倒せる", async ({ page }) => {
+  await seed(page, (d) => { d.run = { room: "test_p0", x: 1700, y: 384, hp: 100, ammo: 12, bag: [], drops: [], hungry: false, thirsty: false }; });
+  await start(page);
+  const [x, y] = await centerOf(page, "#pad-swap");
+  await touch(page, "pointerdown", 1, x, y);
+  await touch(page, "pointerup", 1, x, y);
+  await expect(page.locator("#pad-fire")).toHaveClass(/melee/);
+  await page.keyboard.down("j");
+  await expect.poll(async () => (await state(page)).kills, { timeout: 25_000 }).toBeGreaterThan(0);
+  expect(await state(page)).toMatchObject({ rounds: 50, shots: 0, weapon: "melee" });
+});
+
 for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] as const) {
   test(`拠点のボタンがすべて画面に収まり、押せる（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -223,7 +269,10 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     for (const id of ["fac_bed", "fac_bench", "fac_pc", "fac_locker"]) {
       await page.locator(`#hub-${id}`).click(); // 札どうしが重なっていると、別の画面が開く
       await seen("btn-upgrade", "btn-back");
-      if (id === "fac_bench") await seen("btn-weapon");
+      if (id === "fac_bench") {
+        await seen("btn-weapon");
+        if (height > 340) await seen("btn-craft-ammo");
+      }
       await page.locator("#btn-back").click();
     }
     await page.locator("#btn-shop").click();
@@ -232,7 +281,11 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     await page.locator("#btn-sell-one").click();
     expect((await state(page)).stored.itm_can).toBe(11);
     await page.locator("#tab-buy").click();
-    await seen("buy-use_bandage", "btn-back");
+    await seen("buy-ammo", "buy-ammo-max", "btn-back");
+    await page.locator("#tab-gear").click();
+    await seen("buy-pouch", "btn-back");
+    await page.locator("#gear-mel_hammer").scrollIntoViewIfNeeded();
+    await seen("gear-mel_hammer");
     await page.locator("#btn-back").click();
     await page.locator("#btn-store").click();
     await page.locator("#st-use_canfood").click();
@@ -315,7 +368,7 @@ for (const [width, height] of [[844, 390], [956, 353], [640, 360], [568, 320]] a
     const size = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
     expect(size).toEqual([width, height]);
     await start(page);
-    for (const id of ["jump", "fire", "dodge", "reload", "heal"]) {
+    for (const id of ["jump", "fire", "dodge", "reload", "heal", "swap"]) {
       const b = await page.locator(`#pad-${id}`).boundingBox();
       expect(b && b.x + b.width <= width && b.y + b.height <= height && b.y >= 0).toBe(true);
     }

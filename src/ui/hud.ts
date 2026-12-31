@@ -7,9 +7,20 @@ import { button, el } from "./dom";
 import { uiIcon } from "./icons";
 import { t } from "./text";
 
-const LABEL: Record<ButtonId, string> = { jump: t("pad.jump"), fire: t("pad.fire"), dodge: t("pad.dodge"), reload: t("pad.reload"), heal: t("pad.heal"), use: t("pad.use") };
+const LABEL: Record<ButtonId, string> = { jump: t("pad.jump"), fire: t("pad.fire"), dodge: t("pad.dodge"), reload: t("pad.reload"), heal: t("pad.heal"), use: t("pad.use"), swap: t("pad.swap") };
+/** 近接のときに射撃ボタンへ出す、刃物の絵記号 */
+function blade(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "icon blade");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M21 2v5L10.5 17.5l-4-4L17 3zM5 13l6 6-1.7 1.7-2-2L4 22l-2-2 3.3-3.3-2-2z");
+  path.setAttribute("fill", "#fff");
+  svg.append(path);
+  return svg;
+}
 
-export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; magazine: number; reloading: boolean; kills: number; bag: number; bagSize: number; heals: number; near: Drop | null; gate: boolean }
+export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; melee: boolean; reloading: boolean; kills: number; bag: number; bagSize: number; heals: number; near: Drop | null; gate: boolean }
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -30,7 +41,7 @@ export class Hud {
 
   constructor(private readonly root: HTMLElement, onPause: () => void, private readonly onBag: () => void) {
     for (const b of (config as PadConfig).buttons) {
-      const node = el("div", { class: "pad", id: `pad-${b.id}` }, b.id === "reload" ? "" : uiIcon(b.id));
+      const node = el("div", { class: "pad", id: `pad-${b.id}` }, b.id === "reload" || b.id === "swap" ? "" : uiIcon(b.id));
       node.setAttribute("aria-label", LABEL[b.id]);
       node.style.width = node.style.height = `${b.size}px`;
       this.nodes.set(b.id, node);
@@ -40,6 +51,7 @@ export class Hud {
     this.base.style.width = this.base.style.height = `${r}px`;
     this.nodes.get("heal")?.append(this.healText);
     this.nodes.get("use")?.append(uiIcon("exit"));
+    this.nodes.get("fire")?.append(blade());
     this.bag.append(uiIcon("bag"), this.bagText);
     this.bag.setAttribute("aria-label", t("hud.bag"));
     const pause = button("", onPause, "btn-pause");
@@ -112,9 +124,13 @@ export class Hud {
     this.kills.textContent = t("hud.kills", { n: s0.kills });
     const reload = this.nodes.get("reload");
     if (reload) {
-      reload.textContent = s0.reloading ? t("pad.reloading") : `${s0.ammo}/${s0.magazine}`;
-      reload.classList.toggle("low", !s0.reloading && s0.ammo <= 3);
+      reload.textContent = s0.reloading ? t("pad.reloading") : `${s0.ammo}/${s0.reserve}`;
+      reload.classList.toggle("low", !s0.reloading && (s0.ammo <= 3 || s0.ammo + s0.reserve <= 12));
+      reload.classList.toggle("off", s0.melee);
     }
+    this.nodes.get("fire")?.classList.toggle("melee", s0.melee);
+    const swap = this.nodes.get("swap");
+    if (swap) swap.textContent = t(s0.melee ? "pad.toGun" : "pad.toMelee");
     for (const [id, node] of this.nodes) node.classList.toggle("on", this.pad.isHeld(id));
     const s = this.pad.stick();
     this.base.hidden = this.knob.hidden = !s.active;

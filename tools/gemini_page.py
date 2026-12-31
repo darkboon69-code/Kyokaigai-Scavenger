@@ -1,30 +1,28 @@
-"""B1.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""MELEE.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import re
 import shutil
 from pathlib import Path
 
 OUT = Path("out/gemini-page")
-IMG = {"ST-00": ("assets-raw/ST-00.png", "画風の見本")}
-CELLS = "絵が{}個、重ならずに並んでいる"
+IMG = {"ST-00": ("assets-raw/ST-00.png", "画風の見本"), "W-HG-1": ("assets-raw/W-HG-1.png", "拳銃（細かさの見本）"), "PL-A0-ARM": ("assets-raw/PL-A0-ARM.png", "今の腕")}
 FLAT = "背景が緑一色"
+SIDE = ["柄が左、攻撃する側が右", "傾かず水平", "武器は1つだけで、手がない"]
 # ID: (名前, 確かめるところ)
 INFO = {
-    "BG-R1-FAR": ("遠くの背景（巨大な壁）", ["全体に淡く、かすんでいる", "人がいない"]),
-    "BG-R1-MID": ("中ほどの背景（廃アパート）", ["主人公より淡い色", "人がいない"]),
-    "BG-R1-NEAR": ("手前の背景（自販機や高架）", ["主人公より淡い色", "人がいない"]),
-    "TL-R1-GND": ("地面", ["画像いっぱいに描かれている"]),
-    "TL-R1-WAL": ("建物の壁", ["暗く、目立ちすぎない"]),
-    "TL-R1-EDG": ("床の端・足場・はしご", [CELLS.format(8)]),
-    "TL-R1-PRP": ("街の小物", [CELLS.format(12), "読める文字がない"]),
-    "TL-CM-01": ("扉・箱・昇降機", [CELLS.format(12), "閉と開で大きさが同じ"]),
+    "W-BL-1": ("水道管（鈍器）", [*SIDE, FLAT]),
+    "PL-A0-MLE": ("武器を握る腕", ["手が4つとも握りこぶし", "腕の場所と大きさが元の絵と同じ", FLAT]),
+    "W-KN-1": ("研ぎ直しナイフ（短剣）", [*SIDE, "刃が下を向いている", FLAT]),
+    "W-BD-1": ("板金ナタ（刃物）", [*SIDE, "刃が下を向いている", FLAT]),
+    "W-PL-1": ("標識の槍（長柄）", [*SIDE, "端が切れていない", FLAT]),
+    "W-HM-1": ("コンクリ大槌（大槌）", [*SIDE, "大きなかたまりが右にある", FLAT]),
 }
-GROUPS = [("まだ届いていない8枚", "絵がもうできていれば、Claudeのチャットに送るだけで大丈夫です。", "BG-|TL-")]
+GROUPS = [("まずこの2枚", "先にこの2枚を送ってもらえれば、手と武器の合わせ方を確かめられます。", "W-BL|PL-"), ("残りの武器4枚", "最初の2枚に問題がないと分かってからが安心です。", "W-KN|W-BD|W-PL|W-HM")]
 FIX = {
-    "TL-R1-GND": ("まわりに緑や余白があるとき", "同じチャットにそのまま送ります。",
-                  "Fill the entire image edge to edge with the ground texture. No empty background, no border, no margin, no objects. Keep the style and colors exactly the same."),
-    **{i: ("色が濃すぎるとき", "同じチャットにそのまま送ります。",
-           "Keep everything exactly the same, but make the whole image much paler, hazier and less saturated, like a distant view through dusty fog. No dark areas, no vivid orange or brown.") for i in ("BG-R1-FAR", "BG-R1-MID", "BG-R1-NEAR")},
+    "PL-A0-MLE": ("腕の位置や形が変わったとき", "同じチャットに、もう一度「今の腕」を付けて送ります。",
+                  "The arms moved or changed. Start again from the attached image and keep the sleeves, positions, sizes and angles exactly the same. Change only the four hands into closed fists."),
+    **{i: ("向きが逆、または斜めのとき", "同じチャットにそのまま送ります。",
+           "Redraw the same weapon perfectly horizontal, in strict side view, with no tilt and no perspective. The handle must be on the left and the striking end must point right. Keep the design, colors and background exactly the same.") for i in INFO if i.startswith("W-")},
 }
 e = html.escape
 
@@ -53,7 +51,7 @@ def card(id_, refs, ratio, text, first_open):
 
 
 jobs = {}
-for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/B1.md").read_text(), re.S | re.M):
+for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/MELEE.md").read_text(), re.S | re.M):
     if m[1] in INFO:
         jobs[m[1]] = ([k for k in IMG if k in m[2]], m[3], m[4])
 assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
@@ -61,13 +59,13 @@ jobs = {i: jobs[i] for i in INFO}
 
 body = ""
 for title, note, pat in GROUPS:
-    now = True
+    now = title.startswith("まず")
     ids = [i for i in jobs if re.match(pat, i)]
     body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], now and n == 0) for n, i in enumerate(ids))}</div></section>'
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲームの素材をGeminiに1枚ずつ頼むためのページ。素材ごとに、添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲームの近接武器の素材をGeminiに1枚ずつ頼むためのページ。素材ごとに、添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}

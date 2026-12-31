@@ -28,6 +28,25 @@ export interface PlayerTuning {
   aimOffsetMax: number;
   power: number; weakRate: number; magazine: number; reloadSec: number;
   bagSize: number; pickReach: number;
+  /** 持てる弾の上限。装填済みの分も数える */
+  ammoMax: number;
+  /** 持っている近接武器。なければ切り替えられない */
+  melee?: MeleeDef;
+}
+
+/** 近接武器の性能。時間の割合 from〜to の間だけ当たる */
+export interface MeleeDef {
+  art: string;
+  motion: "slash" | "thrust" | "smash";
+  /** 拳銃の攻撃力に対する倍率 */
+  ratio: number;
+  sec: number; from: number; to: number;
+  /** 肩からの届く長さと、当たる角度の幅 */
+  reach: number; arc: number;
+  /** 押す速さと、1回でたまるよろめき（1でよろめく） */
+  push: number; stun: number;
+  price: number;
+  two?: boolean;
 }
 
 export interface InputFrame {
@@ -42,15 +61,17 @@ export interface InputFrame {
   reload: boolean;
   use: boolean;
   heal: boolean;
+  /** 銃と近接を持ち替える */
+  swap: boolean;
 }
 
 /** 前回の続き。無いものは初期値から始める */
-export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null }
+export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate"; item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "empty"; item: string }
 
-export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, heal: false };
+export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, heal: false, swap: false };
 
 export interface Player extends Box {
   prevX: number; prevY: number;
@@ -66,7 +87,11 @@ export interface Player extends Box {
   dodgeTime: number; dodgeDir: 1 | -1; backstep: boolean;
   fireCooldown: number;
   hp: number; hurtTime: number; safeTime: number;
-  ammo: number; reloadTime: number;
+  /** 装填済みの弾と、残りの弾 */
+  ammo: number; reserve: number; reloadTime: number;
+  mode: "gun" | "melee";
+  /** 振っている残り時間 */
+  swing: number;
   /** 見た目用の経過時間 */
   runTime: number; stateTime: number; landTime: number; flashTime: number;
 }
@@ -100,6 +125,8 @@ export class World {
   /** 昇降機の前にいるか。品が手元にあるときは、先に品を拾う */
   atGate = false;
   events: WorldEvent[] = [];
+  /** 今の一振りで当てた敵 */
+  private readonly struck = new Set<Enemy>();
   private healWait = 0;
   private emptySec = 0;
   private readonly gravity: number;
@@ -118,10 +145,11 @@ export class World {
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
       dodgeTime: 0, dodgeDir: 1, backstep: false, fireCooldown: 0,
       runTime: 0, stateTime: 0, landTime: 0, flashTime: 0,
-      hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reloadTime: 0,
+      hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reserve: tune.ammoMax - tune.magazine, reloadTime: 0, mode: "gun", swing: 0,
     };
     if (at?.hp && at.hp > 0) this.player.hp = Math.min(tune.hpMax, at.hp);
     if (at?.ammo !== undefined) this.player.ammo = Math.max(0, Math.min(tune.magazine, at.ammo));
+    if (at?.reserve !== undefined) this.player.reserve = Math.max(0, at.reserve);
     this.bag.push(...at?.bag ?? []);
     if (at?.drops) this.drops.push(...at.drops.map((d) => makeDrop(d.item, d.x, d.y)));
     else for (const s of map.room.loot ?? []) this.scatter(s.table, (s.at[0] + 0.5) * TILE, s.at[1] * TILE);
@@ -171,7 +199,7 @@ export class World {
     p.prevX = p.x;
     p.prevY = p.y;
     p.stateTime += dt;
-    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime"] as const)
+    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime", "swing"] as const)
       p[key] = p[key] - dt > 1e-9 ? p[key] - dt : 0; // 小数の誤差で1回余分に続くのを防ぐ
     if (input.jump) p.jumpBuffer = k.bufferSec;
     if (input.dodge) p.dodgeBuffer = k.bufferSec;
@@ -182,8 +210,10 @@ export class World {
     this.updateDodge(input);
     this.updateMove(input, dt);
     this.updateAim(input, dt);
+    this.updateMode(input);
     this.updateReload(input, dt);
-    this.updateFire(input);
+    if (p.mode === "gun") this.updateFire(input);
+    else this.updateMelee(input);
     this.updateItems(input, dt);
     this.updateEnemies(dt);
     this.updateShots(dt);
@@ -233,7 +263,7 @@ export class World {
       // 回避の直後に滑らないよう、走る速さより上は残さない
       p.vx = Math.max(-k.runSpeed, Math.min(k.runSpeed, p.vx));
       p.vx = approach(p.vx, want, (p.grounded ? k.accelGround : k.accelAir) * dt);
-      if (Math.abs(input.x) >= 0.2) p.facing = input.x > 0 ? 1 : -1; // しゃがみ撃ちでも向きは変えられる
+      if (Math.abs(input.x) >= 0.2 && p.swing <= 0) p.facing = input.x > 0 ? 1 : -1; // しゃがみ撃ちでも向きは変えられる
     }
 
     if (p.jumpBuffer > 0 && !this.dodging && p.hurtTime <= 0) {
@@ -279,20 +309,71 @@ export class World {
     const size = Math.abs(stick);
     const bent = size < 45 ? Math.max(0, ((size - k.aimDead) * 45) / (45 - k.aimDead)) : Math.min(size, k.aimMaxDeg);
     // しゃがみは下を押し続ける姿勢なので、下向きには狙わず水平に撃つ
-    let want = !input.fire || (p.crouching && stick < 0) ? 0 : Math.sign(stick) * bent;
+    const attack = input.fire || p.swing > 0; // 1回押しただけの一振りも、最後まで敵を狙う
+    let want = !attack || (p.crouching && stick < 0) ? 0 : Math.sign(stick) * bent;
     this.target = null;
-    if (input.fire && !this.dodging) {
+    if (attack && !this.dodging) {
       const from = this.shoulder(0); // 傾きで肩が動いても、標的の選び方が揺れないようにする
       const side = Math.abs(input.x) < 0.2 ? p.facing : input.x > 0 ? 1 : -1;
       const tilt = bent === 0 || (p.crouching && stick < 0) ? null : want;
-      this.target = pickTarget({ ...from, range: k.bulletRange, maxDeg: k.aimMaxDeg, side, stick: tilt, current: before }, this.enemies, this.map);
+      this.target = pickTarget({ ...from, range: p.mode === "melee" && k.melee ? k.melee.reach + 30 : k.bulletRange, maxDeg: k.aimMaxDeg, side, stick: tilt, current: before }, this.enemies, this.map);
       if (this.target) {
-        p.facing = this.target.x >= p.x ? 1 : -1; // 後ろの敵を撃つときは、向き直って後ずさりする
+        if (p.swing <= 0) p.facing = this.target.x >= p.x ? 1 : -1; // 後ろの敵を撃つときは、向き直って後ずさりする
         const at = this.shoulder();
         want = Math.max(-k.aimMaxDeg, Math.min(k.aimMaxDeg, assist(angleTo(at.x, at.y, this.target), tilt, k.aimOffsetMax)));
       }
     }
     p.aim = approach(p.aim, want, (k.aimMaxDeg / k.aimReturnSec) * dt);
+  }
+
+  /** 持っている弾の総数 */
+  get rounds(): number {
+    return this.player.ammo + this.player.reserve;
+  }
+
+  /** 弾が尽きたまま撃とうとしたら、近接武器に持ち替える */
+  private updateMode(input: InputFrame): void {
+    const p = this.player;
+    if (!this.tune.melee || p.swing > 0 || !this.alive) return;
+    const empty = p.mode === "gun" && input.fire && this.rounds === 0;
+    if (!input.swap && !empty) return;
+    p.mode = p.mode === "gun" ? "melee" : "gun";
+    p.reloadTime = 0;
+    p.fireCooldown = Math.max(p.fireCooldown, 0.15);
+    if (empty) this.events.push({ type: "empty", item: "" });
+  }
+
+  private updateMelee(input: InputFrame): void {
+    const p = this.player;
+    const m = this.tune.melee;
+    if (!m) return;
+    if (this.dodging || p.hurtTime > 0 || !this.alive) p.swing = 0;
+    else if (input.fire && p.swing <= 0 && p.fireCooldown <= 0) {
+      p.swing = m.sec;
+      this.struck.clear();
+    }
+    const t = 1 - p.swing / m.sec;
+    if (p.swing <= 0 || t < m.from || t > m.to) return;
+    const s = this.shoulder();
+    for (const e of [...this.enemies]) {
+      if (this.struck.has(e)) continue;
+      const r = rectOf(e);
+      const x = Math.max(r.x0, Math.min(r.x1, s.x));
+      const y = Math.max(r.y0, Math.min(r.y1, s.y));
+      const d = Math.hypot(x - s.x, y - s.y);
+      // 体に重なるほど近い敵には、向きに関係なく当たる
+      const off = Math.abs((Math.atan2(s.y - y, (x - s.x) * p.facing) * 180) / Math.PI - p.aim);
+      if (d > m.reach || (d > 12 && off > m.arc / 2) || this.map.raycast(s.x, s.y, x, y)) continue;
+      this.struck.add(e);
+      this.sparks.push({ x, y: Math.min(y + 8, r.y1), time: 0.15, kind: "hit" });
+      this.damageEnemy(e, this.tune.power * m.ratio);
+      e.stun += m.stun;
+      this.map.moveX(e, p.facing * m.push * 0.06);
+      if (e.stun < 1) continue;
+      e.stun = 0;
+      enter(e, "recover");
+      e.vx = p.facing * m.push;
+    }
   }
 
   private updateFire(input: InputFrame): void {
@@ -404,8 +485,10 @@ export class World {
       p.reloadTime -= dt;
       if (p.reloadTime > 1e-9) return;
       p.reloadTime = 0;
-      p.ammo = k.magazine;
-    } else if (this.alive && (p.ammo <= 0 || (input.reload && p.ammo < k.magazine))) p.reloadTime = k.reloadSec;
+      const n = Math.min(k.magazine - p.ammo, p.reserve);
+      p.ammo += n;
+      p.reserve -= n;
+    } else if (this.alive && p.mode === "gun" && p.reserve > 0 && (p.ammo <= 0 || (input.reload && p.ammo < k.magazine))) p.reloadTime = k.reloadSec;
   }
 
   /** 線分に最初に当たる敵へ傷を与える。弱点は体の内側にあるので、通り道が弱点を通れば弱点とみなす。 */

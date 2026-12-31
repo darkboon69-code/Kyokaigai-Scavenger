@@ -68,6 +68,13 @@ for (const [id, f] of Object.entries(eco.facilities)) {
   need(`fac.${id}` in texts && `fac.${id}.effect` in texts, `economy.json: 文言 fac.${id} がありません`);
   need(f.effect.length === 4 && f.next.length === 3, `economy.json: ${id} は4段階が必要です`);
 }
+for (const [id, m] of Object.entries(json("src/data/melee.json"))) {
+  need(ids.has(m.art), `melee.json: ${m.art} が素材の一覧にありません`);
+  need(`melee.${id}` in texts && `melee.${id}.note` in texts, `melee.json: 文言 melee.${id} がありません`);
+  need(m.from < m.to && m.to < 1 && m.reach > 40, `melee.json: ${id} の当たる時間か距離が正しくありません`);
+}
+eco.pouches.forEach((p, i) => need(`pouch.${i + 1}` in texts && p.add > (eco.pouches[i - 1]?.add ?? 0), `economy.json: 弾帯 ${i + 1} が正しくありません`));
+for (const id of Object.keys(eco.ammo.items)) need(id in items, `economy.json: 弾の材料 ${id} がありません`);
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);
 for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "NP-SIS"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
 

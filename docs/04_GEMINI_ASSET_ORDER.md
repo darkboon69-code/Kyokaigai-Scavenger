@@ -4,7 +4,7 @@
 | :--- | :--- |
 | 版 | v0.1 |
 | 関連文書 | [01 企画書](01_PROPOSAL.md) ／ [02 設計書](02_ARCHITECTURE_DESIGN.md) ／ [03 開発計画書](03_DEVELOPMENT_PLAN.md) |
-| 総数 | **134枚**（うちMVPに必要なのはB0とB1の**31枚**） |
+| 総数 | **140枚**（うちMVPに必要なのはB0とB1の**31枚**。近接武器6枚を追加） |
 
 ---
 
@@ -166,6 +166,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | :-- | :--- | --: | :--- |
 | **B0** | 画風の確定 | 2 | 2枚を並べて「この絵で全部作る」と決められる |
 | **B1** | MVP（縦切り） | 29 | 実機で走る・撃つ・拾う・帰るが違和感なく見える |
+| **ML** | 近接武器 | 6 | 5種類を持ち替えて、手と武器がずれない |
 | **B2** | R1の完成と拠点の設備 | 24 | R1を最初からボスまで仮図形なしで遊べる |
 | **B3** | R2 | 32 | 同上 |
 | **B4** | R3 | 26 | 同上 |
@@ -227,6 +228,17 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | `W-SP-1` | S169・KG | 192×96 | B3 | odd device built from a microwave emitter and car battery, pistol grip (仮称：電子レンジ銃) |
 | `W-SP-2` | S169・KG | 192×96 | B4 | arc projector with ceramic insulators and a caged glass tube (仮称：放電機) |
 | `W-SP-3` | S169・KG | 192×96 | B5 | weapon that seems grown rather than built, seamless dark metal, one teal core (仮称：名前のない銃) |
+
+**近接武器**（5種類、各1枚）と、握る腕。貼り付ける文は [`gemini/MELEE.md`](gemini/MELEE.md)。右向き・柄が左・刃は下。段階2以降の絵は、近接武器の進化を作るときに決める。
+
+| ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
+| :--- | :--- | :--- | :-- | :--- |
+| `W-KN-1` | S169・KG | 192×96 | ML | short knife, about 4 times as long as it is tall: a blade ground from a scrap steel file, cutting edge facing DOWN, chipped edge and grinding marks, small rusty guard, short wooden handle wrapped in dirty cloth tape (仮称：研ぎ直しナイフ) |
+| `W-BL-1` | S169・KG | 192×96 | ML | blunt club made of one steel water pipe, about 9 times as long as it is thick, with a heavy threaded pipe joint at the right end, rust stains, dents, the left third wrapped in dirty cloth tape as a grip (仮称：水道管) |
+| `W-BD-1` | S169・KG | 192×96 | ML | wide machete cut from a thick car body panel, about 6 times as long as it is tall, single cutting edge facing DOWN, blade gets wider toward the right end, leftover flakes of faded car paint, two rivets, short wooden handle, dark red cloth strip tied at the base of the blade (仮称：板金ナタ) |
+| `W-PL-1` | S169・KG | 192×96 | ML | long spear, about 12 times as long as it is tall, thin straight wooden broom pole with a triangular spearhead on the right end cut from a bent road sign plate (no readable sign, only worn faded paint), fixed with wire and tape, short dark red cloth strip under the spearhead, tape grip slightly left of the middle, small metal cap on the left end (仮称：標識の槍) |
+| `W-HM-1` | S169・KG | 192×96 | ML | heavy two-handed sledgehammer: a thick long wooden handle, and on the right end a big rough block of broken concrete with bent rebar sticking out, clamped by a rusty steel band with bolts. The block is about half as tall as the whole weapon is long. The left third of the handle is wrapped in dirty cloth tape (仮称：コンクリ大槌) |
+| `PL-A0-MLE` | G22・KG | 96×96 | ML | `PL-A0-ARM` と同じ4本の腕で、手だけを握りこぶしにした物 |
 
 ### 6.4 敵
 

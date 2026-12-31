@@ -40,5 +40,6 @@
   "bagSize": 12,
   "pickReach": 46,
   "magazine": 12,
-  "reloadSec": 1.2
+  "reloadSec": 1.2,
+  "ammoMax": 50
 }

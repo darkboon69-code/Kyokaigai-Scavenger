@@ -53,6 +53,14 @@ describe("セーブの形式", () => {
     const r = decode(JSON.stringify(env));
     expect(r.ok && r.data.run).toEqual({ room: "a", x: 1, y: 2, hp: 100, ammo: 12, bag: [], drops: null, hungry: false, thirsty: false });
   });
+  it("3版のデータには、弾50発と最初の近接武器を足す", () => {
+    const { ammo: _a, melees: _m, ...old } = newSave(1);
+    const { melee: _e, pouch: _p, ...equipment } = old.equipment;
+    const data = { ...old, equipment, credits: 777 };
+    const env = { format: "kyokaigai-save", version: 3, ...meta, checksum: checksum(JSON.stringify(data)), data };
+    const r = decode(JSON.stringify(env));
+    expect(r.ok && r.data).toEqual({ ...newSave(1), credits: 777 });
+  });
   it("古い版は順番に変換して読む", () => {
     const text = encode(withDay(1), meta);
     const up = (d: unknown) => ({ ...(d as object), day: (d as { day: number }).day * 10 + 1 });

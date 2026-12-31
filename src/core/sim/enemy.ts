@@ -39,6 +39,8 @@ export interface Enemy extends Box {
   /** 撃つ方向（ドローン） */
   aimX: number; aimY: number;
   flash: number;
+  /** 近接攻撃でたまるよろめき。時間とともに抜ける */
+  stun: number;
 }
 
 export interface Target { x: number; y: number; h: number; alive: boolean }
@@ -51,7 +53,7 @@ export const LOCK_SEC = 0.25;
 export function createEnemy(id: string, def: EnemyDef, x: number, y: number): Enemy {
   return {
     id, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: -1, hp: def.hp,
-    state: "idle", time: 0, homeX: x, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0,
+    state: "idle", time: 0, homeX: x, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0,
   };
 }
 
@@ -76,6 +78,7 @@ export function stepEnemy(e: Enemy, t: Target, map: TileMap, dt: number): EnemyS
   e.prevY = e.y;
   e.time += dt;
   e.flash = Math.max(0, e.flash - dt);
+  e.stun = Math.max(0, e.stun - dt * 0.15);
   if (e.state === "idle" && canSee(e, t, map)) enter(e, "chase");
   if (e.state === "chase" && !t.alive) enter(e, "idle");
   return e.def.ai === "dog" ? stepDog(e, t, map, dt) : stepDrone(e, t, map, dt);

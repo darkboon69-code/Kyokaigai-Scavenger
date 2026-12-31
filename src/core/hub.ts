@@ -1,7 +1,7 @@
 import { Rng } from "./rng";
 import type { SaveData } from "./save/schema";
 import type { ItemDef } from "./sim/loot";
-import type { PlayerTuning } from "./sim/world";
+import type { MeleeDef, PlayerTuning } from "./sim/world";
 
 export interface Cost { credits: number; items: Record<string, number> }
 export type FacilityId = "fac_bench" | "fac_bed" | "fac_pc" | "fac_locker";
@@ -13,6 +13,10 @@ export interface Economy {
   /** 無線で分かる「今日高く売れる品」の倍率 */
   hotRate: number;
   shop: { item: string; price: number }[];
+  /** 弾の1箱の数と値段、作るときの数と材料 */
+  ammo: { pack: number; price: number; yield: number; items: Record<string, number> };
+  /** 弾帯。上の段階を買うと、前の物と入れ替わる */
+  pouches: { price: number; add: number }[];
   /** 備蓄に回せる品 */
   stock: Record<string, "food" | "water">;
   /** effect は段階ごとの効き目、next は次の段階への費用 */
@@ -29,7 +33,7 @@ export interface Plan { lines: Line[]; rent: number; rentLent: boolean; total: n
 
 /** 拠点での売買・設備・支払い。セーブの中身を直接書き換える。 */
 export class Hub {
-  constructor(readonly save: SaveData, readonly eco: Economy, readonly items: Record<string, ItemDef>) {}
+  constructor(readonly save: SaveData, readonly eco: Economy, readonly items: Record<string, ItemDef>, readonly melees: Record<string, MeleeDef>, private readonly baseAmmo = 50) {}
 
   count(id: string): number {
     return this.save.storage.stacks[id] ?? 0;
@@ -92,6 +96,61 @@ export class Hub {
     if (price === undefined || this.save.credits < price) return false;
     this.save.credits -= price;
     this.add(id, 1);
+    return true;
+  }
+
+  // ---- 弾薬と近接武器（簡易拠点でも同じ処理を使う） ----
+
+  ammoMax(pouch = this.save.equipment.pouch): number {
+    return this.baseAmmo + (this.eco.pouches[pouch - 1]?.add ?? 0);
+  }
+
+  get ammoRoom(): number {
+    return Math.max(0, this.ammoMax() - this.save.ammo);
+  }
+
+  /** n発の値段。端数は切り上げ */
+  ammoPrice(n: number): number {
+    return Math.ceil((n * this.eco.ammo.price) / this.eco.ammo.pack);
+  }
+
+  /** 上限と所持金の範囲で買い、買えた数を返す */
+  buyAmmo(want: number): number {
+    const { price, pack } = this.eco.ammo;
+    const n = Math.min(want, this.ammoRoom, Math.floor((this.save.credits * pack) / price));
+    if (n <= 0) return 0;
+    this.save.credits -= this.ammoPrice(n);
+    this.save.ammo += n;
+    return n;
+  }
+
+  /** 作った弾があふれるときは作らない */
+  craftAmmo(): boolean {
+    const { items, yield: n } = this.eco.ammo;
+    if (this.ammoRoom < n || !this.affordable({ credits: 0, items })) return false;
+    this.spend({ credits: 0, items });
+    this.save.ammo += n;
+    return true;
+  }
+
+  buyPouch(): boolean {
+    const next = this.eco.pouches[this.save.equipment.pouch];
+    if (!next || this.save.credits < next.price) return false;
+    this.save.credits -= next.price;
+    this.save.equipment.pouch++;
+    return true;
+  }
+
+  /** 持っていれば装備し、なければ買って装備する */
+  takeMelee(id: string): boolean {
+    const def = this.melees[id];
+    if (!def) return false;
+    if (!this.save.melees.includes(id)) {
+      if (this.save.credits < def.price) return false;
+      this.save.credits -= def.price;
+      this.save.melees.push(id);
+    }
+    this.save.equipment.melee = id;
     return true;
   }
 
@@ -210,6 +269,8 @@ export class Hub {
       staminaMax: Math.round(base.staminaMax * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
       power: base.power + this.weaponLevel * weapon.powerPerLevel,
       bagSize: this.bagSize(base.bagSize),
+      ammoMax: this.ammoMax(),
+      ...(this.melees[this.save.equipment.melee] ? { melee: this.melees[this.save.equipment.melee] } : {}),
     };
   }
 }

@@ -3,6 +3,7 @@ import type { Cost, FacilityId, Hub, Need, Pay, Plan } from "../core/hub";
 import { FACILITIES } from "../core/hub";
 import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap } from "../platform/assets";
+import { meleeArt } from "../render/melee-art";
 import { itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
 import { ITEMS, itemIcon } from "./icons";
@@ -28,7 +29,7 @@ export async function loadHubArt(): Promise<void> {
   [room, sheet] = await Promise.all([loadBitmap("HB-ROOM-1.webp"), loadBitmap("hub.webp")]);
 }
 
-type Panel = "room" | "sell" | "buy" | "store" | "go" | FacilityId;
+type Panel = "room" | "sell" | "buy" | "gear" | "store" | "go" | FacilityId;
 type Face = 0 | 1 | 2 | 3; // 普通、笑顔、不機嫌、心配
 
 export interface HubActions {
@@ -144,7 +145,7 @@ export class HubScreen {
   }
 
   private body(panel: Panel): HTMLElement {
-    if (panel === "sell" || panel === "buy") return this.shop(panel);
+    if (panel === "sell" || panel === "buy" || panel === "gear") return this.shop(panel);
     if (panel === "store") return this.store();
     if (panel === "go") return this.go();
     return this.facility(panel as FacilityId);
@@ -175,15 +176,16 @@ export class HubScreen {
     return Object.keys(ITEMS).filter((id) => this.hub.count(id) > 0);
   }
 
-  private shop(tab: "sell" | "buy"): HTMLElement {
+  private shop(tab: "sell" | "buy" | "gear"): HTMLElement {
     const { hub } = this;
     const { save } = hub;
     const talk = this.say ?? (save.debt > 0 ? { face: 2 as Face, text: t("sis.debt") }
       : save.credits < 100 && !this.stored().length ? { face: 3 as Face, text: t("sis.poor") }
-      : { face: 0 as Face, text: t(tab === "sell" ? "sis.sell" : "sis.buy") });
+      : { face: 0 as Face, text: t(tab === "sell" ? "sis.sell" : tab === "gear" ? "sis.gear" : "sis.buy") });
     const tabs = el("div", { class: "row tabs" },
       button(t("shop.sell"), () => this.open("sell"), "tab-sell", tab === "sell" ? "on" : ""),
-      button(t("shop.buy"), () => this.open("buy"), "tab-buy", tab === "buy" ? "on" : ""));
+      button(t("shop.buy"), () => this.open("buy"), "tab-buy", tab === "buy" ? "on" : ""),
+      button(t("shop.gear"), () => this.open("gear"), "tab-gear", tab === "gear" ? "on" : ""));
     const sell = (list: [string, number][]): void => {
       const { gain, repaid } = hub.sell(list);
       this.say = { face: 1, text: t(repaid ? "sis.repaid" : "sis.sold", { gain, repaid }) };
@@ -209,8 +211,9 @@ export class HubScreen {
             hub.count(id) > 1 ? button(t("shop.all"), () => sell([[id, hub.count(id)]]), "btn-sell-all") : null))
           : el("p", { class: "dim" }, t("shop.hint")),
         el("div", { class: "row" }, all)));
-    } else {
-      main = el("div", { class: "hub-scroll wide" }, ...hub.eco.shop.map(({ item, price }) => {
+    } else if (tab === "gear") main = this.gear();
+    else {
+      main = el("div", { class: "hub-scroll wide" }, this.ammo(), ...hub.eco.shop.map(({ item, price }) => {
         const b = button(`${price}C`, () => {
           if (hub.buy(item)) this.say = { face: 1, text: t("sis.bought", { name: itemName(item) }) };
           this.commit();
@@ -227,6 +230,45 @@ export class HubScreen {
       el("div", { class: "grow" },
         el("div", { class: "head" }, el("p", { id: "sis-say" }, talk.text), button(t("common.back"), () => this.open("room"), "btn-back")),
         tabs, main));
+  }
+
+  private bought(name: string): void {
+    this.say = { face: 1, text: t("sis.bought", { name }) };
+    this.commit();
+  }
+
+  /** 弾を買う行 */
+  private ammo(): HTMLElement {
+    const { hub } = this;
+    const buttons = [hub.eco.ammo.pack, hub.ammoRoom].map((want, i) => {
+      const n = Math.min(want, hub.ammoRoom);
+      const b = button(i ? t("ammo.fill", { n: hub.ammoPrice(n) }) : t("ammo.pack", { n: want, value: hub.ammoPrice(want) }), () => { if (hub.buyAmmo(want)) this.bought(t("ammo.name")); }, i ? "buy-ammo-max" : "buy-ammo", i ? "" : "main");
+      b.disabled = n <= 0 || hub.save.credits < hub.ammoPrice(1);
+      return b;
+    });
+    return el("div", { class: "line" }, el("div", { class: "grow" }, el("b", {}, t("ammo.name")), el("div", { class: "dim", id: "ammo-have" }, t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() }))), ...buttons);
+  }
+
+  /** 弾帯と近接武器 */
+  private gear(): HTMLElement {
+    const { hub } = this;
+    const { equipment, credits, melees } = hub.save;
+    const next = hub.eco.pouches[equipment.pouch];
+    const pouch = next ? button(`${next.price}C`, () => { if (hub.buyPouch()) this.bought(t(`pouch.${equipment.pouch}` as TextKey)); }, "buy-pouch", "main") : el("span", { class: "now" }, t("gear.max"));
+    if (next) (pouch as HTMLButtonElement).disabled = credits < next.price;
+    return el("div", { class: "hub-scroll wide" },
+      el("div", { class: "line" }, el("div", { class: "grow" },
+        el("b", {}, t(`pouch.${Math.min(3, equipment.pouch + (next ? 1 : 0))}` as TextKey)),
+        el("div", { class: "dim" }, next ? t("pouch.effect", { a: hub.ammoMax(), b: hub.ammoMax(equipment.pouch + 1) }) : t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() }))), pouch),
+      ...Object.entries(hub.melees).map(([id, m]) => {
+        const owned = melees.includes(id), name = t(`melee.${id}` as TextKey);
+        const act = equipment.melee === id ? el("span", { class: "now" }, t("gear.now"))
+          : button(owned ? t("gear.equip") : `${m.price}C`, () => { if (hub.takeMelee(id)) { if (owned) this.commit(); else this.bought(name); } }, `gear-${id}`, owned ? "" : "main");
+        if (!owned && act instanceof HTMLButtonElement) act.disabled = credits < m.price;
+        const art = meleeArt(m.art)?.canvas;
+        art?.setAttribute("class", "arms");
+        return el("div", { class: "line" }, art ?? null, el("div", { class: "grow" }, el("b", {}, name), el("div", { class: "dim" }, t(`melee.${id}.note` as TextKey))), act);
+      }));
   }
 
   private store(): HTMLElement {
@@ -261,7 +303,7 @@ export class HubScreen {
     go.disabled = blocked !== null || !this.hub.affordable(cost);
     return el("div", { class: "buy" },
       el("div", { class: "costs grow" },
-        el("span", { class: this.hub.save.credits < cost.credits ? "short" : "" }, `${cost.credits}C`),
+        cost.credits > 0 && el("span", { class: this.hub.save.credits < cost.credits ? "short" : "" }, `${cost.credits}C`),
         ...Object.entries(cost.items).map(([k, n]) => el("span", { class: this.hub.count(k) < n ? "short" : "" }, itemIcon(k), `${itemName(k)} ${this.hub.count(k)}/${n}`))),
       blocked && el("span", { class: "dim" }, blocked), go);
   }
@@ -276,6 +318,11 @@ export class HubScreen {
     if (id === "fac_bench") parts.push(el("div", { class: "sub" },
       el("b", {}, t("fac.weapon", { n: hub.weaponLevel, power: this.base.power + hub.weaponLevel * hub.eco.weapon.powerPerLevel })),
       this.cost(hub.weaponCost(), t("fac.weaponUp"), "btn-weapon", () => hub.upgradeWeapon(), hub.weaponCapped ? t("fac.capped") : null)));
+    if (id === "fac_bench") {
+      const { yield: n, items } = hub.eco.ammo;
+      parts.push(el("div", { class: "sub" }, el("b", {}, `${t("ammo.name")}　${t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() })}`),
+        this.cost({ credits: 0, items }, t("ammo.craft", { n }), "btn-craft-ammo", () => hub.craftAmmo(), hub.ammoRoom < n ? t("ammo.full", { n: hub.ammoRoom }) : null)));
+    }
     if (id === "fac_pc") {
       const hot = hub.hot();
       parts.push(el("div", { class: "sub" }, el("b", {}, t(hot.length ? "fac.hot" : "fac.noPower")),
@@ -304,7 +351,7 @@ export class HubScreen {
         el("div", { class: "grow" },
           plan.rent > 0 && el("div", { id: "go-rent", class: "warnText" }, `${t("need.rent")}　${plan.rentLent ? t("go.lent", { n: plan.rent }) : `${plan.rent}C`}`),
           el("div", { id: "go-total" }, t("go.total", { n: plan.total, left: hub.save.credits - plan.total })),
-          el("div", { class: "dim" }, t("go.body", { hp: tune.hpMax, stamina: tune.staminaMax, n: hub.save.pack.length, max: tune.bagSize }))),
+          el("div", { class: "dim" }, t("go.body", { hp: tune.hpMax, stamina: tune.staminaMax, n: hub.save.pack.length, max: tune.bagSize, ammo: hub.save.ammo, ammoMax: hub.ammoMax() }))),
         button(t("go.depart"), () => this.act.depart(plan), "btn-depart", "main")));
   }
 }

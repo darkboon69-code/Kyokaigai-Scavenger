@@ -1,5 +1,5 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface GearItem { def: string; level: number; rarity: number; affixes: { id: string; value: number }[]; pity: number }
 
@@ -17,7 +17,11 @@ export interface SaveData {
   debt: number;
   supplies: { food: number; water: number };
   arrears: { power: boolean };
-  equipment: { weapon: string; armor: string; accessories: (string | null)[] };
+  equipment: { weapon: string; armor: string; accessories: (string | null)[]; melee: string; /** 弾帯の段階。0は無し */ pouch: number };
+  /** 持っている弾の総数。出撃中は装填済みの分も含む */
+  ammo: number;
+  /** 買った近接武器 */
+  melees: string[];
   gear: Record<string, GearItem>;
   storage: { stacks: Record<string, number>; gear: string[] };
   /** 次の出撃に持っていく品 */
@@ -46,7 +50,8 @@ export function newSave(seed: number): SaveData {
     day: 1, credits: 500, debt: 0,
     supplies: { food: 1, water: 1 },
     arrears: { power: false },
-    equipment: { weapon: "g1", armor: "g2", accessories: [null, null, null] },
+    equipment: { weapon: "g1", armor: "g2", accessories: [null, null, null], melee: "mel_pipe", pouch: 0 },
+    ammo: 50, melees: ["mel_pipe"],
     gear: {
       g1: { def: "wpn_hg_1", level: 0, rarity: 0, affixes: [], pity: 0 },
       g2: { def: "arm_0", level: 0, rarity: 0, affixes: [], pity: 0 },
@@ -79,6 +84,7 @@ export function isSaveData(v: unknown): v is SaveData {
   if (!isObj(v.gear) || !isObj(v.facilities) || !isObj(v.rng)) return false;
   const eq = v.equipment;
   if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
+  if (!Number.isInteger(v.ammo) || (v.ammo as number) < 0 || !(v.melees as unknown[]).includes((eq as { melee: string }).melee)) return false;
   if (!(v.pack as unknown[]).every((id) => typeof id === "string")) return false;
   if (!Object.values((v.storage as SaveData["storage"]).stacks).every((n) => Number.isInteger(n) && n >= 0)) return false;
   return v.run === null || isRun(v.run);

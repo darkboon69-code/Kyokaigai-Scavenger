@@ -17,7 +17,10 @@ import { FX_FRAMES, FxView } from "./fx-view";
 import { LAYERS, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
 import { choosePose } from "./pose";
+import type { MeleeArt } from "./melee-art";
+import { meleeArt } from "./melee-art";
 import { reloadPose } from "./reload";
+import { swingPose } from "./swing";
 
 type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
 const FRAMES = atlas.frames as unknown as Record<string, Frame>;
@@ -54,6 +57,9 @@ export class GameView {
   private readonly parts = {
     far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), near: new Sprite(),
   };
+  /** 近接武器の通った跡 */
+  private readonly trail = new Graphics();
+  private readonly melee = new Map<string, MeleeArt>();
   /** 装填で捨てた弾倉 */
   private readonly dropped = new Sprite();
   private drop: { x: number; y: number; vy: number; floor: number; time: number } | null = null;
@@ -106,7 +112,7 @@ export class GameView {
       for (const [name, [x, y, w, h]] of Object.entries(TILE_FRAMES)) this.stage.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
     }
     this.app.stage.addChild(this.stage.back, this.world);
-    this.hero.addChild(...Object.values(this.parts));
+    this.hero.addChild(...Object.values(this.parts), this.trail);
   }
 
   /** 素材がなければ、同じ大きさの仮図形にIDを書いて返す */
@@ -238,8 +244,10 @@ export class GameView {
     const name = `${SUIT}-${pose.frame}`;
     const j = JOINTS[name];
     for (const s of [far, mag, gun, near]) s.visible = pose.arms && !!j;
+    this.trail.clear();
     if (!pose.arms || !j) return this.putBody(name, undefined, 0);
 
+    if (p.mode === "melee" && world.tune.melee) return this.drawMelee(world, name, j);
     // 腰から上を照準の側へ傾け、頭はさらに同じだけ向ける
     const lean = j.rigid ? 0 : p.aim * world.tune.leanRatio;
     this.putBody(name, j, lean);
@@ -270,6 +278,59 @@ export class GameView {
       const [mx, my] = reach(hand[0] + m[0] - 1, hand[1] + m[1]);
       this.fx.put(`muzzle.${world.shots % 2}`, x + mx * p.facing, y + my, 1, (-p.aim * p.facing * Math.PI) / 180, p.facing);
     }
+  }
+
+  /** 近接武器を持つ腕。振りに合わせて体も反らす */
+  private drawMelee(world: World, name: string, j: Joint): void {
+    const p = world.player;
+    const m = world.tune.melee;
+    if (!m) return;
+    const { far, mag, gun, near } = this.parts;
+    const suit = atlas.suits[SUIT];
+    const t = p.swing > 0 ? 1 - p.swing / m.sec : null;
+    const s = swingPose(m, t, p.aim);
+    const lean = j.rigid ? 0 : p.aim * world.tune.leanRatio + s.lean;
+    this.putBody(name, j, lean);
+    const shoulder = bendPoint(j, [0, j.shoulder], lean);
+    const [hx, hy] = turnUp(...((s.bent ? suit.hand.near2 : suit.hand.near1) as Point), s.arm);
+    const hand: Point = [shoulder[0] + hx, shoulder[1] + hy];
+    mag.visible = false;
+    this.put(far, `${SUIT}-ARM.far2`, bendPoint(j, [suit.farOffset, j.shoulder], lean), m.two ? s.arm - (s.bent ? 32 : 0) : -50);
+    this.put(near, `${SUIT}-ARM.${s.bent ? "near2" : "near1"}`, shoulder, s.arm);
+    const art = this.melee.get(m.art) ?? meleeArt(m.art);
+    if (art) {
+      if (!this.melee.has(m.art)) {
+        this.melee.set(m.art, art);
+        this.textures.set(m.art, Texture.from(art.canvas));
+        this.missing.add(m.art);
+      }
+      gun.texture = this.texture(m.art);
+      gun.pivot.set(art.ax, art.ay);
+      gun.position.set(...hand);
+      gun.scale.set(1 / art.density);
+      gun.rotation = (-s.weapon * Math.PI) / 180;
+    }
+    if (t === null || t < m.from || t > m.to + 0.12) return;
+    const fade = t > m.to ? 1 - (t - m.to) / 0.12 : 1;
+    const at = (deg: number, r: number): Point => {
+      const [dx, dy] = turnUp(r, 0, deg);
+      return [shoulder[0] + dx, shoulder[1] + dy];
+    };
+    if (m.motion === "thrust") {
+      const side = turnUp(0, 5, p.aim);
+      const [a, b] = [at(p.aim, 44), at(p.aim, m.reach + 6)];
+      this.trail.poly([a[0] - side[0], a[1] - side[1], ...b, a[0] + side[0], a[1] + side[1]]).fill({ color: 0xf4ead2, alpha: 0.4 * fade });
+      return;
+    }
+    // 先ほどまで武器があった角度から今の角度まで、後ろほど細い三日月を描く
+    const tail = Math.min(100, 100 * Math.min(1, (t - m.from) / (m.to - m.from) + 0.1));
+    const outer: number[] = [], inner: number[] = [];
+    for (let i = 0; i <= 10; i++) {
+      const deg = (s.arm + s.weapon) / 2 + (tail * i) / 10;
+      outer.push(...at(deg, m.reach));
+      inner.unshift(...at(deg, m.reach - 20 * (1 - i / 10) - 1));
+    }
+    this.trail.poly([...outer, ...inner]).fill({ color: 0xf4ead2, alpha: 0.42 * fade });
   }
 
   /** 捨てた弾倉が落ちて、床で消える */

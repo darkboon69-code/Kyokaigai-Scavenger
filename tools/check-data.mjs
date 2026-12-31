@@ -30,13 +30,13 @@ for (const f of readdirSync("src/data").filter((n) => n.startsWith("room-"))) {
 
 const atlas = json("assets/player.json");
 for (const suit of Object.keys(atlas.suits)) {
-  for (const part of ["ACT", "ROL"]) for (let i = 0; i < 8; i++) need(atlas.frames[`${suit}-${part}.${i}`], `${suit}-${part}.${i} がありません`);
-  const run = Object.keys(atlas.frames).filter((n) => n.startsWith(`${suit}-RUN.`)).length;
-  need(run === 12 && atlas.suits[suit].runMs.length === run, `${suit}: 走りは12コマと12個の時間が必要です`);
-}
-for (const [id, w] of Object.entries(atlas.weapons)) for (let a = 0; a < 17; a++) {
-  need(atlas.frames[`${id}@${a}`], `${id}@${a} がありません`);
-  for (const suit of Object.keys(atlas.suits)) for (const arm of [w.near, w.far]) need(atlas.frames[`${suit}-ARM.${arm}@${a}`], `${suit}-ARM.${arm}@${a} がありません`);
+  const has = (n) => need(atlas.frames[n], `${n} がありません`);
+  for (let i = 0; i < 8; i++) { has(`${suit}-ROL.${i}`); if (i > 5) has(`${suit}-ACT.${i}`); }
+  const split = Object.keys(atlas.joints).filter((n) => n.startsWith(suit));
+  for (const n of split) has(n);
+  need(split.filter((n) => n.includes("-RUN.")).length === 12 && atlas.suits[suit].runMs.length === 12, `${suit}: 走りは12コマと12個の時間が必要です`);
+  need(split.filter((n) => n.includes("-ACT.")).length === 6, `${suit}: ACT.0〜5 の支点が必要です`);
+  for (const [id, w] of Object.entries(atlas.weapons)) for (const n of [id, `${suit}-ARM.${w.near}`, `${suit}-ARM.${w.far}`]) has(n);
 }
 for (const f of ["player.webp", "bg-test.webp"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 

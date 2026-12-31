@@ -2,7 +2,7 @@ import type { World } from "../core/sim/world";
 
 export interface Pose {
   frame: string;
-  /** 腕と銃を重ねるか。腕まで描かれた姿勢では重ねない */
+  /** 腕と銃を重ね、照準に合わせて体を傾けるか。腕まで描かれた姿勢ではしない */
   arms: boolean;
 }
 
@@ -26,6 +26,3 @@ export function choosePose(world: World, runMs: number[]): Pose {
   if (p.landTime > 0) return { frame: "ACT.4", arms: true };
   return { frame: `ACT.${Math.floor(world.time * 2) % 2}`, arms: true };
 }
-
-/** 照準角（上が正）を、加工済みの17方向の番号に丸める */
-export const angleIndex = (deg: number): number => Math.max(0, Math.min(16, Math.round(deg / 11.25) + 8));

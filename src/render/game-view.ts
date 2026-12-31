@@ -1,17 +1,35 @@
 import "pixi.js/unsafe-eval";
-import { Application, Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
+import { Application, Container, Graphics, Mesh, MeshGeometry, Rectangle, Sprite, Texture } from "pixi.js";
 import atlas from "../../assets/player.json";
 import manifest from "../data/assets.json";
 import type { World } from "../core/sim/world";
+import { turnUp } from "../core/sim/world";
 import { TILE } from "../core/sim/tilemap";
 import type { ViewSize } from "../core/view";
 import { VIEW_H } from "../core/view";
 import { loadBitmap } from "../platform/assets";
-import { angleIndex, choosePose } from "./pose";
+import type { Joint, Point } from "./bend";
+import { bendPoint } from "./bend";
+import { choosePose } from "./pose";
 
 type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
 const FRAMES = atlas.frames as unknown as Record<string, Frame>;
-const SHOULDER = atlas.shoulder as Record<string, number>;
+const JOINTS = atlas.joints as unknown as Record<string, Joint>;
+/** 体の絵を曲げるための格子（頂点は100個まで） */
+const GRID_X = 6;
+const GRID_Y = 16;
+
+function gridGeometry(): MeshGeometry {
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let r = 0; r < GRID_Y; r++) for (let c = 0; c < GRID_X; c++) {
+    uvs.push(c / (GRID_X - 1), r / (GRID_Y - 1));
+    if (r === GRID_Y - 1 || c === GRID_X - 1) continue;
+    const i = r * GRID_X + c;
+    indices.push(i, i + 1, i + GRID_X, i + 1, i + GRID_X + 1, i + GRID_X);
+  }
+  return new MeshGeometry({ positions: new Float32Array(uvs.length), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) });
+}
 const SUIT = "PL-A0";
 const WEAPON = "W-HG-1";
 const SIZES = new Map(manifest.map((a) => [a.id, a.size as [number, number]]));
@@ -26,7 +44,7 @@ export class GameView {
   private readonly hero = new Container();
   private readonly shots = new Graphics();
   private readonly parts = {
-    far: new Sprite(), body: new Sprite(), gun: new Sprite(), near: new Sprite(),
+    far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), gun: new Sprite(), near: new Sprite(),
   };
   private width = 640;
   private camX = 0;
@@ -42,7 +60,7 @@ export class GameView {
     const player = await loadBitmap("player.webp");
     if (player) {
       const source = Texture.from(player).source;
-      source.scaleMode = "nearest";
+      source.scaleMode = "linear"; // 2倍の細かさで持つ絵を、傾けながら縮めて描く
       for (const [name, [x, y, w, h]] of Object.entries(FRAMES))
         this.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
     }
@@ -53,7 +71,7 @@ export class GameView {
       this.textures.set("bg-test", tex);
     }
     this.app.stage.addChild(this.back, this.world);
-    this.hero.addChild(this.parts.far, this.parts.body, this.parts.gun, this.parts.near);
+    this.hero.addChild(...Object.values(this.parts));
   }
 
   /** 素材がなければ、同じ大きさの仮図形にIDを書いて返す */
@@ -159,10 +177,30 @@ export class GameView {
     this.back.position.set(-Math.round(x * 0.15), -Math.round(y * 0.6));
   }
 
-  private put(sprite: Sprite, name: string, x: number, y: number): void {
+  /** 絵の基準点が to に来るように、上へ deg 度傾けて置く */
+  private put(sprite: Sprite, name: string, to: Point, deg: number): void {
     const f = FRAMES[name];
+    const d = f ? atlas.density : 1;
     sprite.texture = this.texture(name);
-    sprite.position.set(Math.round(x) - (f?.[4] ?? 0), Math.round(y) - (f?.[5] ?? 0));
+    sprite.pivot.set(f?.[4] ?? 0, f?.[5] ?? 0);
+    sprite.position.set(...to);
+    sprite.scale.set(1 / d);
+    sprite.rotation = (-deg * Math.PI) / 180;
+  }
+
+  /** 体の絵を、照準に合わせて曲げて置く */
+  private putBody(name: string, joint: Joint | undefined, lean: number): void {
+    const mesh = this.parts.body;
+    const tex = this.texture(name);
+    const [, , w, h, ax, ay] = FRAMES[name] ?? [0, 0, tex.width, tex.height, tex.width / 2, tex.height];
+    const d = FRAMES[name] ? atlas.density : 1;
+    mesh.texture = tex;
+    const buffer = mesh.geometry.getBuffer("aPosition");
+    for (let i = 0; i < GRID_X * GRID_Y; i++) {
+      const at: Point = [(((i % GRID_X) / (GRID_X - 1)) * w - ax) / d, ((Math.floor(i / GRID_X) / (GRID_Y - 1)) * h - ay) / d];
+      buffer.data.set(joint && lean ? bendPoint(joint, at, lean) : at, i * 2);
+    }
+    buffer.update();
   }
 
   private drawHero(world: World, x: number, y: number): void {
@@ -170,28 +208,32 @@ export class GameView {
     const suit = atlas.suits[SUIT];
     const weapon = atlas.weapons[WEAPON];
     const pose = choosePose(world, suit.runMs);
+    const { far, body, gun, near } = this.parts;
     this.hero.position.set(x, y);
     this.hero.scale.x = p.facing;
-    this.put(this.parts.body, `${SUIT}-${pose.frame}`, 0, 0);
-    this.parts.body.alpha = world.invincible ? 0.75 : 1;
-    for (const part of [this.parts.far, this.parts.gun, this.parts.near]) part.visible = pose.arms;
-    if (!pose.arms) return;
+    body.alpha = world.invincible ? 0.75 : 1;
+    const name = `${SUIT}-${pose.frame}`;
+    const j = JOINTS[name];
+    for (const s of [far, gun, near]) s.visible = pose.arms && !!j;
+    if (!pose.arms || !j) return this.putBody(name, undefined, 0);
 
-    const i = angleIndex(p.aim);
-    const rad = ((i - 8) * 11.25 * Math.PI) / 180;
-    const turn = (dx: number, dy: number): [number, number] => [dx * Math.cos(rad) + dy * Math.sin(rad), dy * Math.cos(rad) - dx * Math.sin(rad)];
-    const sy = -(SHOULDER[`${SUIT}-${pose.frame}`] ?? 54);
-    const recoil = p.flashTime > 0 ? -2 : 0;
-    const hand = suit.hand.near1 as [number, number];
-    const [hx, hy] = turn(hand[0] + recoil, hand[1]);
-    this.put(this.parts.far, `${SUIT}-ARM.${weapon.far}@${i}`, suit.farOffset, sy);
-    this.put(this.parts.gun, `${WEAPON}@${i}`, hx, sy + hy);
-    this.put(this.parts.near, `${SUIT}-ARM.${weapon.near}@${i}`, 0, sy);
+    // 腰から上を照準の側へ傾け、頭はさらに同じだけ向ける
+    const lean = p.aim * world.tune.leanRatio;
+    this.putBody(name, j, lean);
+    const shoulder = bendPoint(j, [0, j.shoulder], lean);
+    const hand = suit.hand.near1 as Point;
+    const reach = (dx: number, dy: number): Point => {
+      const [tx, ty] = turnUp(dx, dy, p.aim);
+      return [shoulder[0] + tx, shoulder[1] + ty];
+    };
+    const recoil = p.flashTime > 0 ? -2.5 : 0;
+    this.put(far, `${SUIT}-ARM.${weapon.far}`, bendPoint(j, [suit.farOffset, j.shoulder], lean), p.aim);
+    this.put(gun, WEAPON, reach(hand[0] + recoil, hand[1]), p.aim);
+    this.put(near, `${SUIT}-ARM.${weapon.near}`, shoulder, p.aim);
     if (p.flashTime > 0) {
-      const m = weapon.muzzle as [number, number];
-      const [mx, my] = turn(hand[0] + m[0] + 4, hand[1] + m[1]);
-      this.shots.circle(x + mx * p.facing, y + sy + my, 6).fill(0xf2b45a);
-      this.shots.circle(x + mx * p.facing, y + sy + my, 3).fill(0xfff6d8);
+      const m = weapon.muzzle as Point;
+      const [mx, my] = reach(hand[0] + m[0] + 5, hand[1] + m[1]);
+      this.shots.circle(x + mx * p.facing, y + my, 7).fill(0xf2b45a).circle(x + mx * p.facing, y + my, 3.5).fill(0xfff6d8);
     }
   }
 

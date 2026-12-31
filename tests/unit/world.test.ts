@@ -107,6 +107,12 @@ describe("地形", () => {
     run(w, 60);
     expect(w.player.y).toBe(9 * TILE);
   });
+  it("高さ3タイルの隙間には、立ったままでは入れない", () => {
+    const room = [...Array.from({ length: 3 }, () => ".".repeat(20)), ...Array.from({ length: 3 }, () => "..........####......"), ...Array.from({ length: 3 }, () => ".".repeat(20)), "#".repeat(20)];
+    const w = make(room, [7, 9]);
+    run(w, 60, { x: 1 });
+    expect(w.player.x).toBeLessThanOrEqual(10 * TILE);
+  });
   it("高さ2タイルの隙間には、立っても回避しても入れない", () => {
     const room = [...Array.from({ length: 4 }, () => ".".repeat(20)), ...Array.from({ length: 3 }, () => "..........####......"), ".".repeat(20), ".".repeat(20), "#".repeat(20)];
     const w = make(room, [7, 9]);
@@ -145,7 +151,29 @@ describe("射撃としゃがみ", () => {
     run(w, 30, { x: 0.9, y: -0.4, fire: true });
     expect(w.player.aim).toBe(0);
     run(w, 30, { x: 0.7, y: -0.7, fire: true });
-    expect(w.player.aim).toBeGreaterThan(15);
+    expect(w.player.aim).toBeCloseTo(45, 3); // 斜め45度なら、そのまま45度を狙う
+  });
+  it("左斜め上に撃つと、体は左を向き、弾も左上へ飛ぶ", () => {
+    const w = make(FLAT, [20, 9]);
+    run(w, 40, { x: -0.7, y: -0.7, fire: true });
+    expect(w.player.facing).toBe(-1);
+    const b = w.bullets.at(-1);
+    expect(b && b.vx < 0 && b.vy < 0).toBe(true);
+  });
+  it("しゃがみ撃ちのまま、反対側へ向き直れる", () => {
+    const w = make(FLAT, [20, 9]);
+    run(w, 5, { y: 1 });
+    run(w, 5, { x: -0.3, y: 0.9, fire: true });
+    expect(w.player.crouching).toBe(true);
+    expect(w.player.facing).toBe(-1);
+  });
+  it("上を狙うと肩が後ろへ、下を狙うと前へ動く", () => {
+    const w = make(FLAT, [20, 9]);
+    const base = w.shoulder().x;
+    w.player.aim = 60;
+    expect(w.shoulder().x).toBeLessThan(base);
+    w.player.aim = -60;
+    expect(w.shoulder().x).toBeGreaterThan(base);
   });
   it("しゃがんでから撃つと姿勢を保つ", () => {
     const w = make(FLAT, [5, 9]);
@@ -154,6 +182,8 @@ describe("射撃としゃがみ", () => {
     run(w, 20, { y: 1, fire: true });
     expect(w.player.crouching).toBe(true);
     expect(w.player.h).toBe(tuning.crouchH);
+    expect(w.player.aim).toBe(0); // 床ではなく、前へ撃つ
+    expect(w.bullets.length).toBeGreaterThan(0);
     run(w, 2);
     expect(w.player.h).toBe(tuning.standH);
   });

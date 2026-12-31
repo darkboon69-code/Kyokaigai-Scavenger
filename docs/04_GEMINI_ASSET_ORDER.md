@@ -125,6 +125,11 @@ Match the art style, pixel density and palette of the attached style reference.
 | 横につながる背景 | `Seamlessly tileable horizontally: the left and right edges must match.` |
 | 地形テクスチャ | `Seamlessly tileable texture in all four directions, flat front view, even lighting, no single eye-catching feature.` |
 
+主人公（`PL-`）と武器（`W-`）は、装備の違いが分かるよう次の1文を足す。
+
+- 主人公：`FINE DETAIL: use very small pixels, so that the standing character is about 250 pixels tall. Clearly show stitching, seams, buckles, straps, fabric wear and scratches.`
+- 武器：`FINE DETAIL: use very small pixels, so that the weapon is about 300 pixels long. Clearly show screws, welds, seams, tape, scratches and worn edges.`
+
 ### 3.3 完成例（`PL-A0-ACT`）
 
 ```text
@@ -170,7 +175,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 
 ## 6. 全アセット一覧
 
-「最終寸法」は加工後のゲーム内サイズ（px）。シートは1コマの寸法を示す。
+「最終寸法」は加工後のゲーム内サイズ（px）。主人公・武器・敵・ボスの画像は、その**縦横2倍の細かさ**で持つ。シートは1コマの寸法を示す。
 
 ### 6.1 画風の基準
 
@@ -195,14 +200,14 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 
 | ID | 型・背景 | 最終寸法 | SUBJECT（防具ごとに共通） |
 | :--- | :--- | :--- | :--- |
-| `PL-A{0-5}-RUN` | G32・KG | 128×128 | 6-cell half run cycle WITHOUT ARMS, tracing the poses of a guide sheet. A0は `docs/gemini/RUN.md`、A1〜A5は `PL-A0-RUN` を1枚目、各 `-REF` を2枚目に添付する（文は `docs/gemini/B2.md` 以降）。反対の足の6コマは加工で作る |
-| `PL-A{0-5}-ACT` | G42・KG | 128×128 | same, WITHOUT ARMS: cell 1 idle, cell 2 idle breathing, cell 3 jump rising, cell 4 falling, cell 5 landing, cell 6 crouching, cell 7 sliding low on the ground, cell 8 recoiling from a hit |
-| `PL-A{0-5}-ROL` | G42・KG | 128×128 | same, WITH ARMS, no weapon: cells 1-4 forward dodge roll, cell 5 reaching forward to interact, cell 6 hanging with one hand raised overhead (do not draw any wire or rope), cell 7 collapsing to knees, cell 8 lying on the ground |
+| `PL-A{0-5}-RUN` | G32・KG | 160×160 | 6-cell half run cycle WITHOUT ARMS, tracing the poses of a guide sheet. A0は `docs/gemini/RUN.md`、A1〜A5は `PL-A0-RUN` を1枚目、各 `-REF` を2枚目に添付する（文は `docs/gemini/B2.md` 以降）。反対の足の6コマは加工で作る |
+| `PL-A{0-5}-ACT` | G42・KG | 160×160 | same, WITHOUT ARMS: cell 1 idle, cell 2 idle breathing, cell 3 jump rising, cell 4 falling, cell 5 landing, cell 6 crouching, cell 7 sliding low on the ground, cell 8 recoiling from a hit |
+| `PL-A{0-5}-ROL` | G42・KG | 160×160 | same, WITH ARMS, no weapon: cells 1-4 forward dodge roll, cell 5 reaching forward to interact, cell 6 hanging with one hand raised overhead (do not draw any wire or rope), cell 7 collapsing to knees, cell 8 lying on the ground |
 | `PL-A{0-5}-ARM` | G22・KG | 96×96 | only detached arms of this character pointing straight right, no body, no weapon: cell 1 near arm with one-handed pistol grip, cell 2 near arm bent for a two-handed rifle grip, cell 3 far arm with one-handed support, cell 4 far arm reaching forward to hold a rifle barrel |
 
 ### 6.3 武器
 
-真横・右向き・銃口は右。**手や腕を描かない**。装備画面用に192×96、キャラクター用に96×48の2寸法を1枚から作る。
+真横・右向き・銃口は右。**手や腕を描かない**。装備画面用に192×96、キャラクター用に120×60の2寸法を1枚から作る。
 
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
@@ -228,16 +233,16 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
-| `EN-R1-01` | G42・KG | 128×128 | B1 | mutated stray dog, patchy fur, old collar, overgrown jaw (変異野犬) |
-| `EN-R1-02` | G42・KG | 128×128 | B1 | small rusty hovering security drone with cracked lens and dangling cable (暴走警備ドローン) |
-| `EN-R1-03` | G42・KG | 128×128 | B2 | hostile scavenger in a hooded raincoat and dust mask holding a crude gun (敵対スカベンジャー) |
-| `EN-R2-01` | G42・KG | 128×128 | B3 | heavy bipedal security robot, riot shield arm, hazard paint worn away (強化警備ロボ) |
-| `EN-R2-02` | G42・KG | 128×128 | B3 | armored scavenger with welded plates and a heavy machine gun (重装スカベンジャー) |
-| `EN-R2-03` | G42・KG | 128×128 | B3 | early mutant, hunched, factory uniform fused to skin, one swollen arm, no gore (初期変異体) |
-| `EN-R3-01` | G42・KG | 128×128 | B4 | amorphous dark liquid creature with small crystals floating inside (滲み) |
-| `EN-R3-02` | G42・KG | 128×128 | B4 | floating cluster of teal crystal shards orbiting an empty center (晶片) |
-| `EN-R3-03` | G42・KG | 128×128 | B4 | four-legged beast of translucent crystal, no face, too many joints (晶獣) |
-| `EN-R4-01` | G42・KG | 128×128 | B5 | tall thin silhouette that resembles a person only from far away, folded like paper, violet edges (似姿) |
+| `EN-R1-01` | G42・KG | 160×160 | B1 | mutated stray dog, patchy fur, old collar, overgrown jaw (変異野犬) |
+| `EN-R1-02` | G42・KG | 160×160 | B1 | small rusty hovering security drone with cracked lens and dangling cable (暴走警備ドローン) |
+| `EN-R1-03` | G42・KG | 160×160 | B2 | hostile scavenger in a hooded raincoat and dust mask holding a crude gun (敵対スカベンジャー) |
+| `EN-R2-01` | G42・KG | 160×160 | B3 | heavy bipedal security robot, riot shield arm, hazard paint worn away (強化警備ロボ) |
+| `EN-R2-02` | G42・KG | 160×160 | B3 | armored scavenger with welded plates and a heavy machine gun (重装スカベンジャー) |
+| `EN-R2-03` | G42・KG | 160×160 | B3 | early mutant, hunched, factory uniform fused to skin, one swollen arm, no gore (初期変異体) |
+| `EN-R3-01` | G42・KG | 160×160 | B4 | amorphous dark liquid creature with small crystals floating inside (滲み) |
+| `EN-R3-02` | G42・KG | 160×160 | B4 | floating cluster of teal crystal shards orbiting an empty center (晶片) |
+| `EN-R3-03` | G42・KG | 160×160 | B4 | four-legged beast of translucent crystal, no face, too many joints (晶獣) |
+| `EN-R4-01` | G42・KG | 160×160 | B5 | tall thin silhouette that resembles a person only from far away, folded like paper, violet edges (似姿) |
 
 R4の他の敵はR3の3種を色替えして使うため、注文しない。
 
@@ -247,12 +252,12 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
-| `BO-R1-A` | G32・KG | 256×256 | B2 | driverless municipal garbage truck, broken loudspeakers, overgrown compactor jaws at the rear used as a mouth: cells 1-2 idle, cells 3-4 driving, cell 5 rearing back before a charge, cell 6 charging (回収車) |
-| `BO-R1-B` | G32・KG | 256×256 | B2 | same garbage truck: cell 1 opening jaws, cell 2 jaws wide open pulling inward, cell 3 throwing scrap, cell 4 stalled with exposed engine, cell 5 damaged, cell 6 wrecked |
-| `BO-R2-A` | G32・KG | 256×256 | B3 | multi-legged autonomous checkpoint defense machine with a gate-barrier arm and twin cannons: cells 1-2 idle, cells 3-4 walking, cell 5 lowering cannons, cell 6 cannons in firing pose (検問の番人) |
-| `BO-R2-B` | G32・KG | 256×256 | B3 | same machine: cell 1 raising the barrier arm, cell 2 slamming it down, cell 3 bracing legs, cell 4 scanning eye open and exposed, cell 5 damaged, cell 6 wrecked |
-| `BO-R3-A` | G32・KG | 256×256 | B4 | several observers and their instruments fused into one large crystal mass, dials and lab coats visible inside, solemn, no gore: cells 1-2 idle, cells 3-4 drifting, cell 5 dials turning to one side, cell 6 releasing crystal spikes (観測者) |
-| `BO-R3-B` | G32・KG | 256×256 | B4 | same crystal mass: cell 1 folding inward, cell 2 splitting into halves, cell 3 reaching limbs of lenses, cell 4 core exposed, cell 5 fractured, cell 6 dim and still |
+| `BO-R1-A` | G32・KG | 320×320 | B2 | driverless municipal garbage truck, broken loudspeakers, overgrown compactor jaws at the rear used as a mouth: cells 1-2 idle, cells 3-4 driving, cell 5 rearing back before a charge, cell 6 charging (回収車) |
+| `BO-R1-B` | G32・KG | 320×320 | B2 | same garbage truck: cell 1 opening jaws, cell 2 jaws wide open pulling inward, cell 3 throwing scrap, cell 4 stalled with exposed engine, cell 5 damaged, cell 6 wrecked |
+| `BO-R2-A` | G32・KG | 320×320 | B3 | multi-legged autonomous checkpoint defense machine with a gate-barrier arm and twin cannons: cells 1-2 idle, cells 3-4 walking, cell 5 lowering cannons, cell 6 cannons in firing pose (検問の番人) |
+| `BO-R2-B` | G32・KG | 320×320 | B3 | same machine: cell 1 raising the barrier arm, cell 2 slamming it down, cell 3 bracing legs, cell 4 scanning eye open and exposed, cell 5 damaged, cell 6 wrecked |
+| `BO-R3-A` | G32・KG | 320×320 | B4 | several observers and their instruments fused into one large crystal mass, dials and lab coats visible inside, solemn, no gore: cells 1-2 idle, cells 3-4 drifting, cell 5 dials turning to one side, cell 6 releasing crystal spikes (観測者) |
+| `BO-R3-B` | G32・KG | 320×320 | B4 | same crystal mass: cell 1 folding inward, cell 2 splitting into halves, cell 3 reaching limbs of lenses, cell 4 core exposed, cell 5 fractured, cell 6 dim and still |
 
 ### 6.6 背景
 
@@ -287,21 +292,21 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | `TL-R1-GND` | S11・OP | 256×256 | B1 | cracked concrete and packed rubble cross-section |
 | `TL-R1-WAL` | S11・OP | 256×256 | B1 | dark stained apartment wall, low contrast |
 | `TL-R1-EDG` | G42・KM | 64×64 | B1 | concrete floor edges with weeds, thin rusty scaffold platform, metal ladder |
-| `TL-R1-PRP` | G43・KM | 128×128 | B1 | vending machine; bicycle; washing machine; mailbox cluster; street sign without text; plastic chair; garbage bags; potted dead plant; shopping cart; laundry line; phone booth; stacked crates |
+| `TL-R1-PRP` | G43・KM | 160×160 | B1 | vending machine; bicycle; washing machine; mailbox cluster; street sign without text; plastic chair; garbage bags; potted dead plant; shopping cart; laundry line; phone booth; stacked crates |
 | `TL-R2-GND` | S11・OP | 256×256 | B3 | riveted steel plates over concrete, oil stains |
 | `TL-R2-WAL` | S11・OP | 256×256 | B3 | dark factory wall with pipes, low contrast |
 | `TL-R2-EDG` | G42・KG | 64×64 | B3 | steel floor edges with worn hazard stripes, grated catwalk platform, industrial ladder |
-| `TL-R2-PRP` | G43・KG | 128×128 | B3 | oil drum; control panel; valve wheel; tool cabinet; sandbag wall; military crate; broken forklift; gas cylinder rack; warning lamp; helmet on a pole; cable reel; checkpoint booth |
+| `TL-R2-PRP` | G43・KG | 160×160 | B3 | oil drum; control panel; valve wheel; tool cabinet; sandbag wall; military crate; broken forklift; gas cylinder rack; warning lamp; helmet on a pole; cable reel; checkpoint booth |
 | `TL-R3-GND` | S11・OP | 256×256 | B4 | pale composite panels and frozen soil invaded by thin teal crystal veins |
 | `TL-R3-WAL` | S11・OP | 256×256 | B4 | dark laboratory wall with faint crystal frost, low contrast |
 | `TL-R3-EDG` | G42・KG | 64×64 | B4 | white composite floor edges cracked by crystal, thin lab walkway platform, aluminum ladder |
-| `TL-R3-PRP` | G43・KG | 128×128 | B4 | telescope mount; server rack; sample case; tripod sensor; lab desk; fallen antenna; coat on a hook; cot bed; crystal cluster small; crystal cluster large; whiteboard without writing; oxygen tank |
+| `TL-R3-PRP` | G43・KG | 160×160 | B4 | telescope mount; server rack; sample case; tripod sensor; lab desk; fallen antenna; coat on a hook; cot bed; crystal cluster small; crystal cluster large; whiteboard without writing; oxygen tank |
 | `TL-R4-GND` | S11・OP | 256×256 | B5 | compressed layers of concrete, soil, furniture and crystal, twisted together |
 | `TL-R4-WAL` | S11・OP | 256×256 | B5 | dark surface that looks like folded wallpaper and stone, low contrast |
 | `TL-R4-EDG` | G42・KG | 64×64 | B5 | floor edges of mismatched fragments bound by crystal, floating slab platform, thread-like ladder |
-| `TL-R4-PRP` | G43・KG | 128×128 | B5 | door standing alone; upside-down streetlight; frozen clock without numbers; melted vending machine; floating stairs piece; crystal tree; half a car; row of empty chairs; hanging shoes; mirror with no reflection; bent rail; stone sphere |
-| `TL-CM-01` | G43・KG | 128×128 | B1 | escape elevator closed; escape elevator open; metal door closed; metal door open; loot crate closed; loot crate open; locker closed; locker open; safe zone marker post; deployed camp with tarp and lamp; camp storage box; control switch |
-| `TL-CM-02` | G43・KG | 128×128 | B3 | cracked wall intact; cracked wall broken; grapple anchor ring; narrow duct opening; toxic vent; toxic puddle; radiation hazard barrel; crystal barrier; power generator; card reader; cargo lift platform; blueprint case |
+| `TL-R4-PRP` | G43・KG | 160×160 | B5 | door standing alone; upside-down streetlight; frozen clock without numbers; melted vending machine; floating stairs piece; crystal tree; half a car; row of empty chairs; hanging shoes; mirror with no reflection; bent rail; stone sphere |
+| `TL-CM-01` | G43・KG | 160×160 | B1 | escape elevator closed; escape elevator open; metal door closed; metal door open; loot crate closed; loot crate open; locker closed; locker open; safe zone marker post; deployed camp with tarp and lamp; camp storage box; control switch |
+| `TL-CM-02` | G43・KG | 160×160 | B3 | cracked wall intact; cracked wall broken; grapple anchor ring; narrow duct opening; toxic vent; toxic puddle; radiation hazard barrel; crystal barrier; power generator; card reader; cargo lift platform; blueprint case |
 
 ### 6.8 拠点
 
@@ -313,14 +318,14 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | `HB-ROOM-2` | S219・OP | 840×360 | B3 | same container interior, same layout: leaks patched, insulation boards, better wiring, a small rug, mostly empty floor |
 | `HB-ROOM-3` | S219・OP | 840×360 | B5 | same container interior, same layout: warm lamps, wood panels, curtains, still humble, mostly empty floor |
 | `HB-OUT` | S219・OP | 840×360 | B2 | slum of stacked containers at the foot of a colossal wall at dusk, small warm windows, laundry, steam |
-| `HB-BNC` | G22・KG | 128×128 | B1 | workbench in 4 upgrade stages: cardboard box desk; scrap wood bench; steel bench with vise; advanced bench with arm and lamp |
-| `HB-BED` | G22・KG | 128×128 | B1 | bed in 4 upgrade stages: torn sleeping bag; mattress on pallets; simple pipe bed; comfortable bed with blanket |
-| `HB-PCR` | G22・KG | 128×128 | B1 | radio and PC in 4 upgrade stages: cheap old radio; radio transceiver set; old CRT computer; multi-monitor station with antenna |
-| `HB-LCK` | G22・KG | 128×128 | B1 | storage in 4 upgrade stages: cardboard boxes; dented locker; row of lockers; organized industrial shelves |
-| `HB-STV` | G22・KG | 128×128 | B2 | cooking area in 4 upgrade stages: portable gas burner; two-burner stove; small kitchen unit; well-equipped kitchen |
-| `HB-FRG` | G22・KG | 128×128 | B2 | refrigerator in 4 stages: empty marked spot with a crate; dented mini fridge; old household fridge; large clean fridge |
-| `HB-SHW` | G22・KG | 128×128 | B2 | shower in 4 stages: bucket and hose; curtain shower; metal shower booth; clean shower booth with heater |
-| `HB-ANL` | G22・KG | 128×128 | B2 | artifact analyzer in 4 stages: empty cable-covered stand; crude scanner from junk; medical-like scanner; advanced analyzer with teal chamber |
+| `HB-BNC` | G22・KG | 160×160 | B1 | workbench in 4 upgrade stages: cardboard box desk; scrap wood bench; steel bench with vise; advanced bench with arm and lamp |
+| `HB-BED` | G22・KG | 160×160 | B1 | bed in 4 upgrade stages: torn sleeping bag; mattress on pallets; simple pipe bed; comfortable bed with blanket |
+| `HB-PCR` | G22・KG | 160×160 | B1 | radio and PC in 4 upgrade stages: cheap old radio; radio transceiver set; old CRT computer; multi-monitor station with antenna |
+| `HB-LCK` | G22・KG | 160×160 | B1 | storage in 4 upgrade stages: cardboard boxes; dented locker; row of lockers; organized industrial shelves |
+| `HB-STV` | G22・KG | 160×160 | B2 | cooking area in 4 upgrade stages: portable gas burner; two-burner stove; small kitchen unit; well-equipped kitchen |
+| `HB-FRG` | G22・KG | 160×160 | B2 | refrigerator in 4 stages: empty marked spot with a crate; dented mini fridge; old household fridge; large clean fridge |
+| `HB-SHW` | G22・KG | 160×160 | B2 | shower in 4 stages: bucket and hose; curtain shower; metal shower booth; clean shower booth with heater |
+| `HB-ANL` | G22・KG | 160×160 | B2 | artifact analyzer in 4 stages: empty cable-covered stand; crude scanner from junk; medical-like scanner; advanced analyzer with teal chamber |
 | `HB-GDS` | G43・KM | 64×64 | B2 | potted plant; coffee maker; record player; floor lamp; wall clock without numbers; poster of a landscape; string lights; cat-shaped cushion; bookshelf; electric fan; tea kettle; framed photo with a faded image |
 
 設備の1コマ目は初期状態。`FRG`・`SHW`・`ANL` の1コマ目は未購入時の見た目として使う。
@@ -542,7 +547,7 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | ◎ | `RUN`・`ACT` に腕がない。武器に手がない |
 | ◎ | 全コマで同じ人物・同じ機体に見える |
 | ◎ | 文字、ロゴ、実在の商品や作品の特徴が入っていない |
-| ◎ | 縮小（人物なら高さ96px）しても何か分かる |
+| ◎ | 縮小（人物なら高さ120px）しても何か分かる |
 | ○ | 背景が一色で、被写体に背景色が混ざっていない |
 | ○ | 足元の高さが揃っている |
 | ○ | 発光、影、火花が焼き込まれていない |

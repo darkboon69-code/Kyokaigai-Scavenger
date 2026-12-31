@@ -18,7 +18,7 @@ function keyGreen(img) {
     const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
     const m = Math.max(r, b);
     out[j] = r;
-    out[j + 1] = Math.min(g, m + 4);
+    out[j + 1] = g > m ? (r + b) / 2 : g; // 緑がにじんだ所は茶色寄りに戻す
     out[j + 2] = b;
     out[j + 3] = Math.min(1, Math.max(0, (100 - (g - m)) / 70));
   }
@@ -133,13 +133,24 @@ function pack(frames, width) {
 }
 
 const frames = [];
-const K = recipe.playerHeight / recipe.sourceHeight;
-const { size, footX, footY } = recipe.cell;
-const shoulder = {};
+const D = recipe.density; // 画像はゲーム内の大きさの D 倍で持つ
+const K = (recipe.playerHeight / recipe.sourceHeight) * D;
+const size = recipe.cell.size * D, footX = recipe.cell.footX * D, footY = recipe.cell.footY * D;
+const PIVOT = { waist: [28, 60], neck: [25, -32] }; // 肩から見た支点（原画の単位）
+const joints = {};
 
 for (const [suit, sheets] of Object.entries(recipe.suits)) {
   const cellOf = (img, i) => crop(img, (i % 4) * Math.floor(img.w / 4), Math.floor(i / 4) * Math.floor(img.h / 2), Math.floor(img.w / 4), Math.floor(img.h / 2));
-  const body = (name, cell, at, deg = 0) => {
+  // 傾けるときの支点と、頭と首巻きの境目。足元を原点とするゲーム内の大きさで書き出す
+  const addJoint = (name, joint, ay) => {
+    const k = K / D, sy = (ay - footY) / D;
+    const point = ([px, py]) => [px * k, sy + py * k].map((v) => Math.round(v * 10) / 10);
+    joints[`${suit}-${name}`] = {
+      shoulder: Math.round(sy * 10) / 10, waist: point([PIVOT.waist[0], Math.min(joint.cut, PIVOT.waist[1])]),
+      neck: point(PIVOT.neck), line: joint.neck.map(point), back: Math.round(joint.back * k * 10) / 10,
+    };
+  };
+  const body = (name, cell, at, deg = 0, joint = null) => {
     const drop = (bottomOf(cell) - at[1]) * K; // 肩から足元まで
     let ay = Math.round(footY - drop);
     let img = render(cell, at, K, deg, size, footX, ay);
@@ -149,8 +160,8 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
       ay += footY - 1 - low;
       img = render(cell, at, K, deg, size, footX, ay);
     }
+    if (joint) addJoint(name, joint, ay);
     frames.push({ name: `${suit}-${name}`, img: { ...img, ay: footY } });
-    shoulder[`${suit}-${name}`] = footY - ay;
   };
   // 走り：片足ぶん6コマの絵から、足を入れ替えて12コマにする。高さは地面の線を基準に揃える
   const g = sheets.run, run = keyGreen(await load(`${suit}-RUN`));
@@ -161,31 +172,31 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
     const at = [g.hipX - 20 * g.unit, g.ground - (p.hip + 75) * g.unit]; // 肩
     const ay = Math.round(footY - (g.ground - at[1]) * scale);
     const name = `RUN.${String(i).padStart(2, "0")}`;
+    addJoint(name, g.joint, ay);
     frames.push({ name: `${suit}-${name}`, img: { ...render(cell, at, scale, 0, size, footX, ay), ay: footY } });
-    shoulder[`${suit}-${name}`] = footY - ay;
   }
   for (const part of ["ACT", "ROL"]) {
     const img = keyGreen(await load(`${suit}-${part}`));
     sheets[part].forEach((p, i) => {
       const cell = cellOf(img, i);
       for (const [x, y, w, h] of p.erase ?? []) for (let r = y; r < y + h; r++) cell.px.fill(0, (r * cell.w + x) * 4, (r * cell.w + x + w) * 4);
-      body(`${part}.${i}`, cell, p.at, p.deg);
+      body(`${part}.${i}`, cell, p.at, p.deg, p.joint);
     });
   }
   const arm = keyGreen(await load(`${suit}-ARM`));
   for (const [name, p] of Object.entries(sheets.ARM)) {
     const half = arm.w / 2, cell = crop(arm, (p.cell % 2) * half, Math.floor(p.cell / 2) * half, half, half);
-    for (let a = 0; a < 17; a++) frames.push({ name: `${suit}-ARM.${name}@${a}`, img: render(cell, p.at, recipe.armScale, (a - 8) * 11.25, 112, 56, 56) });
+    frames.push({ name: `${suit}-ARM.${name}`, img: render(cell, p.at, recipe.armScale * D, 0, 140 * D, 70 * D, 70 * D) });
   }
 }
 for (const [id, w] of Object.entries(recipe.weapons)) {
   const img = keyGreen(await load(id));
-  for (let a = 0; a < 17; a++) frames.push({ name: `${id}@${a}`, img: render(img, w.grip, w.scale, (a - 8) * 11.25, 112, 56, 56) });
+  frames.push({ name: id, img: render(img, w.grip, w.scale * D, 0, 140 * D, 70 * D, 70 * D) });
 }
 
 await mkdir("assets", { recursive: true });
-const atlas = pack(frames, 1024);
-await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).webp({ lossless: true, effort: 6 }).toFile("assets/player.webp");
+const atlas = pack(frames, 2048);
+await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/player.webp");
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).png().toFile("out/atlas.png").catch(() => {});
 const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) => [id, {
   muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), near: w.near, far: w.far,
@@ -194,7 +205,7 @@ const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
   farOffset: s.farOffset, runMs: Array(s.run.poses.length * 2).fill(s.run.ms),
 }]));
-await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], shoulder, suits, weapons, frames: atlas.frames }) + "\n");
+await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, joints, suits, weapons, frames: atlas.frames }) + "\n");
 
 // 操作テスト用の仮背景。ST-00 から人物のいない範囲を取り、淡くする
 const bg = await sharp(`${RAW}/ST-00.png`).extract({ left: 560, top: 315, width: 784, height: 441 }).resize(768, 432).modulate({ saturation: 0.55 }).removeAlpha().raw().toBuffer();

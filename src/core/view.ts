@@ -23,6 +23,7 @@ export function computeView(screenW: number, screenH: number, dpr: number): View
   const fit = Math.min(sw / width, sh / VIEW_H);
   const cssW = width * fit;
   const cssH = VIEW_H * fit;
-  const scale = Math.min(4, Math.max(1, Math.ceil(fit * dpr - 0.01)));
+  // 人物の絵は2倍の細かさで持つので、倍率も2の倍数にそろえる
+  const scale = fit * dpr > 2.01 ? 4 : 2;
   return { width, scale, cssW, cssH, left: (sw - cssW) / 2, top: (sh - cssH) / 2 };
 }

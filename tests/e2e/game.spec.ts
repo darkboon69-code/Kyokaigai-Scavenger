@@ -116,27 +116,30 @@ test("書き出したデータを別の端末で読み込める。壊れたデ�
   await other.close();
 });
 
-test("敵を倒せて、倒れたらやり直せる", async ({ page }) => {
-  test.setTimeout(90_000);
+test("段差を越えて進み、敵を倒せる", async ({ page }) => {
   await open(page);
   await start(page);
-  const all = (await state(page)).enemies;
   await page.keyboard.down("d");
   await page.keyboard.down("j");
   await expect.poll(async () => {
-    await page.keyboard.press("Space", { delay: 250 }); // 段差を越えながら進む
+    await page.keyboard.press("Space", { delay: 250 });
     return (await state(page)).kills;
   }, { timeout: 20_000 }).toBeGreaterThan(0);
-  await page.keyboard.up("j");
-  // 撃たずに敵のいる先へ進み続けると、やがて倒れる
-  await expect.poll(async () => {
-    await page.keyboard.press("Space", { delay: 250 });
-    return page.locator("#btn-retry").isVisible();
-  }, { timeout: 45_000 }).toBe(true);
-  await page.keyboard.up("d");
+});
+
+test("倒れると荷物を失い、やり直せる", async ({ page }) => {
+  const data = newSave(1);
+  data.run = { room: "test_p0", x: 1700, y: 384, hp: 8, ammo: 12, bag: ["itm_can", "itm_copper"], drops: [] };
+  const text = encode(data, { appVersion: "test", savedAt: "2026-12-31T00:00:00Z", seq: 1 });
+  await page.addInitScript((v) => localStorage.setItem("kyokaigai:auto:a", v), text);
+  await open(page);
+  const all = (await state(page)).enemies;
+  await start(page);
+  await expect(page.locator("#btn-retry")).toBeVisible({ timeout: 20_000 }); // 野犬の前に立ち続ける
+  await expect(page.locator("#screen")).toContainText("荷物2個（60C分）");
   await page.locator("#btn-retry").click();
   const s = await state(page);
-  expect([s.mode, s.hp, s.enemies]).toEqual(["play", 100, all]);
+  expect([s.mode, s.hp, s.enemies, s.bag]).toEqual(["play", 100, all, []]);
   await page.waitForTimeout(500);
   expect((await state(page)).mode).toBe("play");
 });
@@ -206,7 +209,7 @@ test("縦向きでは止まり、横に戻すと再開できる。押しっぱ�
   await page.keyboard.up("d");
 });
 
-for (const [width, height] of [[844, 390], [640, 360], [568, 320]] as const) {
+for (const [width, height] of [[844, 390], [956, 353], [640, 360], [568, 320]] as const) {
   test(`${width}×${height}で画面がはみ出さない`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page);

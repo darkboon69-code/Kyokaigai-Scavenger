@@ -1,6 +1,6 @@
 export const VIEW_H = 360;
 export const VIEW_W_MIN = 640;
-export const VIEW_W_MAX = 800;
+export const VIEW_W_MAX = 1000;
 
 export interface ViewSize {
   /** ゲーム内の幅。高さは常に VIEW_H */

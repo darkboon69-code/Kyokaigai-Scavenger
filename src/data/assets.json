@@ -143,6 +143,7 @@
   {"id": "FX-05", "layout": "G42", "key": "BK", "size": [96, 96], "batch": "B3"},
   {"id": "FX-06", "layout": "G42", "key": "BK", "size": [96, 96], "batch": "B1"},
   {"id": "KV-01", "layout": "S169", "key": "OP", "size": [960, 540], "batch": "B5"},
+  {"id": "IC-AMM-SG", "layout": "S11", "key": "KG", "size": [48, 48], "batch": "MM"},
   {"id": "IC-ITM-01", "layout": "G44", "key": "KG", "size": [48, 48], "batch": "B1"},
   {"id": "IC-ITM-03", "layout": "G44", "key": "KG", "size": [48, 48], "batch": "B4"},
   {"id": "IC-ITM-04", "layout": "G44", "key": "KG", "size": [48, 48], "batch": "B2"},

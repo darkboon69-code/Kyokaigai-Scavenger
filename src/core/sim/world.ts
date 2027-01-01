@@ -23,7 +23,7 @@ export interface PlayerTuning {
   leanRatio: number; waistX: number; waistUp: number;
   shoulderStand: number; shoulderCrouch: number; muzzleReach: number; muzzleRise: number;
   fireRate: number; bulletSpeed: number; bulletRange: number;
-  hpMax: number; defense: number;
+  hpMax: number; defense: number; /** 防具の絵。なければ最初の服 */ suitArt?: string;
   /** ひるむ時間と、続けて傷を受けない時間 */
   hurtSec: number; safeSec: number;
   /** 標的を狙っているときに、上下へずらせる角度 */

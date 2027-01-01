@@ -39,6 +39,7 @@ export interface Economy {
   /** effect は段階ごとの効き目、next は次の段階への費用 */
   facilities: Record<FacilityId, { effect: number[]; next: Cost[] }>;
   weapon: { powerPerLevel: number; next: Cost[] };
+  armor: Record<string, ArmorDef>;
   craft: CraftData;
   /** 未鑑定品ごとの、中身の抽選表 */
   lab: Record<string, Finding[]>;
@@ -54,6 +55,11 @@ export interface GunDef {
   build?: Cost;
   tune: Pick<PlayerTuning, "cal" | "power" | "fireRate" | "magazine" | "reloadSec" | "bulletRange" | "muzzleReach" | "muzzleRise"> & Partial<PlayerTuning>;
 }
+
+/** 防具。up は強化の費用、next は上の防具に仕立て直す費用 */
+export interface ArmorDef { art: string; defense: number; perLevel: number; up: Cost[]; next: { def: string; cost: Cost } | null }
+/** 防御の値から、減る傷の割合（%）を出す */
+export const cutRate = (defense: number): number => Math.round(100 - 10000 / (100 + defense));
 
 export const FACILITIES: FacilityId[] = ["fac_bench", "fac_bed", "fac_pc", "fac_locker", "fac_stove", "fac_lab", "fac_fridge", "fac_shower"];
 
@@ -107,7 +113,7 @@ export class Hub {
 
   /** 次の設備と武器の強化と、受けている依頼に使う数 */
   needed(id: string): number {
-    const costs = [...this.worn().map((a) => this.enhanceCost(a)), ...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost(), ...this.plans().map((g) => this.guns[g]?.build ?? null)];
+    const costs = [...this.worn().map((a) => this.enhanceCost(a)), ...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost(), this.armorCost(), ...this.plans().map((g) => this.guns[g]?.build ?? null)];
     return costs.reduce((n, c) => n + (c?.items[id] ?? 0), this.quests.needed(id));
   }
 
@@ -437,6 +443,45 @@ export class Hub {
     return true;
   }
 
+  // ---- 防具 ----
+
+  get armor(): { id: string; level: number; def: ArmorDef } {
+    const gear = this.save.gear[this.save.equipment.armor], id = gear && gear.def in this.eco.armor ? gear.def : "arm_0";
+    return { id, level: gear?.level ?? 0, def: this.eco.armor[id] ?? { art: "", defense: 0, perLevel: 0, up: [], next: null } };
+  }
+
+  /** 仕立て直せるなら、次の防具のID */
+  get nextArmor(): string | null {
+    const { level, def } = this.armor;
+    return level >= def.up.length ? def.next?.def ?? null : null;
+  }
+
+  /** 次の強化か仕立て直しの費用。終わりなら null */
+  armorCost(): Cost | null {
+    const { level, def } = this.armor;
+    return def.up[level] ?? (this.nextArmor ? def.next?.cost ?? null : null);
+  }
+
+  /** 強化の上限は、武器と同じく作業台の段階で決まる */
+  get armorCapped(): boolean {
+    return !this.nextArmor && this.armor.level >= this.effect("fac_bench");
+  }
+
+  /** 服だけの防御。next なら、次の段階での値 */
+  armorDefense(next = false): number {
+    const { level, def } = this.armor, made = next && this.nextArmor ? this.eco.armor[this.nextArmor] : undefined;
+    return made ? made.defense : def.defense + def.perLevel * Math.min(def.up.length, level + (next ? 1 : 0));
+  }
+
+  improveArmor(): boolean {
+    const cost = this.armorCost(), gear = this.save.gear[this.save.equipment.armor], made = this.nextArmor;
+    if (!gear || this.armorCapped || !this.affordable(cost)) return false;
+    this.spend(cost);
+    if (made) Object.assign(gear, { def: made, level: 0 });
+    else gear.level++;
+    return true;
+  }
+
   // ---- 再構築 ----
 
   /** 再構築に入れられるのは、廃品と旧時代品 */
@@ -614,7 +659,7 @@ export class Hub {
     // 強化の伸びは、どの銃でも同じ割合。近接は、いちばん強化した銃に合わせる
     const lift = (n: number): number => 1 + (n * weapon.powerPerLevel) / raw.power;
     const best = Math.max(this.weaponLevel, ...this.owned().map(([k]) => save.gear[k]?.level ?? 0));
-    const base = applyAccessories(applyAffixes({ ...raw, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * lift(best) }, this.affixes(key)), this.eco.accessories, this.worn());
+    const base = applyAccessories(applyAffixes({ ...raw, defense: raw.defense + this.armorDefense(), suitArt: this.armor.def.art, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * lift(best) }, this.affixes(key)), this.eco.accessories, this.worn());
     const meal = this.eco.recipes.find((r) => r.id === state?.meal)?.boost ?? {}, strong = 1 + (meal.power ?? 0);
     const wash = state?.dark ?? save.arrears.power ? 0 : this.effect("fac_shower");
     const hp = base.hpMax + this.effect("fac_bed") + (meal.hp ?? 0);

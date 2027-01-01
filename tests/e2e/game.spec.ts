@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
+interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; suit: string; defense: number; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -645,6 +645,30 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     const back = await state(page);
     expect([back.gunArt, back.ammo, back.reserve]).toEqual(["W-HG-1", 12, 38]);
     expect([back.gun2, back.ammo2]).toEqual(["W-SG-1", 5]);
+  });
+}
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`補強作業服を仕立てると、姿が変わり、受ける傷が減る（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => { d.credits = 2000; d.storage.stacks = { itm_cloth: 6, itm_screws: 3, itm_chain: 1 }; });
+    await page.locator("#btn-start").click();
+    await page.locator("#btn-wear").click();
+    await expect(page.locator("#armor-name")).toHaveText("ボロ作業服");
+    await expect(page.locator("#btn-armor")).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#btn-armor").click();
+    await expect(page.locator("#armor-name")).toHaveText("補強作業服 +0");
+    await page.locator("#btn-armor").click();
+    await expect(page.locator("#armor-name")).toHaveText("補強作業服 +1");
+    await page.locator("#btn-back").click();
+    await page.locator("#hub-fac_bench").click();
+    await page.locator("#armor").scrollIntoViewIfNeeded();
+    await expect(page.locator("#armor")).toContainText("受けるダメージ −17%");
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-go").click();
+    await page.locator("#btn-depart").click();
+    await expect.poll(async () => (await state(page)).mode).toBe("play");
+    expect(await state(page)).toMatchObject({ suit: "PL-A1", defense: 20, missing: [] });
   });
 }
 

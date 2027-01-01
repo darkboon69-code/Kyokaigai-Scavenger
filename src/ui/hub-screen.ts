@@ -2,12 +2,12 @@ import atlas from "../../assets/hub.json";
 import { oddsFor, RARITIES, sure } from "../core/craft";
 import type { Roll } from "../core/save/schema";
 import type { Boost, FacilityId, Finding, Hub, Need, Pay, Plan, Recipe } from "../core/hub";
-import { FACILITIES } from "../core/hub";
+import { cutRate, FACILITIES } from "../core/hub";
 import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap } from "../platform/assets";
 import { accText, itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
-import { accLines, ammoAll, ammoLines, ammoName, costLine, craftLines, FRAMES, gunLines, gunNote, gunPower, loadSheet, picture, sheet } from "./hub-parts";
+import { accLines, armorLine, ammoAll, ammoLines, ammoName, costLine, craftLines, FRAMES, gunLines, gunNote, gunPower, loadSheet, picture, sheet } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
 import { questLines, questName } from "./quest-parts";
 import type { TextKey } from "./text";
@@ -155,7 +155,7 @@ export class HubScreen {
     if (this.panel === "room") {
       for (const id of FACILITIES) {
         const cost = this.hub.facilityCost(id);
-        const ready = this.hub.affordable(cost) || (id === "fac_lab" && this.hub.scansLeft > 0 && this.unknowns().length > 0) || (id === "fac_bench" && (!!this.hub.gun?.pending || (!this.hub.weaponCapped && this.hub.affordable(this.hub.weaponCost()))));
+        const ready = this.hub.affordable(cost) || (id === "fac_lab" && this.hub.scansLeft > 0 && this.unknowns().length > 0) || (id === "fac_bench" && (!!this.hub.gun?.pending || (!this.hub.weaponCapped && this.hub.affordable(this.hub.weaponCost())) || (!this.hub.armorCapped && this.hub.affordable(this.hub.armorCost()))));
         root.append(button(`${id === "fac_stove" ? t("fac.stoveTag") : t(`fac.${id}` as TextKey)}${ready ? " ▲" : ""}`, () => this.open(id), `hub-${id}`, `hub-tag${ready ? " ready" : ""}`));
       }
       root.append(el("div", { class: "hub-bar" },
@@ -363,7 +363,7 @@ export class HubScreen {
   private wear(): HTMLElement {
     const { hub } = this, lines = accLines(hub, () => this.commit(), Infinity, true);
     return this.frame(t("wear.title", { n: hub.worn().length, max: hub.accSlots }),
-      el("div", { class: "hub-scroll wide" }, ...lines, ...(lines.length ? [] : [el("p", {}, t("wear.empty"))]),
+      el("div", { class: "hub-scroll wide" }, armorLine(hub, () => this.commit()), ...lines, ...(lines.length ? [] : [el("p", {}, t("wear.empty"))]),
         el("p", { class: "dim" }, t("wear.note"), hub.slotPrice !== null && t("wear.more"))));
   }
 
@@ -400,7 +400,7 @@ export class HubScreen {
         costLine(hub, hub.guns[gun]?.build ?? null, t("gun.assemble"), `btn-build-${gun}`, () => { hub.assemble(gun); this.commit(); }, null))));
       const more = hub.owned().length > 1;
       if (more || plans.length) parts.push(el("div", { class: "sub", id: "guns" }, ...plans, ...(more ? gunLines(hub, () => this.commit()) : [])));
-      parts.push(...craftLines(hub, () => this.commit()));
+      parts.push(...craftLines(hub, () => this.commit()), armorLine(hub, () => this.commit()));
       if (more) parts.push(el("p", { class: "dim" }, t("gun.two")));
       parts.push(el("p", { class: "dim" }, t("fac.weaponNote"), !more && !plans.length ? `。${t("gun.hint")}` : ""));
     }
@@ -594,7 +594,7 @@ export class HubScreen {
         el("div", { class: "grow" },
           plan.rent > 0 && el("div", { id: "go-rent", class: "warnText" }, `${t("need.rent")}　${plan.rentLent ? t("go.lent", { n: plan.rent }) : `${plan.rent}C`}`),
           el("div", { id: "go-total" }, t("go.total", { n: plan.total, left: hub.save.credits - plan.total })),
-          el("div", { class: "dim" }, t("go.body", { hp: tune.hpMax, stamina: tune.staminaMax, n: hub.save.pack.length, max: tune.bagSize, ammo: ammoAll(hub) }))),
+          el("div", { class: "dim" }, t("go.body", { hp: tune.hpMax, stamina: tune.staminaMax, n: hub.save.pack.length, max: tune.bagSize, ammo: ammoAll(hub) }), tune.defense > 0 && t("go.guard", { n: cutRate(tune.defense) }))),
         button(t("go.depart"), () => this.act.depart(plan, from?.id ?? ""), "btn-depart", "main")));
     if (pick) {
       pick.setAttribute("role", "group");

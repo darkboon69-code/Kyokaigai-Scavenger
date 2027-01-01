@@ -8,9 +8,9 @@ import tuning from "../../src/data/player.json";
 import type { AccData } from "../../src/core/accessory";
 import { withLevels } from "../../src/core/accessory";
 import type { Economy, GunDef } from "../../src/core/hub";
-import { FACILITIES, Hub } from "../../src/core/hub";
+import { FACILITIES, cutRate, Hub } from "../../src/core/hub";
 import { Rng } from "../../src/core/rng";
-import { newSave } from "../../src/core/save/schema";
+import { isSaveData, newSave } from "../../src/core/save/schema";
 import type { ItemDef } from "../../src/core/sim/loot";
 import type { MeleeDef } from "../../src/core/sim/world";
 import { rollTable } from "../../src/core/sim/loot";
@@ -268,6 +268,37 @@ describe("解析機", () => {
     const h = lab();
     expect(h.spare().some(([id]) => unknowns.includes(id))).toBe(false);
     expect(h.isMaterial("art_unknown_0")).toBe(false);
+  });
+});
+
+describe("防具", () => {
+  const rich = (): Hub => {
+    const h = make({ credits: 99999 });
+    for (const k of Object.keys(defs)) h.add(k, 99);
+    return h;
+  };
+  it("素材で補強作業服に仕立て直し、作業台の段階まで強化できる。受ける傷が減る", () => {
+    const h = rich(), well = { hungry: false, thirsty: false };
+    expect([h.armor.id, h.armorDefense(), h.tune(tuning, well).defense, h.tune(tuning, well).suitArt]).toEqual(["arm_0", 0, 0, "PL-A0"]);
+    expect([h.improveArmor(), h.armor.id, h.armor.level, h.tune(tuning, well).suitArt]).toEqual([true, "arm_1", 0, "PL-A1"]);
+    expect([h.armorDefense(), cutRate(h.armorDefense())]).toEqual([15, 13]);
+    expect([h.improveArmor(), h.improveArmor(), h.armorCapped, h.improveArmor()]).toEqual([true, true, true, false]);
+    h.save.facilities.fac_bench = 3;
+    expect([h.improveArmor(), h.improveArmor(), h.improveArmor(), h.improveArmor()]).toEqual([true, true, true, false]);
+    expect([h.armorDefense(), cutRate(h.armorDefense()), h.armorCost()]).toEqual([40, 29, null]);
+    expect(isSaveData(h.save)).toBe(true);
+  });
+  it("費用が足りなければ何も変わらない。材料はまとめ売りに入らない", () => {
+    const h = make({ credits: 10 });
+    expect([h.improveArmor(), h.armor.id, h.save.credits]).toEqual([false, "arm_0", 10]);
+    expect(h.needed("itm_cloth")).toBeGreaterThanOrEqual(4);
+  });
+  it("防具の守りは、アクセサリーの鉄板に足される", () => {
+    const h = rich(), well = { hungry: false, thirsty: false };
+    h.improveArmor();
+    const plain = h.tune(tuning, well).defense;
+    expect(h.wear("acc_plate")).toBe(true);
+    expect(h.tune(tuning, well).defense).toBeGreaterThan(plain);
   });
 });
 

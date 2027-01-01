@@ -171,6 +171,7 @@ for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {
   const parts = foes[id]?.ai === "truck" ? [0, 1, "wheel"] : [0, 1, 2, 3, 4, 5, 6, 7];
   for (const i of parts) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
 }
+for (const [id, a] of Object.entries(eco.armor)) need(`arm.${id}` in texts && `arm.${id}.note` in texts && hubFrames[`SUIT.${a.art}`] && (a.art === "PL-A0" || existsSync(`assets/${a.art}.webp`)) && (!a.next || eco.armor[a.next.def]), `economy.json: 防具 ${id} の文言か絵がありません`);
 for (const f of ["player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }

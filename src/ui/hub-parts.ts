@@ -1,5 +1,6 @@
 import atlas from "../../assets/hub.json";
 import type { Cost, Hub } from "../core/hub";
+import { cutRate } from "../core/hub";
 import { loadBitmap } from "../platform/assets";
 import { accNext } from "../core/accessory";
 import { accText, itemName } from "./bag-screen";
@@ -58,6 +59,17 @@ export function costLine(hub: Hub, cost: Cost | null, label: string, id: string,
       cost.credits > 0 && el("span", { class: hub.save.credits < cost.credits ? "short" : "" }, `${cost.credits}C`),
       ...Object.entries(cost.items).map(([k, n]) => el("span", { class: hub.count(k) < n ? "short" : "" }, itemIcon(k), `${itemName(k)} ${hub.count(k)}/${n}`))),
     blocked && el("span", { class: "dim" }, blocked), go);
+}
+
+/** 防具の行。今の服と、次に仕立てる服の費用 */
+export function armorLine(hub: Hub, done: () => void): HTMLElement {
+  const { id, level, def } = hub.armor, next = hub.nextArmor, cost = hub.armorCost(), now = cutRate(hub.armorDefense());
+  return el("div", { class: "line suit-line", id: "armor" }, picture(`SUIT.${def.art}`, "suit"), cost && next && el("span", { class: "dim" }, "→"), cost && next && picture(`SUIT.${hub.eco.armor[next]?.art}`, "suit"),
+    el("div", { class: "grow" },
+      el("b", { id: "armor-name" }, `${t(`arm.${id}` as TextKey)}${def.up.length ? ` +${level}` : ""}`), el("span", { class: "dim" }, `　${t(`arm.${id}.note` as TextKey)}`),
+      el("div", {}, cost ? t("arm.cutNow", { n: now, next: cutRate(hub.armorDefense(true)) }) : t("arm.cut", { n: now })),
+      cost ? costLine(hub, cost, next ? t("arm.make", { name: t(`arm.${next}` as TextKey) }) : t("arm.up"), "btn-armor", () => { if (hub.improveArmor()) done(); }, hub.armorCapped ? t("fac.capped") : null)
+        : el("div", { class: "dim" }, t("arm.max"))));
 }
 
 /** 弾を作る行。持っている銃の種類ごとに1行 */

@@ -361,6 +361,15 @@ function splitWaist(c, hip, hands, r) {
     for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) near += coat[Math.max(0, Math.min(c.h - 1, y + v)) * c.w + Math.max(0, Math.min(c.w - 1, x + u))];
     (near >= 12 ? low : up).px[(y * c.w + x) * 4 + 3] = 0;
   }
+  // 上着と似た色の膝当てが、上の側に小さく残るので、脚へ戻す
+  const seen = new Uint8Array(c.w * c.h), { w } = c;
+  for (let s = (Math.round(hip[1]) + 25) * w; s < seen.length; s++) {
+    if (seen[s] || up.px[s * 4 + 3] < 0.05) continue;
+    const part = [s];
+    seen[s] = 1;
+    for (const n of part) for (const m of [n - 1, n + 1, n - w, n + w, n - w - 1, n - w + 1, n + w - 1, n + w + 1]) if (m >= 0 && m < seen.length && !seen[m] && up.px[m * 4 + 3] >= 0.05) { seen[m] = 1; part.push(m); }
+    if (part.length < 1500) for (const n of part) { low.px[n * 4 + 3] = up.px[n * 4 + 3]; up.px[n * 4 + 3] = 0; }
+  }
   return [up, low];
 }
 for (const suit of Object.keys(recipe.suits)) for (const [sheet, m] of Object.entries(recipe.motion)) {
@@ -415,7 +424,82 @@ for (const [id, w] of Object.entries(recipe.weapons)) {
   frames.push({ name: id, img: render(img, w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D) });
 }
 
+// 上の段階の防具：ボロ作業服のコマを染め直し、肩当てと膝当てを重ねる。コマの名前と基準点は変えない
+/** 上着だけを染める。首巻き、肌、革は元の色に残す */
+function dye(img, { coat, gray }) {
+  const px = Buffer.from(img.px);
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, g, b] = px.subarray(i, i + 3);
+    if (!px[i + 3] || r < 40) continue;
+    const warm = Math.max(0, Math.min(1, ((r - b) / r - 0.46) / 0.1)), red = Math.max(0, Math.min(1, ((g - b) / (r - b || 1) - 0.16) / 0.1)), k = warm * red;
+    const v = r * 0.5 + g * 0.4 + b * 0.1;
+    [r, g, b].forEach((c, n) => { px[i + n] = Math.min(255, Math.round(c + ((v + (c - v) * (1 - gray)) * coat[n] * 1.12 - c) * k)); });
+  }
+  return { ...img, px };
+}
+/** 部品 part を、img の基準点から (x, y) の所へ、上へ deg 度傾けて重ねる */
+function stick(img, part, x, y, deg, dark) {
+  const add = render(part.cell, part.at, part.scale, deg, img.size, img.ax + x, img.ay + y), px = Buffer.from(img.px);
+  const pic = outline(add);
+  for (let i = 0; i < px.length; i += 4) if (pic.px[i + 3]) { px[i + 3] = 255; for (let n = 0; n < 3; n++) px[i + n] = Math.round(pic.px[i + n] * dark); }
+  return { ...img, px };
+}
+/** 膝の当て布（明るい茶色）のまん中。手で測った位置のずれを直す */
+function patch(img, x, y) {
+  let sx = 0, sy = 0, n = 0;
+  for (let v = -13; v <= 13; v++) for (let u = -13; u <= 13; u++) {
+    const i = ((Math.round(img.ay + y) + v) * img.size + Math.round(img.ax + x) + u) * 4, [r, g, b, a] = img.px.subarray(i, i + 4);
+    if (a && r > 118 && r - b > 35 && r - b < 75 && r - g < 48) { sx += u; sy += v; n++; }
+  }
+  return n > 30 ? [x + sx / n, y + sy / n] : [x, y];
+}
+const worn = {}, figures = [];
+for (const [suit, w] of Object.entries(recipe.wear)) {
+  const img = keyGreen(await load(w.parts.sheet)), cw = Math.floor(img.w / w.parts.cols);
+  const part = (p) => {
+    const cell = crop(img, p.cell * cw, 0, cw, img.h);
+    let x0 = cw, x1 = 0;
+    for (let i = 0; i < cell.px.length; i += 4) if (cell.px[i + 3] > 0.6) { const x = (i / 4) % cw; x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+    return { cell, at: middle(cell), scale: p.width / (x1 - x0 + 1) };
+  };
+  const shoulder = part(w.parts.shoulder), knee = part(w.parts.knee);
+  const runKnees = (name) => { // 走りの膝は、脚の計算から求める
+    const i = Number(name.slice(4)), { run: g } = recipe.suits[w.base], p = g.poses[i % g.poses.length], hy = g.ground - p.hip * g.unit, scale = K / g.unit;
+    return [legPoints(g.hipX - 6 * g.unit, hy, p.near, g), legPoints(g.hipX + 10 * g.unit, hy, p.far, g)].map(([a, b, c]) => {
+      const t = Math.atan2(b[1] - a[1], b[0] - a[0]), s = Math.atan2(c[1] - b[1], c[0] - b[0]), deg = 90 - ((t + s) / 2) * (180 / Math.PI), n = (-deg * Math.PI) / 180;
+      return [(b[0] - g.hipX + 20 * g.unit) * scale + Math.cos(n) * 8, (b[1] - g.ground) * scale + Math.sin(n) * 8, deg];
+    });
+  };
+  worn[suit] = frames.filter(({ name }) => name.startsWith(`${w.base}-`) && !/\.bag$|-MAG$/.test(name)).map(({ name, img: old }) => {
+    const id = name.slice(w.base.length + 1), at = w.shoulder[id], knees = id.startsWith("RUN") ? runKnees(id) : w.knee[id] ?? [];
+    let out = dye(old, w);
+    const spots = knees.map(([x, y, deg], n) => [...patch(old, x, y), deg, n]), swap = id.startsWith("RUN") && Number(id.slice(4)) >= recipe.suits[w.base].run.poses.length;
+    for (const [x, y, deg, n] of spots.reverse()) out = stick(out, knee, x, y, deg, (n === 1) !== swap ? 0.78 : 1); // 奥の膝から
+    if (at) out = stick(out, shoulder, ...at, 1);
+    return { name, img: out };
+  });
+}
+
+// 装備の画面に出す立ち姿：体、荷物、両腕を重ねる
+for (const [suit, list] of Object.entries({ "PL-A0": frames, ...worn })) {
+  const of = (id) => (list.find((f) => f.name === `PL-A0-${id}`) ?? frames.find((f) => f.name === `PL-A0-${id}`)).img, body = of("ACT.0");
+  const px = Buffer.alloc(body.px.length), { size: w } = body, top = Math.round(joints["PL-A0-ACT.0"].shoulder * D), far = recipe.suits["PL-A0"].farOffset * D;
+  for (const [id, dx, dy] of [["LOW.4", far, top], ["ACT.0.bag", 0, 0], ["ACT.0", 0, 0], ["LOW.0", 0, top]]) {
+    const p = of(id);
+    for (let y = 0; y < p.size; y++) for (let x = 0; x < p.size; x++) {
+      const i = (y * p.size + x) * 4, u = x - p.ax + body.ax + dx, v = y - p.ay + body.ay + dy;
+      if (p.px[i + 3] && u >= 0 && v >= 0 && u < w && v < w) p.px.copy(px, (v * w + u) * 4, i, i + 4);
+    }
+  }
+  figures.push({ name: `SUIT.${suit}`, img: { ...body, px } });
+}
+
 await mkdir("assets", { recursive: true });
+for (const [suit, list] of Object.entries(worn)) {
+  const a = pack(list, 2048);
+  await sharp(a.buf, { raw: { width: a.width, height: a.height, channels: 4 } }).webp({ quality: 88, alphaQuality: 100, effort: 6 }).toFile(`assets/${suit}.webp`);
+  await writeFile(`assets/${suit}.json`, JSON.stringify({ frames: a.frames }) + "\n");
+}
 const atlas = pack(frames, 2048);
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/player.webp");
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).png().toFile("out/atlas.png").catch(() => {});
@@ -575,6 +659,7 @@ for (const id of [...Object.keys(recipe.melee), ...Object.keys(recipe.weapons)])
     hub.push({ name: `BAG.${n}`, img: render(cell, middle(cell), (0.24 * 1536) / img.w, 0, 200, 100, 100, true) });
   }
 }
+hub.push(...figures);
 const hubAtlas = pack(hub, 2048);
 await sharp(hubAtlas.buf, { raw: { width: hubAtlas.width, height: hubAtlas.height, channels: 4 } }).webp({ quality: 86, alphaQuality: 95, effort: 6 }).toFile("assets/hub.webp");
 await writeFile("assets/hub.json", JSON.stringify({ scale: recipe.hub.scale, frames: hubAtlas.frames }) + "\n");

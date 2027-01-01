@@ -1,4 +1,4 @@
-"""FRG-SHW.md と AMMO.md と GRIP.md と ACCESSORY.md と LAB-STOVE.md と TWOHAND.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""SUIT.md と FRG-SHW.md と AMMO.md と GRIP.md と ACCESSORY.md と LAB-STOVE.md と TWOHAND.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import re
 import shutil
@@ -9,6 +9,8 @@ from PIL import Image
 OUT = Path("out/gemini-page")
 IMG = {
     "ST-00": ("assets-raw/ST-00.png", "絵柄の見本"),
+    "PL-A1-PRT-DRAFT": ("assets-raw/draft/PL-A1-PRT.png", "肩当てと膝当ての下書き"),
+    "SUIT-GUIDE": ("docs/gemini/guide/SUIT-GUIDE.png", "付けたところの見本"),
     "HB-FRG-DRAFT": ("assets-raw/draft/HB-FRG.png", "冷蔵庫の下書き"),
     "HB-SHW-DRAFT": ("assets-raw/draft/HB-SHW.png", "シャワーの下書き"),
     "AMMO-GUIDE": ("docs/gemini/guide/AMMO-GUIDE.png", "形と置き方の下書き"),
@@ -24,6 +26,7 @@ IMG = {
 HEAD = "assets-raw/ST-00.png"  # 見出しの背景
 # ID: (名前, 確かめるところ)
 INFO = {
+    "PL-A1-PRT": ("補強作業服の肩当てと膝当て", ["左に肩当て、右に膝当てが、1つずつある", "体や服、人が描かれていない", "くすんだ鉄の色で、白く光りすぎていない", "文字がなく、はしが切れていない", "背景が緑一色"]),
     "HB-FRG": ("冷蔵庫（4段階）", ["2列2行で、4つとも形がはっきり違う", "高さが、ひざ・腰・頭・頭の順になっている", "扉はすべて閉じている", "紙のメモや扉に文字がない", "足元の高さがそろい、背景が緑一色"]),
     "HB-SHW": ("シャワー（4段階）", ["2列2行で、4つとも形がはっきり違う", "水や湯気、人が描かれていない", "1つ目は木の枠で、すき間も緑一色", "4つ目は、湯沸かしがとなりに付いている", "足元の高さがそろい、背景が緑一色"]),
     "IC-AMM-SG": ("散弾のアイコン", ["赤い筒の散弾が、ちょうど2発ある", "先は平らに折りたたまれ、とがっていない", "下3分の1ほどが、古びた真鍮色", "文字や数字、銃、箱が描かれていない", "はしが切れておらず、背景が緑一色"]),
@@ -36,7 +39,8 @@ INFO = {
 }
 # 見本のほかに、自分で付ける画像
 ALSO = {}
-GROUPS = [("冷蔵庫とシャワー（受け取り済み）", "ゲームに入りました。", "HB-FRG|HB-SHW"),
+GROUPS = [("補強作業服の部品（1枚）", "この1枚だけで、走りも攻撃もすべての動きに付きます。", "PL-A1-PRT"),
+          ("冷蔵庫とシャワー（受け取り済み）", "ゲームに入りました。", "HB-FRG|HB-SHW"),
           ("散弾のアイコン（受け取り済み）", "ゲームに入りました。", "IC-AMM-SG"),
           ("ハンドガンの腕（受け取り済み）", "受け取りました。手の甲が見える腕に替えたので、いまは使わずに保管しています。", "PL-A0-GRP"),
           ("アクセサリー（受け取り済み）", "ゲームに入りました。", "IC-ITM-06"),
@@ -77,7 +81,7 @@ def card(id_, refs, ratio, text, first_open):
 
 
 jobs = {}
-for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", "\n\n".join(Path(f"docs/gemini/{f}.md").read_text() for f in ("FRG-SHW", "AMMO", "GRIP", "ACCESSORY", "LAB-STOVE", "TWOHAND")), re.S | re.M):
+for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", "\n\n".join(Path(f"docs/gemini/{f}.md").read_text() for f in ("SUIT", "FRG-SHW", "AMMO", "GRIP", "ACCESSORY", "LAB-STOVE", "TWOHAND")), re.S | re.M):
     if m[1] in INFO:
         jobs[m[1]] = ([k for k in IMG if f"`{k}`" in m[2]], m[3], m[4])
 assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
@@ -91,7 +95,7 @@ for title, note, pat in GROUPS:
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲームの拠点に置く冷蔵庫、シャワー、解析機、調理コンロ、散弾と未鑑定品とアクセサリーのアイコン、主人公がハンドガンを両手で握る腕の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が9枚分、手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲームの拠点に置く冷蔵庫、シャワー、解析機、調理コンロ、散弾と未鑑定品とアクセサリーのアイコン、主人公がハンドガンを両手で握る腕の補強作業服の肩当てと膝当ての素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が10枚分、手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -115,7 +119,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>いま頼む絵はありません。9枚すべて受け取りました。下は、描き直したくなったときのための控えです。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>いま頼む絵は、補強作業服の部品1枚です。その下は、受け取り済みの絵の控えです。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

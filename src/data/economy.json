@@ -87,6 +87,15 @@
       { "item": "itm_board", "n": 4, "w": 18 }, { "item": "itm_battery", "n": 8, "w": 8 },
       { "item": "use_medkit", "n": 3, "w": 14 }]
   },
+  "armor": {
+    "arm_0": { "art": "PL-A0", "defense": 0, "perLevel": 0, "up": [], "next": { "def": "arm_1", "cost": { "credits": 400, "items": { "itm_cloth": 4, "itm_screws": 3, "itm_chain": 1 } } } },
+    "arm_1": { "art": "PL-A1", "defense": 15, "perLevel": 5, "next": null, "up": [
+      { "credits": 150, "items": { "itm_cloth": 2 } },
+      { "credits": 260, "items": { "itm_umbrella": 1, "itm_screws": 1 } },
+      { "credits": 420, "items": { "itm_cloth": 2, "itm_chain": 1 } },
+      { "credits": 650, "items": { "itm_wrench": 1, "itm_screws": 3 } },
+      { "credits": 950, "items": { "itm_chain": 2, "itm_umbrella": 2 } }] }
+  },
   "weapon": { "powerPerLevel": 1, "next": [
     { "credits": 120, "items": { "itm_screws": 1 } },
     { "credits": 220, "items": { "itm_copper": 1, "itm_battery": 1 } },

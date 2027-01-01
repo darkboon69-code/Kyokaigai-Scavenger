@@ -3,6 +3,7 @@ import { Application, Container, Graphics, Mesh, MeshGeometry, Rectangle, Sprite
 import foeAtlas from "../../assets/foes.json";
 import iconAtlas from "../../assets/icons.json";
 import atlas from "../../assets/player.json";
+import suit1 from "../../assets/PL-A1.json";
 import manifest from "../data/assets.json";
 import type { World } from "../core/sim/world";
 import { JET_SEC, turnUp } from "../core/sim/world";
@@ -27,6 +28,8 @@ import { swingFrame } from "./swing";
 
 type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
 const FRAMES = atlas.frames as unknown as Record<string, Frame>;
+/** 上の段階の防具の絵。コマの名前は最初の服と同じで、ない物（荷物や弾倉）は最初の服の絵を使う */
+const WORN: Record<string, Record<string, Frame>> = { "PL-A1": suit1.frames as unknown as Record<string, Frame> };
 /** 近接の絵1コマの、腰、武器を握る位置、武器の角度（足元が原点） */
 interface Grip { hip: Point; grip: Point; angle: number }
 const MOTIONS = atlas.motions as unknown as Record<string, Grip[]>;
@@ -71,6 +74,9 @@ const bagPose = (name: string): [number, number, number] => (atlas.bags as unkno
 export class GameView {
   private readonly app = new Application();
   private readonly textures = new Map<string, Texture>();
+  private readonly worn = new Map<string, Map<string, Texture>>();
+  /** 着ている防具の絵 */
+  private suit = "";
   private readonly stage = new Stage();
   private readonly world = new Container();
   private readonly hero = new Container();
@@ -116,6 +122,13 @@ export class GameView {
       for (const [name, [x, y, w, h]] of Object.entries(FRAMES))
         this.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
     }
+    for (const [suit, frames] of Object.entries(WORN)) {
+      const image = await loadBitmap(`${suit}.webp`);
+      if (!image) { this.missing.add(suit); continue; }
+      const source = Texture.from(image).source;
+      source.scaleMode = "linear";
+      this.worn.set(suit, new Map(Object.entries(frames).map(([name, [x, y, w, h]]) => [name, new Texture({ source, frame: new Rectangle(x, y, w, h) })])));
+    }
     const foes = await loadBitmap("foes.webp");
     if (foes) {
       const source = Texture.from(foes).source;
@@ -153,9 +166,14 @@ export class GameView {
     this.hero.addChild(...Object.values(rest), this.held, near, nearHand, nearFore, legs, this.upper, this.trail);
   }
 
+  /** 着ている服のコマの位置 */
+  private frame(name: string): Frame | undefined {
+    return (this.worn.has(this.suit) && WORN[this.suit]?.[name]) || FRAMES[name];
+  }
+
   /** 素材がなければ、同じ大きさの仮図形にIDを書いて返す */
   private texture(id: string): Texture {
-    const hit = this.textures.get(id);
+    const hit = this.worn.get(this.suit)?.get(id) ?? this.textures.get(id);
     if (hit) return hit;
     this.missing.add(id);
     const [w, h] = SIZES.get(id) ?? [TILE, TILE];
@@ -253,7 +271,7 @@ export class GameView {
 
   /** 絵の基準点が to に来るように、上へ deg 度傾けて置く */
   private put(sprite: Sprite, name: string, to: Point, deg: number): void {
-    const f = FRAMES[name];
+    const f = this.frame(name);
     const d = f ? atlas.density : 1;
     sprite.texture = this.texture(name);
     sprite.pivot.set(f?.[4] ?? 0, f?.[5] ?? 0);
@@ -288,8 +306,8 @@ export class GameView {
 
   private bend(mesh: Mesh, name: string, joint: Joint | undefined, lean: number): void {
     const tex = this.texture(name);
-    const [, , w, h, ax, ay] = FRAMES[name] ?? [0, 0, tex.width, tex.height, tex.width / 2, tex.height];
-    const d = FRAMES[name] ? atlas.density : 1;
+    const [, , w, h, ax, ay] = this.frame(name) ?? [0, 0, tex.width, tex.height, tex.width / 2, tex.height];
+    const d = this.frame(name) ? atlas.density : 1;
     mesh.texture = tex;
     const buffer = mesh.geometry.getBuffer("aPosition");
     for (let i = 0; i < GRID_X * GRID_Y; i++) {
@@ -302,6 +320,7 @@ export class GameView {
   private drawHero(world: World, x: number, y: number): void {
     const p = world.player;
     const suit = atlas.suits[SUIT];
+    this.suit = world.tune.suitArt ?? SUIT;
     const art = world.tune.gunArt ?? PISTOL, weapon: Weapon = WEAPONS[art] ?? (WEAPONS[PISTOL] as Weapon);
     const pose = choosePose(world, suit.runMs);
     const { far, body, mag, gun, near } = this.parts;
@@ -497,9 +516,9 @@ export class GameView {
   /** 体の絵の、腰から下だけ */
   private legsOf(name: string, hipY: number): void {
     const { legs } = this.melee;
-    const [x, y, w, h, ax, ay] = FRAMES[name] ?? [0, 0, 1, 1, 0, 0];
+    const [x, y, w, h, ax, ay] = this.frame(name) ?? [0, 0, 1, 1, 0, 0];
     const cut = Math.max(0, Math.min(h - 1, Math.round(ay + (hipY - 3) * atlas.density)));
-    const id = `${name}/legs`;
+    const id = `${this.suit}/${name}/legs`;
     let tex = this.textures.get(id);
     if (!tex) this.textures.set(id, tex = new Texture({ source: this.texture(name).source, frame: new Rectangle(x, y + cut, w, h - cut) }));
     legs.texture = tex;

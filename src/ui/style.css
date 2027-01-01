@@ -237,3 +237,9 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .quest .icon { flex: none; }
 @media (max-width: 700px) { .quest { font-size: 13px; } .quest button { padding-inline: 10px; font-size: 14px; } }
 .map .goal { fill: #8fc4e8; } .dot.goal { background: #8fc4e8; }
+.suit { height: 84px; width: auto; flex: none; }
+.suit-line { align-items: center; }
+@media (max-width: 700px) { .suit { height: 64px; } .suit-line { font-size: 13px; } }
+.suit-line .costs { gap: 2px 10px; font-size: 12px; }
+.suit-line .costs canvas { height: 18px; width: auto; }
+@media (max-width: 700px) { .suit-line .buy { gap: 6px; } .suit-line .buy button { padding: 0 10px; } }

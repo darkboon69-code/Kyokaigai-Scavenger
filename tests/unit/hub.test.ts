@@ -271,6 +271,49 @@ describe("解析機", () => {
   });
 });
 
+describe("冷蔵庫とシャワー", () => {
+  const fry = (h: Hub) => h.eco.recipes.find((r) => r.id === "meal_fry") ?? h.eco.recipes[0]!;
+  it("食べる料理を1回作ると、空きの分まで作り置きが入り、次の日の食料代と効き目になる", () => {
+    const h = make({ supplies: { food: 1, water: 0 } });
+    h.save.facilities.fac_fridge = 2;
+    expect([h.cook(fry(h)), h.save.fridge]).toEqual([true, ["meal_fry", "meal_fry"]]);
+    h.settle(h.plan());
+    expect([h.save.fridge.length, h.save.meal]).toEqual([2, ""]);
+    h.save.day++;
+    const p = h.plan();
+    expect([p.lines[0]?.pay, p.lines[0]?.cost]).toEqual(["fridge", 0]);
+    expect(h.settle(p)).toMatchObject({ hungry: false, meal: "meal_fry" });
+    expect(h.save.fridge).toEqual(["meal_fry"]);
+  });
+  it("作り置きを選ばなければ減らない。先に食べておくこともでき、1日1食まで", () => {
+    const h = make();
+    h.save.facilities.fac_fridge = 2;
+    h.save.fridge = ["meal_fry", "meal_set"];
+    h.settle(h.plan({ food: "buy" }));
+    expect(h.save.fridge).toHaveLength(2);
+    expect([h.eatLeftover("meal_set"), h.eatLeftover("meal_fry"), h.save.meal, h.save.fridge]).toEqual([true, false, "meal_set", ["meal_fry"]]);
+    expect(h.plan().lines[0]?.options).toEqual(["meal"]);
+  });
+  it("電気が止まっている間は使えないが、中身は残る。冷蔵庫がなければ作り置きはできない", () => {
+    const h = make({ supplies: { food: 2, water: 0 }, arrears: { power: true } });
+    h.save.facilities.fac_fridge = 1;
+    h.save.fridge = ["meal_set"];
+    expect([h.leftovers(), h.eatLeftover("meal_set"), h.plan().lines[0]?.pay]).toEqual([[], false, "stock"]);
+    expect([h.cook(fry(h)), h.save.fridge]).toEqual([true, ["meal_set"]]);
+    h.save.arrears.power = false;
+    expect(h.leftovers()).toEqual(["meal_set"]);
+    const none = make({ supplies: { food: 1, water: 0 } });
+    expect([none.cook(fry(none)), none.save.fridge]).toEqual([true, []]);
+  });
+  it("シャワーはスタミナを上げる。電気を止めて出撃すると効かない", () => {
+    const h = make(), well = { hungry: false, thirsty: false };
+    h.save.facilities.fac_shower = 2;
+    expect([h.tune(tuning, well).staminaMax, h.tune(tuning, { ...well, dark: true }).staminaMax]).toEqual([120, 100]);
+    h.settle(h.plan({ power: "free" }));
+    expect([h.tune(tuning, well).staminaMax, h.tune(tuning, { ...well, dark: false }).staminaMax]).toEqual([100, 120]);
+  });
+});
+
 describe("調理コンロ", () => {
   const recipe = (h: Hub, id: string) => h.eco.recipes.find((r) => r.id === id) ?? h.eco.recipes[0]!;
   it("最初から2種類作れ、段階ごとに増える。まだ知らない料理は作れない", () => {

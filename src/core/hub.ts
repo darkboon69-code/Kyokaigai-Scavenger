@@ -10,7 +10,7 @@ import type { ItemDef } from "./sim/loot";
 import type { MeleeDef, PlayerTuning, Rounds } from "./sim/world";
 
 export interface Cost { credits: number; items: Record<string, number> }
-export type FacilityId = "fac_bench" | "fac_bed" | "fac_pc" | "fac_locker" | "fac_stove" | "fac_lab";
+export type FacilityId = "fac_bench" | "fac_bed" | "fac_pc" | "fac_locker" | "fac_stove" | "fac_lab" | "fac_fridge" | "fac_shower";
 /** 料理の効き目。次の出撃だけ続く */
 export interface Boost { hp?: number; stamina?: number; /** 攻撃力の上乗せの割合 */ power?: number }
 /** 作れる料理。makes は持ち歩く品、boost は出撃前に食べるもの */
@@ -18,7 +18,7 @@ export interface Recipe { id: string; icon: string; needs: Record<string, number
 /** 解析の結果の1つ。w は出やすさ */
 export interface Finding { item: string; n: number; w: number }
 /** 出撃中の体の調子 */
-export interface Body { hungry: boolean; thirsty: boolean; /** 食べた料理。なければ空 */ meal?: string }
+export interface Body { hungry: boolean; thirsty: boolean; /** 食べた料理。なければ空 */ meal?: string; /** 電気を止めて出撃するか。なければ今の電気のとおり */ dark?: boolean }
 export interface Economy {
   upkeep: { food: number; water: number; power: number; rent: number; rentDays: number };
   penalty: { hungryHp: number; thirstyStamina: number };
@@ -55,10 +55,10 @@ export interface GunDef {
   tune: Pick<PlayerTuning, "cal" | "power" | "fireRate" | "magazine" | "reloadSec" | "bulletRange" | "muzzleReach" | "muzzleRise"> & Partial<PlayerTuning>;
 }
 
-export const FACILITIES: FacilityId[] = ["fac_bench", "fac_bed", "fac_pc", "fac_locker", "fac_stove", "fac_lab"];
+export const FACILITIES: FacilityId[] = ["fac_bench", "fac_bed", "fac_pc", "fac_locker", "fac_stove", "fac_lab", "fac_fridge", "fac_shower"];
 
 export type Need = "food" | "water" | "power";
-export type Pay = "stock" | "buy" | "free" | "meal";
+export type Pay = "stock" | "buy" | "free" | "meal" | "fridge";
 export interface Line { need: Need; pay: Pay; cost: number; options: Pay[] }
 export interface Plan { lines: Line[]; rent: number; rentLent: boolean; total: number }
 
@@ -541,7 +541,30 @@ export class Hub {
       if (kind) this.save.supplies[kind] -= n - own;
     }
     if (r.makes) this.add(r.makes.item, r.makes.n);
-    if (r.boost) this.save.meal = r.id;
+    if (r.boost) {
+      this.save.meal = r.id;
+      for (let i = this.leftovers().length; i < this.fridgeRoom; i++) this.save.fridge.push(r.id);
+    }
+    return true;
+  }
+
+  // ---- 冷蔵庫 ----
+
+  /** 作り置きが入る数。電気が止まっている間は使えない */
+  get fridgeRoom(): number {
+    return this.save.arrears.power ? 0 : this.effect("fac_fridge");
+  }
+
+  /** いま食べられる作り置き。知らない料理は出さない */
+  leftovers(): string[] {
+    return this.fridgeRoom ? this.save.fridge.filter((id) => this.eco.recipes.some((r) => r.id === id && r.boost)) : [];
+  }
+
+  /** 作り置きを今日の食事にする */
+  eatLeftover(id: string): boolean {
+    if (this.save.meal || !this.leftovers().includes(id)) return false;
+    this.save.fridge.splice(this.save.fridge.indexOf(id), 1);
+    this.save.meal = id;
     return true;
   }
 
@@ -555,6 +578,7 @@ export class Hub {
       if (need === "food" && save.meal) return { need, pay: "meal", cost: 0, options: ["meal"] }; // 料理がその日の食事になる
       const cost = eco.upkeep[need];
       const options: Pay[] = [];
+      if (need === "food" && this.leftovers().length) options.push("fridge");
       if (need !== "power" && save.supplies[need] > 0) options.push("stock");
       if (left >= cost) options.push("buy");
       options.push("free");
@@ -569,10 +593,12 @@ export class Hub {
   }
 
   /** 支払いを済ませ、この出撃での不調を返す */
-  settle(plan: Plan): Required<Body> {
-    const { save } = this, { meal } = save;
+  settle(plan: Plan): Required<Omit<Body, "dark">> {
+    const { save } = this;
     const by = (need: Need): Pay => plan.lines.find((l) => l.need === need)?.pay ?? "free";
     save.credits -= plan.total;
+    if (by("food") === "fridge") this.eatLeftover(this.leftovers()[0] ?? "");
+    const { meal } = save;
     if (by("food") === "stock") save.supplies.food--;
     if (by("water") === "stock") save.supplies.water--;
     save.arrears.power = by("power") === "free";
@@ -590,13 +616,14 @@ export class Hub {
     const best = Math.max(this.weaponLevel, ...this.owned().map(([k]) => save.gear[k]?.level ?? 0));
     const base = applyAccessories(applyAffixes({ ...raw, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * lift(best) }, this.affixes(key)), this.eco.accessories, this.worn());
     const meal = this.eco.recipes.find((r) => r.id === state?.meal)?.boost ?? {}, strong = 1 + (meal.power ?? 0);
+    const wash = state?.dark ?? save.arrears.power ? 0 : this.effect("fac_shower");
     const hp = base.hpMax + this.effect("fac_bed") + (meal.hp ?? 0);
     return {
       ...base,
       power: base.power * strong,
       basePower: (base.basePower ?? base.power) * strong,
       hpMax: Math.round(hp * (state?.hungry ? 1 - penalty.hungryHp : 1)),
-      staminaMax: Math.round((base.staminaMax + (meal.stamina ?? 0)) * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
+      staminaMax: Math.round((base.staminaMax + wash + (meal.stamina ?? 0)) * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
       bagSize: this.bagSize(base.bagSize),
       bagLevel: this.save.equipment.bag,
       ammoMax: Object.fromEntries(Object.keys(this.eco.ammo).map((cal) => [cal, this.ammoMax(cal)])),

@@ -33,7 +33,7 @@
       {"near": [236, 278], "far": [283, 278], "angle": 3, "hip": [160.0, 304.9]}
     ] }
   },
-  "hub": { "scale": 0.72, "facilities": ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "HB-STV", "HB-ANL"], "people": ["NP-SIS"] },
+  "hub": { "scale": 0.72, "facilities": ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "HB-STV", "HB-ANL", "HB-FRG", "HB-SHW"], "people": ["NP-SIS"] },
   "back": {
     "BG-R1-FAR": { "haze": 0.42, "saturation": 0.7 },
     "BG-R1-MID": { "haze": 0.4, "saturation": 0.65, "key": true },

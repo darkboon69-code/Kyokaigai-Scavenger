@@ -1,5 +1,5 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export interface Affix { id: string; value: number }
 /** 再構築の結果。等級と特性 */
@@ -34,6 +34,8 @@ export interface SaveData {
   pack: string[];
   /** 作って、まだ出撃していない料理。なければ空 */
   meal: string;
+  /** 冷蔵庫の作り置き。料理のIDが古い順に並ぶ */
+  fridge: string[];
   /** 解析機を最後に使った日と、その日の回数 */
   lab: { day: number; used: number };
   accessorySlots: number;
@@ -69,9 +71,10 @@ export function newSave(seed: number): SaveData {
     storage: { stacks: {}, gear: [] },
     pack: [],
     meal: "",
+    fridge: [],
     lab: { day: 0, used: 0 },
     accessorySlots: 1,
-    facilities: { fac_bench: 0, fac_bed: 0, fac_pc: 0, fac_locker: 0, fac_stove: 0, fac_lab: 0 },
+    facilities: { fac_bench: 0, fac_bed: 0, fac_pc: 0, fac_locker: 0, fac_stove: 0, fac_lab: 0, fac_fridge: 0, fac_shower: 0 },
     goods: [], skills: [], keyItems: [], blueprints: [],
     world: { gates: [], camps: {}, bosses: [], visitedRooms: [], flags: {}, bestDepth: 0 },
     quests: { active: [], done: [] },
@@ -104,7 +107,7 @@ export function isSaveData(v: unknown): v is SaveData {
   if (!(eq.accessories as unknown[]).every((id) => id === null || typeof id === "string")) return false;
   if (!Object.values(v.ammo as object).every((n) => Number.isInteger(n) && n >= 0) || !(v.melees as unknown[]).includes((eq as { melee: string }).melee)) return false;
   const texts = (list: unknown): boolean => Array.isArray(list) && list.every((id) => typeof id === "string");
-  if (!texts(v.skills) || !texts(v.blueprints) || !Object.values((v.world as SaveData["world"]).camps).every((c) => sameShape(c, { slots: 0, items: [] }) && texts(c.items))) return false;
+  if (!texts(v.skills) || !texts(v.fridge) || !texts(v.blueprints) || !Object.values((v.world as SaveData["world"]).camps).every((c) => sameShape(c, { slots: 0, items: [] }) && texts(c.items))) return false;
   const { active, done } = v.quests as SaveData["quests"];
   if (!texts(done) || !active.every((q) => sameShape(q, { id: "", progress: 0, dueDay: 0 }))) return false;
   if (!(v.pack as unknown[]).every((id) => typeof id === "string")) return false;

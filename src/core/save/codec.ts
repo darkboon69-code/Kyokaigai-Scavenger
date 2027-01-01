@@ -72,6 +72,11 @@ export const MIGRATIONS: Record<number, Migration> = {
     const data = d as { ammo: number; gear: Record<string, { def: string }> };
     return { ...data, ammo: { hg: data.ammo, sg: Object.values(data.gear).some((g) => g.def === "wpn_sg_1") ? 15 : 0 } };
   },
+  // 12版：冷蔵庫とシャワー
+  11: (d) => {
+    const data = d as { facilities: object };
+    return { ...data, fridge: [], facilities: { ...data.facilities, fac_fridge: 0, fac_shower: 0 } };
+  },
 };
 
 /** FNV-1a（32bit）。破損の検出だけが目的 */

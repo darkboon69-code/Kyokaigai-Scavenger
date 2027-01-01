@@ -139,7 +139,7 @@ for (const [id, q] of Object.entries(quests.list)) {
   need(!q.room || region.rooms.some((r) => r.id === q.room), `quests.json: ${id} の部屋がありません`);
 }
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);
-for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "HB-STV", "HB-ANL", "NP-SIS"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
+for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "HB-STV", "HB-ANL", "HB-FRG", "HB-SHW", "NP-SIS"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
 
 // 音：出来事に割り当てた音がすべてあるか。世界が出す出来事に、割り当て漏れがないか
 const sounds = Object.keys(json("assets/sounds.json"));

@@ -83,9 +83,9 @@ describe("再構築の手順", () => {
     expect(r.ok && r.data.gear.g1).toEqual(h.gun);
   });
   it("余りで埋めるときは、強化の材料を残して安い物から入れる", () => {
-    const h = make({ itm_can: 2, itm_umbrella: 1, rel_camera: 1 });
+    const h = make({ itm_can: 2, itm_purse: 1, rel_camera: 1 });
     h.add("itm_screws", h.needed("itm_screws"));
-    expect(h.fillCheap(["rel_camera"])).toEqual(["rel_camera", "itm_can", "itm_can", "itm_umbrella"]);
+    expect(h.fillCheap(["rel_camera"])).toEqual(["rel_camera", "itm_can", "itm_can", "itm_purse"]);
   });
   it("壊れた特性のセーブは受け付けない", () => {
     const d = newSave(1);

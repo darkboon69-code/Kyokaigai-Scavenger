@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
+interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -648,6 +648,59 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
   });
 }
 
+test("設備の段階が上がっても、札が上の帯に隠れず、どうしも重ならない", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  for (const stage of [0, 1, 2, 3]) {
+    await seed(page, (d) => { // 強化できる印が付いた、いちばん幅の広い札で確かめる
+      d.credits = 99999;
+      for (const id of Object.keys(d.facilities)) d.facilities[id] = stage;
+      for (const id of ["itm_screws", "itm_wrench", "itm_copper", "itm_chain", "itm_battery", "itm_board", "itm_cloth", "itm_faucet", "itm_umbrella", "itm_clock", "itm_lcd", "itm_cord", "itm_bulb"]) d.storage.stacks[id] = 20;
+    });
+    await page.locator("#btn-start").click();
+    const found = await page.evaluate(() => {
+      const box = (e: Element): DOMRect => e.getBoundingClientRect(), tags = [...document.querySelectorAll(".hub-tag")].map(box);
+      const top = Math.max(...[...document.querySelectorAll(".hub-top")].map((e) => box(e).bottom));
+      const hit = tags.some((a, i) => tags.slice(i + 1).some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+      return { n: tags.length, hit, clear: Math.min(...tags.map((r) => r.top)) >= top, inside: tags.every((r) => r.left >= 0 && r.right <= innerWidth) };
+    });
+    expect(found, `段階${stage}`).toEqual({ n: 8, hit: false, clear: true, inside: true });
+  }
+});
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`冷蔵庫の作り置きとシャワーが、次の出撃に効く（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => { d.credits = 2000; d.supplies = { food: 1, water: 1 }; d.storage.stacks = { itm_battery: 2, itm_copper: 1, itm_cord: 1 }; d.facilities.fac_shower = 1; });
+    await page.locator("#btn-start").click();
+    await page.locator("#hub-fac_fridge").click();
+    await page.locator("#btn-upgrade").click();
+    await expect(page.locator("#fridge-now")).toContainText("0/1食");
+    await page.locator("#btn-back").click();
+    await page.locator("#hub-fac_stove").click();
+    await page.locator("#btn-cook-meal_fry").click();
+    await expect(page.locator("#fac-result")).toContainText("作り置き1食");
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-go").click();
+    await page.locator("#btn-depart").click();
+    await expect.poll(async () => (await state(page)).mode).toBe("play");
+    expect(await state(page)).toMatchObject({ ate: "meal_fry", fridge: ["meal_fry"], staminaMax: 110, hpMax: 110 });
+
+    // 次の日は、作り置きが食事になる。電気を止めるとシャワーは効かない
+    await seed(page, (d) => { d.day = 2; d.facilities.fac_fridge = 1; d.facilities.fac_shower = 1; d.fridge = ["meal_fry"]; });
+    await page.locator("#btn-start").click();
+    await page.locator("#hub-fac_shower").click();
+    await expect(page.locator("#shower-now")).toContainText("スタミナ +10");
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-go").click();
+    await expect(page.locator("#pay-food-fridge")).toHaveAttribute("aria-pressed", "true");
+    for (const id of ["pay-food-free", "pay-power-free", "btn-back", "btn-depart"]) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#pay-power-free").click();
+    await page.locator("#btn-depart").click();
+    await expect.poll(async () => (await state(page)).mode).toBe("play");
+    expect(await state(page)).toMatchObject({ ate: "meal_fry", fridge: [], staminaMax: 100, hpMax: 110 });
+  });
+}
+
 for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] as const) {
   test(`拠点のボタンがすべて画面に収まり、押せる（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -658,8 +711,8 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     });
     await page.locator("#btn-start").click();
     const seen = async (...ids: string[]): Promise<void> => { for (const id of ids) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 }); };
-    await seen("hub-fac_bed", "hub-fac_bench", "hub-fac_pc", "hub-fac_locker", "hub-fac_stove", "hub-fac_lab", "btn-shop", "btn-quest", "btn-wear", "btn-store", "btn-go", "btn-title");
-    for (const id of ["fac_bed", "fac_bench", "fac_pc", "fac_locker", "fac_stove", "fac_lab"]) {
+    await seen("hub-fac_bed", "hub-fac_bench", "hub-fac_pc", "hub-fac_locker", "hub-fac_stove", "hub-fac_lab", "hub-fac_fridge", "hub-fac_shower", "btn-shop", "btn-quest", "btn-wear", "btn-store", "btn-go", "btn-title");
+    for (const id of ["fac_bed", "fac_bench", "fac_pc", "fac_locker", "fac_stove", "fac_lab", "fac_fridge", "fac_shower"]) {
       await page.locator(`#hub-${id}`).click(); // 札どうしが重なっていると、別の画面が開く
       await seen("btn-upgrade", "btn-back");
       if (id === "fac_bench") {

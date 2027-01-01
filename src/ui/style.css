@@ -145,8 +145,9 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .slots.most .slot { width: 41px; height: 41px; }
 .slots.most .slot .icon { width: 34px; height: 34px; }
 @media (max-height: 340px) {
-  .pays { flex-wrap: nowrap; }
-  .pays button { min-height: 38px; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
+  .pays { flex-wrap: wrap; gap: 2px 8px; }
+  .hub-tag { padding-inline: 6px; font-size: 12px; }
+  .pays button { min-height: 37px; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
   .line { padding: 2px 0; gap: 8px; }
   .hub-panel { padding: 5px 12px; }
   .hub-panel .head button { min-height: 38px; }

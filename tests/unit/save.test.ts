@@ -74,6 +74,12 @@ describe("セーブの形式", () => {
     const r = decode(JSON.stringify({ format: "kyokaigai-save", version: 9, ...meta, checksum: checksum(JSON.stringify(data)), data }));
     expect(r.ok && [r.data.credits, r.data.facilities.fac_bed, r.data.facilities.fac_lab, r.data.run?.bag, r.data.run?.meal]).toEqual([777, 2, 0, ["itm_can"], ""]);
   });
+  it("11版のデータには、冷蔵庫とシャワーを足す", () => {
+    const { fridge: _f, ...old } = newSave(1), { fac_fridge: _a, fac_shower: _b, ...facilities } = old.facilities;
+    const data = { ...old, facilities, credits: 777 };
+    const r = decode(JSON.stringify({ format: "kyokaigai-save", version: 11, ...meta, checksum: checksum(JSON.stringify(data)), data }));
+    expect(r.ok && r.data).toEqual({ ...newSave(1), credits: 777 });
+  });
   it("10版の共通の弾は拳銃弾になり、散弾銃を持っていれば散弾も付く", () => {
     const sg = { def: "wpn_sg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null };
     const up = (gear: object): unknown => {

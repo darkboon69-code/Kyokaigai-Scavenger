@@ -9,9 +9,10 @@ import type { LootData } from "../../src/core/sim/loot";
 import { makeDrop } from "../../src/core/sim/loot";
 import type { RoomData } from "../../src/core/sim/tilemap";
 import { TileMap } from "../../src/core/sim/tilemap";
-import { NO_INPUT, World } from "../../src/core/sim/world";
+import { NO_INPUT, World, turnUp } from "../../src/core/sim/world";
 import { Rng } from "../../src/core/rng";
-import { carryPose, longTurn, pickFrame, raised, searchFrame, stride } from "../../src/render/carry";
+import { solveArm, tuckGun } from "../../src/render/arms";
+import { carrySway, pickFrame, raised, searchFrame, stride } from "../../src/render/carry";
 import { choosePose } from "../../src/render/pose";
 
 const DT = 1 / 60, ms = atlas.suits["PL-A0"].runMs;
@@ -36,26 +37,34 @@ describe("銃を下ろして持つ", () => {
     run(w, 20);
     expect(raised(w.player.readyTime)).toBe(0);
   });
-  it("走ると、両手で持ったまま沈む、引き寄せる、浮くをくり返す", () => {
-    const w = make(), { poses } = atlas.suits["PL-A0"].two;
-    expect([stride(w, ms), carryPose(null, poses)]).toEqual([null, { cell: 0, turn: 0, hold: -36 }]);
-    const cells: number[] = [], holds: number[] = [];
+  it("走ると、両手で持ったまま沈む、引き寄せる、浮くをくり返し、銃は跳ねない", () => {
+    const w = make();
+    expect([stride(w, ms), carrySway(null)]).toEqual([null, [0, 0, 0]]);
+    let last: number[] | null = null;
+    const turns: number[] = [];
     for (let i = 0; i < 90; i++) {
       run(w, 1, { x: 1 });
       const s = stride(w, ms);
       if (s === null) continue;
-      const a = carryPose(s, poses);
-      if (cells.at(-1) !== a.cell) cells.push(a.cell);
-      holds.push(a.hold);
-      expect(Math.abs(a.turn)).toBeLessThan(10); // 絵の差は小さく、回してつなげる
-      expect(Math.abs(longTurn(s, poses))).toBeLessThan(10);
+      const a = carrySway(s);
+      if (last) for (const [k, v] of a.entries()) expect(Math.abs(v - (last[k] ?? 0))).toBeLessThan(5);
+      turns.push((last = a)[2]);
     }
-    expect(new Set(cells)).toEqual(new Set([1, 2, 3]));
-    for (const [i, c] of cells.entries()) if (i > 0) expect(c).toBe(((cells[i - 1] ?? 0) % 3) + 1);
-    for (const [i, h] of holds.entries()) if (i > 0) expect(Math.abs(h - (holds[i - 1] ?? 0))).toBeLessThan(5); // 銃が跳ねない（計算上の最大は1コマ4.8度）
+    expect([Math.min(...turns) < -3, Math.max(...turns) > 8]).toEqual([true, true]);
+  });
+  it.each(Object.entries(atlas.weapons))("%s は、どの向きでも両手が銃に届き、腕が伸びきらない", (_, g) => {
+    const { arms, farOffset } = atlas.suits["PL-A0"], poses: [number, number, number][] = [];
+    for (let deg = -80; deg <= 80; deg += 10) poses.push([...turnUp(g.aim[0] ?? 0, g.aim[1] ?? 0, deg), deg]);
+    for (let s = 0; s < 1; s += 0.05) { const [x, y, t] = carrySway(s).map((v) => v * g.sway) as [number, number, number]; poses.push([(g.low[0] ?? 0) + x, (g.low[1] ?? 0) + y, g.lowAngle + t]); }
+    for (const [gx, gy, deg] of poses) {
+      const [x, y] = tuckGun(arms.far, [farOffset, 0], [gx, gy], deg, g.support as [number, number]);
+      if (Math.abs(deg) <= 30) expect(Math.hypot(x - gx, y - gy)).toBeLessThan(5); // ふだんの向きでは、ほとんど引かない
+      const [sx, sy] = turnUp(g.support[0] ?? 0, g.support[1] ?? 0, deg);
+      for (const a of [solveArm(arms.near, [0, 0], [x, y], deg), solveArm(arms.far, [farOffset, 0], [x + sx, y + sy], deg)]) expect([deg, a.short < 1]).toEqual([deg, true]);
+    }
   });
   it("使う絵がすべて画像にある", () => {
-    for (const n of ["LOW.near", "LOW.far", ...[0, 1, 2, 3].flatMap((i) => [`TWO.${i}`, `TWO.${i}.far`, `TWO.${i}.fist`])]) expect(Object.keys(atlas.frames)).toContain(`PL-A0-${n}`);
+    for (const n of ["near", "far"].flatMap((s) => ["upper", "fore", "hand"].map((p) => `TWO.${s}.${p}`))) expect(Object.keys(atlas.frames)).toContain(`PL-A0-${n}`);
     for (let i = 0; i < 6; i++) for (const s of ["", ".bag", ".fist"]) expect(Object.keys(atlas.frames)).toContain(`PL-A0-PCK.${i}${s}`);
   });
 });

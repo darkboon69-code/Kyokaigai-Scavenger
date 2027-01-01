@@ -8,9 +8,6 @@ export function raised(readyTime: number): number {
   return Math.min(1, readyTime / LOWER_SEC);
 }
 
-export interface HandPose { /** 肩から見た、銃を握る手の位置 */ hand: number[]; /** 銃の角度 */ angle: number }
-export interface Carry { /** PL-A0-TWO のコマ */ cell: number; /** 腕を上へ回す角度 */ turn: number; /** 銃の角度 */ hold: number }
-
 /** 走りの片足分のどこか（0〜1、0で足が着く）。止まっているか空中なら null */
 export function stride(world: World, runMs: number[]): number | null {
   const p = world.player;
@@ -18,26 +15,16 @@ export function stride(world: World, runMs: number[]): number | null {
   return ((p.runTime * 2000) / runMs.reduce((a, b) => a + b, 0)) % 1;
 }
 
-/** 走りの3枚（沈む、引き寄せる、浮く）の中心になる時 */
-const BEATS: [at: number, cell: number][] = [[1 / 12, 1], [5 / 12, 2], [10 / 12, 3]];
-/** 手の向き。真下が0、前が90 */
-const swing = (p: HandPose | undefined): number => (Math.atan2(p?.hand[0] ?? 0, p?.hand[1] ?? 1) * 180) / Math.PI;
+/** 走りの3拍（沈む、引き寄せる、浮く）での、両手と銃のずれ：[時, 前へ, 下へ, 銃を上げる角度] */
+const BEATS: [at: number, x: number, y: number, turn: number][] = [[1 / 12, -1.5, 1.5, -4], [5 / 12, -2, -1, 2], [10 / 12, 3, -3.5, 10]];
 
-/** 下ろした銃を両手で持つ姿。近いほうの絵を選び、次の絵までの差は腕と銃を回してつなぐ */
-export function carryPose(at: number | null, poses: HandPose[]): Carry {
-  if (at === null) return { cell: 0, turn: 0, hold: poses[0]?.angle ?? 0 };
+/** 走りに合わせて、下ろした銃を両手ごと揺らす。次の拍までなめらかにつなぐ */
+export function carrySway(at: number | null): [x: number, y: number, turn: number] {
+  if (at === null) return [0, 0, 0];
   const i = (BEATS.filter(([t]) => t <= at).length + BEATS.length - 1) % BEATS.length;
-  const [t0, a] = BEATS[i] ?? [0, 1], [t1, b] = BEATS[(i + 1) % BEATS.length] ?? [0, 1];
-  const k = ((at - t0 + 1) % 1) / ((t1 - t0 + 1) % 1), ease = (1 - Math.cos(Math.PI * k)) / 2;
-  const mix = (x: number, y: number): number => x + (y - x) * ease, cell = k < 0.5 ? a : b;
-  return { cell, turn: mix(swing(poses[a]), swing(poses[b])) - swing(poses[cell]), hold: mix(poses[a]?.angle ?? 0, poses[b]?.angle ?? 0) };
-}
-
-/** 長い銃の揺れ。拳銃と同じ拍で、小さく上下させる */
-export function longTurn(at: number | null, poses: HandPose[]): number {
-  if (at === null) return 0;
-  const { cell, turn } = carryPose(at, poses);
-  return (swing(poses[cell]) + turn - swing(poses[0])) * 0.5;
+  const a = BEATS[i] ?? [0, 0, 0, 0], b = BEATS[(i + 1) % BEATS.length] ?? a;
+  const k = ((at - a[0] + 1) % 1) / ((b[0] - a[0] + 1) % 1), ease = (1 - Math.cos(Math.PI * k)) / 2;
+  return [a[1] + (b[1] - a[1]) * ease, a[2] + (b[2] - a[2]) * ease, a[3] + (b[3] - a[3]) * ease];
 }
 
 /** 拾う6コマの時間の割合：かがむ、手を伸ばす、つかむ、持ち上げる、荷物へ入れる、立ち直る */

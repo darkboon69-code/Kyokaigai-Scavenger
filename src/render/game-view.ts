@@ -17,7 +17,8 @@ import { FX_FRAMES, FxView } from "./fx-view";
 import { itemCell } from "../ui/icons";
 import { LAYERS, MARGIN, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
-import { carryPose, longTurn, pickFrame, raised, searchFrame, stride } from "./carry";
+import { solveArm, tuckGun } from "./arms";
+import { carrySway, pickFrame, raised, searchFrame, stride } from "./carry";
 import { choosePose } from "./pose";
 import { reloadPose } from "./reload";
 import { swingFrame } from "./swing";
@@ -31,10 +32,10 @@ const MOTIONS = atlas.motions as unknown as Record<string, Grip[]>;
 const HIP: Point = [7.4, 27.7];
 /** 滑る姿勢（ACT.6）の肩の位置 */
 const SLIDE_SHOULDER: Point = [-0.5, -38];
+/** 真上を狙うときに、銃を前へ出す長さ */
+const FACE_GAP = 15;
 /** 拾う動きの、銃を持つ手と品を持つ手（足元が原点） */
 const PICKS = atlas.picks as unknown as { gun: Point; item: Point }[];
-/** 長い銃を下ろして持つとき、先台へ届くように奥の腕を前へ出す長さ */
-const LONG_FAR: Point = [4, 3];
 const JOINTS = atlas.joints as unknown as Record<string, Joint>;
 /** 体の絵を曲げるための格子（頂点は100個まで） */
 const GRID_X = 6;
@@ -53,8 +54,8 @@ function gridGeometry(): MeshGeometry {
 }
 const SUIT = "PL-A0";
 const PISTOL = "W-HG-1";
-/** 銃の絵の設定。reach は奥の腕を前へ出す長さ、kick は反動で下がる長さ、mag は弾倉の位置（なければ弾倉を描かない） */
-interface Weapon { muzzle: Point; near: string; far: string; mag?: Point; reach: number; kick: number; flash: string }
+/** 銃の絵の設定。aim と low は構えたときと下ろしたときの肩から見た握りの位置、support は握りから見た奥の手の位置、sway は走りの揺れの大きさ、kick は反動で下がる長さ、mag は弾倉の位置（なければ弾倉を描かない） */
+interface Weapon { muzzle: Point; aim: Point; low: Point; lowAngle: number; support: Point; sway: number; mag?: Point; kick: number; flash: string }
 const WEAPONS = atlas.weapons as unknown as Record<string, Weapon>;
 const SIZES = new Map(manifest.map((a) => [a.id, a.size as [number, number]]));
 
@@ -77,7 +78,8 @@ export class GameView {
   /** 補助スラスター。リュックの底に付ける */
   private readonly jet = new Sprite();
   private readonly parts = {
-    far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), fist: new Sprite(), near: new Sprite(),
+    far: new Sprite(), farFore: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), farHand: new Sprite(),
+    near: new Sprite(), nearHand: new Sprite(), nearFore: new Sprite(),
   };
   /** 拾っている品 */
   private readonly held = new Sprite();
@@ -143,8 +145,8 @@ export class GameView {
     const { legs, bag, torso, gun, fists } = this.melee;
     this.hero.addChild(this.jet, this.bagArt, this.bagBase);
     this.upper.addChild(bag, torso, gun, fists);
-    const { near, ...rest } = this.parts;
-    this.hero.addChild(...Object.values(rest), this.held, near, legs, this.upper, this.trail);
+    const { near, nearHand, nearFore, ...rest } = this.parts;
+    this.hero.addChild(...Object.values(rest), this.held, near, nearHand, nearFore, legs, this.upper, this.trail);
   }
 
   /** 素材がなければ、同じ大きさの仮図形にIDを書いて返す */
@@ -298,8 +300,8 @@ export class GameView {
     const suit = atlas.suits[SUIT];
     const art = world.tune.gunArt ?? PISTOL, weapon: Weapon = WEAPONS[art] ?? (WEAPONS[PISTOL] as Weapon);
     const pose = choosePose(world, suit.runMs);
-    const { far, body, mag, gun, fist, near } = this.parts;
-    fist.visible = false;
+    const { far, body, mag, gun, near } = this.parts;
+    this.showArms(false, false);
     this.hero.position.set(x, y);
     this.hero.scale.x = p.facing;
     // 傷を受けた直後は点滅し、続けて当たらないことを示す
@@ -334,61 +336,63 @@ export class GameView {
     const [bx, by, deg] = bagPose(name);
     this.putJet(world, x, y, [...(lean ? bendPoint(j, [bx, by], lean) : [bx, by]) as Point, deg + lean]);
     const shoulder = bendPoint(j, [0, j.shoulder], lean);
-    const hand = suit.hand.near1 as Point;
-    const reach = (dx: number, dy: number): Point => {
-      const [tx, ty] = turnUp(dx, dy, p.aim);
-      return [shoulder[0] + tx, shoulder[1] + ty];
-    };
-    const recoil = p.flashTime > 0 ? -weapon.kick : 0;
+    const recoil = p.flashTime > 0 ? weapon.kick : 0;
     // 装填中は銃を胸元へ引き寄せ、奥の手で支えて、手前の手で弾倉を替える
     const r = p.reloadTime > 0 ? reloadPose(1 - p.reloadTime / world.tune.reloadSec, world.tune.reloadStyle) : { arm: null, turn: 0, pump: 0, pull: 0, loaded: true };
-    // 撃っていないときは、銃を手に持ったまま下ろす。構えとの間は、腕を回してつなぐ
-    const up = raised(p.readyTime), beat = stride(world, suit.runMs), long = weapon.reach > 0, low = carryPose(beat, suit.two.poses);
-    let nearArt = `${SUIT}-ARM.${weapon.near}`, farArt = `${SUIT}-ARM.${weapon.far}`;
-    let nearDeg = p.aim - (1 - up) * 50, farDeg = nearDeg, hold = nearDeg, aimed = reach(hand[0] + recoil, hand[1]);
-    if (up < 1) aimed = this.from(shoulder, hand, nearDeg);
-    if (up < 0.5) {
-      const at = (long ? suit.low.hand : suit.two.poses[low.cell]?.hand ?? [0, 0]) as Point, length = weapon.muzzle[0];
-      nearDeg = (long ? longTurn(beat, suit.two.poses) : low.turn) + up * 50;
-      const tilt = long ? suit.low.angle : low.hold - low.turn; // 腕に対する銃の傾き
-      // しゃがんだときなどに、銃口が地面へ刺さらないところまで腕を上げる
+    // 撃っていないときは、両手で持ったまま銃を下ろす。構えとの間は、両手と銃をなめらかに動かす
+    const up = raised(p.readyTime), sway = carrySway(stride(world, suit.runMs)).map((v) => v * weapon.sway) as [number, number, number];
+    let grip = this.from(shoulder, [weapon.aim[0] - recoil, weapon.aim[1]], p.aim), angle = p.aim;
+    grip[0] += FACE_GAP * Math.max(0, Math.sin((p.aim * Math.PI) / 180)); // 上を狙うとき、銃がマスクに重ならないよう前へ出す
+    if (up < 1) {
+      let at: Point = [weapon.low[0] + sway[0], weapon.low[1] + sway[1]], hold = weapon.lowAngle + sway[2];
+      // しゃがんだときなどに、銃口が地面へ刺さらないところまで上げる
       for (let i = 0; i < 12 && p.grounded; i++) {
-        const [, gy] = this.from(shoulder, at, nearDeg);
-        if (gy - length * Math.sin(((tilt + nearDeg) * Math.PI) / 180) < -5) break;
-        nearDeg += 3;
+        if (shoulder[1] + at[1] - weapon.muzzle[0] * Math.sin((hold * Math.PI) / 180) < -5) break;
+        at = turnUp(...at, 3);
+        hold += 3;
       }
-      aimed = this.from(shoulder, at, nearDeg);
-      hold = tilt + nearDeg;
-      nearArt = long ? `${SUIT}-LOW.near` : `${SUIT}-TWO.${low.cell}`;
-      farArt = long ? `${SUIT}-LOW.far` : `${SUIT}-TWO.${low.cell}.far`;
-      farDeg = nearDeg;
+      grip = [lerp(shoulder[0] + at[0], grip[0], up), lerp(shoulder[1] + at[1], grip[1], up)];
+      angle = lerp(hold, angle, up);
     }
-    const grip: Point = [lerp(aimed[0], shoulder[0] + 15, r.pull), lerp(aimed[1], shoulder[1] + 5, r.pull)];
-    const angle = lerp(hold, 14, r.pull);
+    grip = [lerp(grip[0], shoulder[0] + 15, r.pull), lerp(grip[1], shoulder[1] + 5, r.pull)];
+    angle = lerp(angle, 14, r.pull);
+    const farRoot = bendPoint(j, [suit.farOffset, j.shoulder], lean);
+    grip = tuckGun(suit.arms.far, farRoot, grip, angle, weapon.support);
     if (weapon.mag) {
       const [wx, wy] = turnUp(...weapon.mag, angle);
       this.put(mag, `${SUIT}-MAG`, [grip[0] + wx, grip[1] + wy], angle);
     }
-    // 長い銃は、奥の腕を前へ出して先台を支える
-    const lowered = up < 0.5 && r.pull < 1;
-    const [fx, fy] = lowered ? [long ? LONG_FAR[0] : 0, long ? LONG_FAR[1] : 0] : turnUp(long ? suit.farOffset + weapon.reach - r.pump * 9 : 0, 0, angle), root = bendPoint(j, [long ? 0 : suit.farOffset, j.shoulder], lean);
-    if (lowered && !long) { // 奥の手が、銃の前側をつかむ向きへ腕を回す
-      const [sx, sy] = turnUp(...suit.two.support as Point, angle), [hx, hy] = (suit.two.poses[low.cell]?.far ?? [0, 1]) as Point;
-      farDeg = ((Math.atan2(hy, hx) - Math.atan2(grip[1] + sy - root[1], grip[0] + sx - root[0])) * 180) / Math.PI;
-      fist.visible = r.pull === 0;
-      this.put(fist, `${farArt.slice(0, -4)}.fist`, root, farDeg);
-    }
-    this.put(far, lowered ? farArt : `${SUIT}-ARM.${weapon.far}`, [root[0] + fx, root[1] + fy], lowered ? farDeg : angle);
     mag.visible = !!weapon.mag && r.loaded;
     this.put(gun, art, grip, angle);
-    if (r.arm === null) this.put(near, nearArt, shoulder, r.pull > 0 ? lerp(nearDeg, 14, r.pull) : nearDeg);
-    else this.put(near, `${SUIT}-RLD.${r.arm}`, shoulder, r.turn);
+    this.holdGun(shoulder, farRoot, grip, angle, weapon, r.pump * 9, r.arm === null);
+    if (r.arm !== null) this.put(near, `${SUIT}-RLD.${r.arm}`, shoulder, r.turn);
     if (weapon.mag && this.lastArm === 1 && r.arm === 2) this.drop = { x: x + (shoulder[0] + 30) * p.facing, y: y + shoulder[1] + 12, vy: -40, floor: y - 4, time: 0 };
     this.lastArm = r.arm;
     if (p.flashTime > 0) {
       const m = weapon.muzzle;
-      const [mx, my] = reach(hand[0] + m[0] - 1, hand[1] + m[1]);
+      const [mx, my] = this.from(grip, [m[0] - 1 + recoil, m[1]], angle);
       this.fx.put(`${weapon.flash}.${world.shots % 2}`, x + mx * p.facing, y + my, 1, (-p.aim * p.facing * Math.PI) / 180, p.facing);
+    }
+  }
+
+  /** 切り分けた前腕と手を見せるか */
+  private showArms(near: boolean, far: boolean): void {
+    const { nearHand, nearFore, farHand, farFore } = this.parts;
+    nearHand.visible = nearFore.visible = near;
+    farHand.visible = farFore.visible = far;
+  }
+
+  /** 両手で銃を持つ。手前の手は握りを、奥の手は銃の前側（pump だけ手前へ引く）をつかむ */
+  private holdGun(near: Point, far: Point, grip: Point, angle: number, weapon: Weapon, pump = 0, both = true): void {
+    const { arms } = atlas.suits[SUIT], s = this.parts;
+    this.showArms(both, true);
+    const front = this.from(grip, [weapon.support[0] - pump, weapon.support[1]], angle);
+    for (const [side, root, hold, upper, fore, hand] of [["far", far, front, s.far, s.farFore, s.farHand], ["near", near, grip, s.near, s.nearFore, s.nearHand]] as const) {
+      if (side === "near" && !both) continue;
+      const a = solveArm(arms[side], root, hold, angle);
+      this.put(upper, `${SUIT}-TWO.${side}.upper`, root, a.upperTurn);
+      this.put(fore, `${SUIT}-TWO.${side}.fore`, a.elbow, a.foreTurn);
+      this.put(hand, `${SUIT}-TWO.${side}.hand`, hold, a.handTurn);
     }
   }
 
@@ -427,15 +431,17 @@ export class GameView {
     const suit = atlas.suits[SUIT];
     const { far, mag, gun, near } = this.parts;
     const [x, y] = SLIDE_SHOULDER;
-    const [hx, hy] = suit.hand.near1 as Point;
-    const [mx, my] = weapon.mag ?? [0, 0];
+    const grip: Point = [x + weapon.aim[0], y + weapon.aim[1]], [mx, my] = weapon.mag ?? [0, 0];
     far.visible = near.visible = true;
     gun.visible = armed;
     mag.visible = armed && loaded && !!weapon.mag;
-    this.put(far, `${SUIT}-ARM.${weapon.far}`, [x + suit.farOffset + (armed ? weapon.reach : 0), y], armed ? 0 : 15);
-    this.put(near, armed ? `${SUIT}-ARM.${weapon.near}` : `${SUIT}-RLD.3`, [x, y], armed ? 0 : -40);
-    this.put(mag, `${SUIT}-MAG`, [x + hx + mx, y + hy + my], 0);
-    this.put(gun, art, [x + hx, y + hy], 0);
+    if (armed) this.holdGun([x, y], [x + suit.farOffset, y], grip, 0, weapon);
+    else {
+      this.put(far, `${SUIT}-ARM.far2`, [x + suit.farOffset, y], 15);
+      this.put(near, `${SUIT}-RLD.3`, [x, y], -40);
+    }
+    this.put(mag, `${SUIT}-MAG`, [grip[0] + mx, grip[1] + my], 0);
+    this.put(gun, art, grip, 0);
   }
 
   /** 体の絵の、腰から下だけ */

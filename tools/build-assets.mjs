@@ -225,6 +225,7 @@ const size = recipe.cell.size * D, footX = recipe.cell.footX * D, footY = recipe
 const PIVOT = { waist: [28, 60], neck: [25, -32] }; // 肩から見た支点（原画の単位）
 const joints = {};
 
+const rigs = {};
 for (const [suit, sheets] of Object.entries(recipe.suits)) {
   const cellOf = (img, i) => crop(img, (i % 4) * Math.floor(img.w / 4), Math.floor(i / 4) * Math.floor(img.h / 2), Math.floor(img.w / 4), Math.floor(img.h / 2));
   // 傾けるときの支点と、頭と首巻きの境目。足元を原点とするゲーム内の大きさで書き出す
@@ -281,19 +282,36 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
   }
   for (let i = 0; i < 7; i++) frames.push({ name: `${suit}-RLD.${i}`, img: render(rcell[i], rl.at, rl.scale * D, 0, 140 * D, 70 * D, 70 * D) });
   frames.push({ name: `${suit}-MAG`, img: render(rcell[rl.mag.cell], rl.mag.at, rl.mag.scale * D, 0, 60 * D, 30 * D, 30 * D) });
-  // 拳銃を下ろして両手で持つ腕：手前4本、奥4本と、銃の手前に重ねる奥のこぶし。肩が原点
-  const { two } = sheets, both = keyGreen(await load(`${suit}-TWO`)), armAt = (cell, s) => render(cell, s.at, s.scale * D, 0, 140 * D, 70 * D, 70 * D);
-  two.poses.forEach((p, i) => {
-    const far = cellOf(both, i + 4), fist = [[two.at[0] + p.far[0], two.at[1] + p.far[1]]];
-    frames.push({ name: `${suit}-TWO.${i}`, img: armAt(cellOf(both, i), two) }, { name: `${suit}-TWO.${i}.far`, img: armAt(far, two) }, { name: `${suit}-TWO.${i}.fist`, img: armAt(circle(far, fist, two.fist), two) });
+  // 銃を両手で持つ腕：上腕、前腕、手に切り分ける。ゲームでは、ひじを曲げて両手を銃へ届かせる
+  const { two } = sheets, both = keyGreen(await load(`${suit}-TWO`)), unit = two.scale * D;
+  rigs[suit] = {};
+  Object.entries(two.hands).forEach(([side, [hx, hy]], i) => {
+    const [x, y] = two.at, d = Math.hypot(hx, hy), cell = cellOf(both, i * 4);
+    if (side === "far") for (let n = 0; n < cell.px.length; n++) if (n % 4 < 3) cell.px[n] *= two.dark;
+    const turn = Math.atan2(hy, hx) + Math.acos((d * d + two.upper ** 2 - two.fore ** 2) / (2 * d * two.upper));
+    const elbow = [x + Math.cos(turn) * two.upper, y + Math.sin(turn) * two.upper], hand = [x + hx, y + hy];
+    const u = [(hand[0] - elbow[0]) / two.fore, (hand[1] - elbow[1]) / two.fore], wrist = [0, 1].map((n) => elbow[n] + u[n] * two.fore * two.wrist);
+    const along = (px, py) => ((px - elbow[0]) * u[0] + (py - elbow[1]) * u[1]) / two.fore;
+    const bone = (p, q, r) => (px, py) => { // 2点を結ぶ太さ r の棒の中か
+      const vx = q[0] - p[0], vy = q[1] - p[1], k = Math.max(0, Math.min(1, ((px - p[0]) * vx + (py - p[1]) * vy) / (vx * vx + vy * vy)));
+      return Math.hypot(px - p[0] - vx * k, py - p[1] - vy * k) <= r;
+    };
+    const fore = bone(elbow, hand, two.r[1]), upper = bone(two.at, elbow, two.r[0]);
+    const part = (name, at, keep) => {
+      const c = { ...cell, px: cell.px.slice() };
+      for (let py = 0; py < c.h; py++) for (let px = 0; px < c.w; px++) if (!keep(px, py)) c.px[(py * c.w + px) * 4 + 3] = 0;
+      frames.push({ name: `${suit}-TWO.${side}.${name}`, img: render(c, at, unit, 0, 140 * D, 70 * D, 70 * D) });
+    };
+    part("upper", two.at, upper);
+    part("fore", elbow, (px, py) => fore(px, py) && (side === "far" || along(px, py) < two.cuff)); // 奥の手は銃の裏にも描き、手前にはこぶしだけを重ねる
+    part("hand", hand, (px, py) => (side === "far" ? Math.hypot(px - hand[0], py - hand[1]) < two.fist && along(px, py) > two.palm : along(px, py) > two.wrist - 0.06));
+    const deg = (a, b) => (Math.atan2(a[1] - b[1], b[0] - a[0]) * 180) / Math.PI, t0 = (two.angle * Math.PI) / 180, [wx, wy] = [wrist[0] - hand[0], wrist[1] - hand[1]];
+    const r1 = (v) => Math.round(v * 10) / 10;
+    rigs[suit][side] = {
+      upper: r1(two.upper * two.scale), fore: r1(two.fore * two.wrist * two.scale), upperDeg: r1(deg(two.at, elbow)), foreDeg: r1(deg(elbow, hand)), handDeg: two.angle,
+      wrist: [wx * Math.cos(t0) - wy * Math.sin(t0), wy * Math.cos(t0) + wx * Math.sin(t0)].map((v) => r1(v * two.scale)),
+    };
   });
-  // 長い銃を下ろして持つ腕。手前と奥の1本ずつ
-  const low = keyGreen(await load(`${suit}-LOW`));
-  for (const part of ["near", "far"]) {
-    const cell = cellOf(low, sheets.low[part]);
-    if (part === "far") for (let n = 0; n < cell.px.length; n++) if (n % 4 < 3) cell.px[n] *= 0.84; // 奥の腕は、ほかの奥の腕と同じ暗さにする
-    frames.push({ name: `${suit}-LOW.${part}`, img: armAt(cell, sheets.low) });
-  }
   const arm = keyGreen(await load(`${suit}-ARM`));
   for (const [name, p] of Object.entries(sheets.ARM)) {
     const half = arm.w / 2, cell = crop(arm, (p.cell % 2) * half, Math.floor(p.cell / 2) * half, half, half);
@@ -378,12 +396,11 @@ const atlas = pack(frames, 2048);
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/player.webp");
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).png().toFile("out/atlas.png").catch(() => {});
 const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) => [id, {
-  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), near: w.near, far: w.far, mag: w.mag, reach: w.reach, kick: w.kick, flash: w.flash,
+  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), aim: w.aim, low: w.low, lowAngle: w.lowAngle, support: w.support, sway: w.sway, mag: w.mag, kick: w.kick, flash: w.flash,
 }]));
 const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [id, {
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
-  low: { hand: s.low.hand.map((v) => Math.round(v * s.low.scale * 10) / 10), angle: s.low.angle },
-  two: { support: s.two.support.map((v) => Math.round(v * s.two.scale * 10) / 10), poses: s.two.poses.map((p) => ({ angle: p.angle, ...Object.fromEntries(["hand", "far"].map((k) => [k, p[k].map((v) => Math.round(v * s.two.scale * 10) / 10)])) })) },
+  arms: rigs[id],
   farOffset: s.farOffset, runMs: Array(s.run.poses.length * 2).fill(s.run.ms),
 }]));
 await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, bags: bagPoses, joints, motions, picks, suits, weapons, frames: atlas.frames }) + "\n");

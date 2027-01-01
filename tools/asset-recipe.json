@@ -101,13 +101,8 @@
     "PL-A0": {
       "farOffset": 14,
       "reload": { "at": [73.5, 150.5], "scale": 0.2036, "mag": { "cell": 7, "at": [168, 180], "scale": 0.085 }, "patch": { "from": 0, "to": [5, 6], "at": [86, 164], "r": 25 } },
-      "two": { "at": [126, 91], "scale": 0.2036, "fist": 29, "support": [103.6, -16.8], "poses": [
-        { "hand": [64.4, 105.0], "angle": -36, "far": [89.5, 152.3] },
-        { "hand": [54.6, 112.0], "angle": -40, "far": [76.2, 165.7] },
-        { "hand": [51.8, 99.4], "angle": -34, "far": [78.5, 143.4] },
-        { "hand": [79.8, 88.2], "angle": -24, "far": [112.7, 115.0] }
-      ] },
-      "low": { "at": [168, 91], "scale": 0.2036, "near": 3, "far": 7, "hand": [43, 118], "angle": -22 },
+      "two": { "at": [126, 91], "scale": 0.2036, "upper": 89.6, "fore": 99.4, "wrist": 0.74, "cuff": 0.8, "r": [40, 36], "fist": 30, "palm": 0.86, "angle": -36,
+        "hands": { "near": [64.4, 105], "far": [69.8, 152.3] }, "dark": 0.9 },
       "pick": { "originX": 143.8, "unit": 0.934375, "fist": 17, "cells": [
         { "gun": [248, 284], "item": [211, 305] },
         { "gun": [265, 314], "item": [228, 355] },
@@ -151,7 +146,7 @@
     }
   },
   "weapons": {
-    "W-HG-1": { "scale": 0.051, "grip": [235, 400], "muzzle": [1250, 248], "near": "near1", "far": "far2", "mag": [21, 2], "reach": 0, "kick": 2.5, "flash": "muzzle" },
-    "W-SG-1": { "scale": 0.065, "grip": [160, 425], "muzzle": [1238, 288], "near": "near1", "far": "far2", "reach": 18, "kick": 6, "flash": "blast" }
+    "W-HG-1": { "scale": 0.051, "grip": [235, 400], "muzzle": [1250, 248], "aim": [24, 1.4], "low": [13.1, 21.4], "lowAngle": -36, "support": [20, 0.5], "sway": 1, "mag": [21, 2], "kick": 2.5, "flash": "muzzle" },
+    "W-SG-1": { "scale": 0.065, "grip": [160, 425], "muzzle": [1238, 288], "aim": [18, 2], "low": [5, 21], "lowAngle": -26, "support": [31, -2.4], "sway": 0.6, "kick": 6, "flash": "blast" }
   }
 }

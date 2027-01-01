@@ -4,7 +4,7 @@
 | :--- | :--- |
 | 版 | v0.1 |
 | 関連文書 | [01 企画書](01_PROPOSAL.md) ／ [02 設計書](02_ARCHITECTURE_DESIGN.md) ／ [03 開発計画書](03_DEVELOPMENT_PLAN.md) |
-| 総数 | **146枚**（うちMVPに必要なのはB0とB1の**31枚**。近接武器6枚、両手の近接攻撃3枚、リュックの段階1枚、銃を下ろす腕と拾う動きの2枚を追加） |
+| 総数 | **147枚**（うちMVPに必要なのはB0とB1の**31枚**。近接武器6枚、両手の近接攻撃3枚、リュックの段階1枚、銃を下ろす腕2枚と拾う動き1枚を追加） |
 
 ---
 
@@ -246,6 +246,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | `PL-BAG` | G32・KG | 130×170 | BG | リュックの段階1〜5（1マス目は大きさの基準）。文と見本は [`gemini/BAG-DOG.md`](gemini/BAG-DOG.md) |
 | `PL-A0-MKN` | G32・KG | 240×160 | MM | 両手のナイフの突き（研ぎ直しナイフ）。文と見本は [`gemini/MELEE-MOTION.md`](gemini/MELEE-MOTION.md) |
 | `PL-A0-LOW` | G42・KG | 96×96 | MM | 銃を下ろして持つ腕（手前4本、奥4本。銃は描かない）。文と見本は [`gemini/CARRY-PICKUP.md`](gemini/CARRY-PICKUP.md) |
+| `PL-A0-TWO` | G42・KG | 96×96 | MM | 銃を下ろして両手で持つ腕（立つ1組、走る3組。体と銃は描かない）。文と見本は [`gemini/TWOHAND.md`](gemini/TWOHAND.md) |
 | `PL-A0-PCK` | G32・KG | 240×160 | MM | 品を拾う動き（6コマ。銃と品は描かない）。文と見本は [`gemini/CARRY-PICKUP.md`](gemini/CARRY-PICKUP.md) |
 
 ### 6.4 敵

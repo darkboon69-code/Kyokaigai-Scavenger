@@ -1,4 +1,4 @@
-"""CARRY-PICKUP.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""TWOHAND.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import re
 import shutil
@@ -6,25 +6,20 @@ from pathlib import Path
 
 OUT = Path("out/gemini-page")
 IMG = {
-    "CARRY-GUIDE": ("docs/gemini/guide/CARRY-GUIDE.png", "腕の形と位置の見本"),
-    "PL-A0-ARM": ("assets-raw/PL-A0-ARM.png", "今の腕の絵"),
-    "PICKUP-GUIDE": ("docs/gemini/guide/PICKUP-GUIDE.png", "拾う姿勢の見本"),
-    "PL-A0-REF": ("assets-raw/PL-A0-REF.png", "主人公の絵"),
+    "TWOHAND-GUIDE": ("docs/gemini/guide/TWOHAND-GUIDE.png", "腕の形と位置の見本"),
+    "PL-A0-LOW": ("assets-raw/PL-A0-LOW.png", "今の腕の絵"),
 }
 HEAD = "assets-raw/ST-00.png"  # 見出しの背景
 # ID: (名前, 確かめるところ)
 INFO = {
-    "PL-A0-LOW": ("銃を下ろして持つ腕", ["8コマとも、見本と同じ位置・曲がり方・太さ", "上の4本は、銃を握った手の形で、人さし指が伸びている", "下の4本は、上より暗い色", "銃や物が描かれていない", "体や頭がなく、背景が緑一色"]),
-    "PL-A0-PCK": ("品を拾う動き", ["6コマの姿勢がすべて違い、見本と同じ", "どのコマも腕が2本、脚が2本", "奥の手は、いつも銃を握った形", "銃や品が描かれていない", "背景が緑一色で、影や動きの線がない"]),
+    "PL-A0-TWO": ("銃を下ろして両手で持つ腕", ["8コマとも、見本と同じ位置・曲がり方・太さ", "上の4本は、銃を握った手の形で、人さし指が前の下へ伸びている", "下の4本は、上より暗い色で、手を握っている", "銃や棒が描かれていない", "体や頭がなく、背景が緑一色"]),
 }
 # 見本のほかに、自分で付ける画像
 ALSO = {}
-GROUPS = [("受け取り済み", "2枚ともゲームに組み込みました。作り直したいときだけ使います。銃を描かないのは間違いではなく、ゲームの中で装備中の銃を握らせるためです。", "PL-A0")]
+GROUPS = [("頼む絵は1枚", "上の段が銃を握る腕、下の段が銃の前側をつかむ腕です。体と銃はゲームの中で重ねるので、描かれていなくて正解です。", "PL-A0")]
 FIX = {
-    "PL-A0-LOW": ("腕が上がったとき・銃が描かれたとき", "同じチャットにそのまま送ります。",
-                  "Compare with the first attached image again. Keep every shoulder, elbow, forearm and hand at exactly the position and angle shown there, with all arms lowered. Erase every gun and object, but keep the hands in the top row closed as if gripping an invisible pistol grip, index finger straight. The bottom row must be clearly darker. One arm per cell, exactly 8 cells. Keep the pixel art style and the flat green background the same."),
-    "PL-A0-PCK": ("姿勢が見本と違うとき・腕が増えたとき", "同じチャットにそのまま送ります。",
-                  "Compare with the first attached image again. In every cell match the exact position of both hands, both knees and both feet. Exactly two arms and two legs in each cell, the far ones darker. In cells 2 and 3 the near hand is close to the ground. In cell 5 the near hand reaches back over the shoulder to the backpack. Erase every gun and item, but keep the far hand closed as if gripping an invisible pistol. Keep everything else and the flat green background the same."),
+    "PL-A0-TWO": ("腕の形が見本と違うとき・銃が描かれたとき", "同じチャットにそのまま送ります。",
+                  "Compare with the first attached image again. Keep every shoulder, elbow, forearm and hand at exactly the position and angle shown there. The four columns are slightly different poses, do not make them identical. Erase every gun and bar. In the top row the hand stays closed as if gripping an invisible pistol grip, index finger straight, pointing forward and down. In the bottom row the arm is clearly darker and the hand is a closed fist, no open hand. One arm per cell, exactly 8 cells. Keep the pixel art style and the flat green background the same."),
 }
 e = html.escape
 
@@ -53,7 +48,7 @@ def card(id_, refs, ratio, text, first_open):
 
 
 jobs = {}
-for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/CARRY-PICKUP.md").read_text(), re.S | re.M):
+for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/TWOHAND.md").read_text(), re.S | re.M):
     if m[1] in INFO:
         jobs[m[1]] = ([k for k in IMG if k in m[2]], m[3], m[4])
 assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
@@ -67,7 +62,7 @@ for title, note, pat in GROUPS:
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲームの主人公が銃を下ろして持つ腕と、品を拾う動きの素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が2枚分、手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲームの主人公が銃を下ろして両手で持つ腕の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が1枚分、手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -91,7 +86,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>主人公が銃を下ろして持つ腕と、品を拾う動きの、2枚です。1枚ごとに新しいチャットで頼みます。画像を付け、文を貼って送るだけです。背景の緑は消さず、スクリーンショットではなく保存した画像を送ってください。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>主人公が銃を下ろし、両手で持って移動するための腕の絵、1枚です。新しいチャットで頼みます。画像を付け、文を貼って送るだけです。背景の緑は消さず、スクリーンショットではなく保存した画像を送ってください。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

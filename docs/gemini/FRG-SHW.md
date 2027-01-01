@@ -2,12 +2,13 @@
 
 | 済 | 順 | ID | 中身 | 添付（この順で） | 比率 |
 | :-: | :-: | :--- | :--- | :--- | :-- |
-| ☐ | 1 | `HB-FRG` | 冷蔵庫4段階 | ① `ST-00` ② `HB-FRG-DRAFT` ③ `HB-BNC` | 1:1 |
-| ☐ | 2 | `HB-SHW` | シャワー4段階 | ① `ST-00` ② `HB-SHW-DRAFT` ③ `HB-BNC` | 1:1 |
+| ☑ | 1 | `HB-FRG` | 冷蔵庫4段階 | ① `ST-00` ② `HB-FRG-DRAFT` ③ `HB-BNC` | 1:1 |
+| ☑ | 2 | `HB-SHW` | シャワー4段階 | ① `ST-00` ② `HB-SHW-DRAFT` ③ `HB-BNC` | 1:1 |
 
 - 1枚ごとに**新しい会話**で頼む。大きいサイズを選べるなら選ぶ。
 - 背景消しや縮小はしない。名前は `HB-FRG.png`、`HB-SHW.png`。
-- 受け取るまで、ゲームには下書きの絵（`assets-raw/draft/`、`tools/draft_hub.py` が作る）が入っている。
+
+受け取り済み。ゲームには本番の絵（`assets-raw/HB-FRG.png`、`HB-SHW.png`）が入っている（v0.22.1）。
 
 ## 貼り付ける文
 

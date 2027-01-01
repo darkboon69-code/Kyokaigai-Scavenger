@@ -11,8 +11,8 @@ import type { RoomData } from "../../src/core/sim/tilemap";
 import { TileMap } from "../../src/core/sim/tilemap";
 import { NO_INPUT, World, turnUp } from "../../src/core/sim/world";
 import { Rng } from "../../src/core/rng";
-import { claspSet, solveArm, tuckGun } from "../../src/render/arms";
-import { carrySway, pickFrame, raised, searchFrame, stride } from "../../src/render/carry";
+import { solveArm, tuckGun } from "../../src/render/arms";
+import { armSwing, carryArms, carrySway, pickFrame, raised, searchFrame, stride } from "../../src/render/carry";
 import { choosePose } from "../../src/render/pose";
 
 const DT = 1 / 60, ms = atlas.suits["PL-A0"].runMs;
@@ -52,24 +52,31 @@ describe("銃を下ろして持つ", () => {
     }
     expect([Math.min(...turns) < -3, Math.max(...turns) > 8]).toEqual([true, true]);
   });
-  it.each(Object.entries(atlas.weapons))("%s は、どの向きでも両手が銃に届く", (_, g) => {
-    const { arms, farOffset, clasp } = atlas.suits["PL-A0"], poses: [number, number, number, number][] = [];
-    for (let deg = -80; deg <= 80; deg += 10) poses.push([...turnUp(g.aim[0] ?? 0, g.aim[1] ?? 0, deg), deg, 1]);
-    for (let s = 0; s < 1; s += 0.05) { const [x, y, t] = carrySway(s).map((v) => v * g.sway) as [number, number, number]; poses.push([(g.low[0] ?? 0) + x, (g.low[1] ?? 0) + y, g.lowAngle + t, 0]); }
-    for (const [gx, gy, deg, up] of poses) {
-      const clasped = "hold" in g && g.hold === "grip", rig = arms[clasped ? claspSet(up, deg) : "TWO"], front = (clasped ? [0, 0] : g.support) as [number, number];
-      const far: [number, number] = clasped ? [clasp[0] ?? 0, clasp[1] ?? 0] : [farOffset, 0];
-      const [x, y] = tuckGun([[rig.near, [0, 0], [0, 0]], [rig.far, far, front]], [gx, gy], deg);
+  it.each(Object.entries(atlas.weapons).flatMap(([id, g]) => ("aim" in g && g.aim ? [[id, g] as const] : [])))("両手で持つ %s は、どの向きでも両手が銃に届き、腕が伸びきらない", (_, g) => {
+    const { arms, farOffset } = atlas.suits["PL-A0"], poses: [number, number, number][] = [];
+    for (let deg = -80; deg <= 80; deg += 10) poses.push([...turnUp(g.aim[0] ?? 0, g.aim[1] ?? 0, deg), deg]);
+    for (let s = 0; s < 1; s += 0.05) { const [x, y, t] = carrySway(s).map((v) => v * g.sway) as [number, number, number]; poses.push([(g.low[0] ?? 0) + x, (g.low[1] ?? 0) + y, g.lowAngle + t]); }
+    for (const [gx, gy, deg] of poses) {
+      const [x, y] = tuckGun(arms.far, [farOffset, 0], [gx, gy], deg, g.support as [number, number]);
       if (Math.abs(deg) <= 30) expect(Math.hypot(x - gx, y - gy)).toBeLessThan(5); // ふだんの向きでは、ほとんど引かない
-      const [sx, sy] = turnUp(...front, deg);
-      for (const a of [solveArm(rig.near, [0, 0], [x, y], deg), solveArm(rig.far, far, [x + sx, y + sy], deg)]) expect([deg, a.short < 1]).toEqual([deg, true]);
+      const [sx, sy] = turnUp(g.support[0] ?? 0, g.support[1] ?? 0, deg);
+      for (const a of [solveArm(arms.near, [0, 0], [x, y], deg), solveArm(arms.far, [farOffset, 0], [x + sx, y + sy], deg)]) expect([deg, a.short < 1]).toEqual([deg, true]);
     }
   });
-  it("拳銃は、下ろす、まっすぐ狙う、上を狙うで、両手の絵を替える", () => {
-    expect([claspSet(0, -36), claspSet(1, 0), claspSet(1, -60), claspSet(1, 45)]).toEqual(["GRP.low", "GRP.aim", "GRP.aim", "GRP.up"]);
+  it("拳銃は片手で持ち、走ると手前の腕は手前の脚と逆に振れる", () => {
+    const w = make();
+    const seen = new Set<number>();
+    for (let i = 0; i < 90; i++) {
+      run(w, 1, { x: 1 });
+      const s = armSwing(w, ms);
+      if (s !== null) { const a = carryArms(s); seen.add(a.near.cell); seen.add(a.far.cell); expect(Math.abs(a.near.turn)).toBeLessThan(20); expect(Math.abs(a.far.turn)).toBeLessThan(26); }
+    }
+    expect([...seen].sort()).toEqual([0, 1, 2, 4, 5, 6]);
+    w.player.runTime = 1e-6;
+    expect(armSwing(w, ms)).toBeCloseTo(-1); // 手前の足が前に出るコマでは、腕は後ろ
   });
   it("使う絵がすべて画像にある", () => {
-    for (const n of ["near", "far"].flatMap((s) => ["upper", "fore", "hand"].map((p) => `TWO.${s}.${p}`))) expect(Object.keys(atlas.frames)).toContain(`PL-A0-${n}`);
+    for (const n of [...[0, 1, 2, 4, 5, 6].map((i) => `LOW.${i}`), "ARM.near1", ...["near", "far"].flatMap((s) => ["upper", "fore", "hand"].map((p) => `TWO.${s}.${p}`))]) expect(Object.keys(atlas.frames)).toContain(`PL-A0-${n}`);
     for (let i = 0; i < 6; i++) for (const s of ["", ".bag", ".fist"]) expect(Object.keys(atlas.frames)).toContain(`PL-A0-PCK.${i}${s}`);
   });
 });

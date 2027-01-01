@@ -8,6 +8,34 @@ export function raised(readyTime: number): number {
   return Math.min(1, readyTime / LOWER_SEC);
 }
 
+/** 下ろした腕の絵の、真下から前への角度 */
+const NEAR = { down: 23, front: 35, back: -6 };
+const FAR = { down: 18, front: 52, back: -29 };
+
+
+export interface ArmPose { /** PL-A0-LOW のコマ */ cell: number; /** 上へ回す角度 */ turn: number }
+
+/** 走りに合わせた腕の振り（-1で後ろ、1で前）。手前の脚と逆に振る。止まっていれば null */
+export function armSwing(world: World, runMs: number[]): number | null {
+  const p = world.player;
+  if (!p.grounded || p.runTime <= 0) return null;
+  const t = (p.runTime * 1000) / runMs.reduce((a, b) => a + b, 0);
+  return -Math.cos(2 * Math.PI * t) * (p.vx * p.facing < 0 ? -1 : 1);
+}
+
+/** 振りの角度に近い絵を選び、差の分だけ回す */
+function pick(deg: number, set: typeof NEAR, first: number): ArmPose {
+  const list: [number, number][] = [[first, set.down], [first + 1, set.front], [first + 2, set.back]];
+  const [cell, at] = list.reduce((a, b) => (Math.abs(b[1] - deg) < Math.abs(a[1] - deg) ? b : a));
+  return { cell, turn: deg - at };
+}
+
+/** 拳銃を片手で持ち、両腕を振る姿 */
+export function carryArms(swing: number | null): { near: ArmPose; far: ArmPose } {
+  if (swing === null) return { near: { cell: 0, turn: 0 }, far: { cell: 4, turn: 0 } };
+  return { near: pick(14 + swing * 24, NEAR, 0), far: pick(12 - swing * 40, FAR, 4) };
+}
+
 /** 走りの片足分のどこか（0〜1、0で足が着く）。止まっているか空中なら null */
 export function stride(world: World, runMs: number[]): number | null {
   const p = world.player;

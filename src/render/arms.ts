@@ -37,20 +37,11 @@ export function solveArm(rig: ArmRig, root: Point, grip: Point, angle: number): 
   };
 }
 
-/** 腕1本分の条件：寸法、肩、握りから見た手の位置 */
-export type Reach = [rig: ArmRig, root: Point, hold: Point];
-
-/** どの手も届くまで、銃を体の側へ引き寄せた握りの位置 */
-export function tuckGun(reaches: Reach[], grip: Point, angle: number): Point {
-  const fits = (at: Point): boolean => reaches.every(([rig, root, hold]) => {
-    const [dx, dy] = turnUp(...hold, angle);
-    return solveArm(rig, root, [at[0] + dx, at[1] + dy], angle).short < 0.5;
-  });
+/** 奥の手が届くまで、銃を体の側へ引き寄せた握りの位置。front は握りから見た奥の手の位置 */
+export function tuckGun(rig: ArmRig, root: Point, grip: Point, angle: number, front: Point): Point {
+  const [fx, fy] = turnUp(...front, angle);
   for (let back = 0; ; back += 0.5) {
     const [bx, by] = turnUp(-back, 0, angle), at: Point = [grip[0] + bx, grip[1] + by];
-    if (back >= 20 || fits(at)) return at;
+    if (back >= 20 || solveArm(rig, root, [at[0] + fx, at[1] + fy], angle).short < 0.5) return at;
   }
 }
-
-/** 両手で握りを包むときに使う絵の組。下ろしたとき、上を狙うとき、ほか */
-export const claspSet = (up: number, angle: number): "GRP.low" | "GRP.up" | "GRP.aim" => (up < 0.5 ? "GRP.low" : angle > 20 ? "GRP.up" : "GRP.aim");

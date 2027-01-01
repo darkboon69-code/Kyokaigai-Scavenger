@@ -146,8 +146,9 @@ for (const suit of Object.keys(atlas.suits)) {
   need(split.filter((n) => n.includes("-ACT.")).length === 7, `${suit}: ACT.0〜5 と 7 の支点が必要です`);
   for (let i = 0; i < 7; i++) has(`${suit}-RLD.${i}`);
   has(`${suit}-MAG`);
-  for (const set of Object.keys(atlas.suits[suit].arms)) for (const side of ["near", "far"]) for (const part of ["upper", "fore", "hand"]) if (set === "TWO" || side === "near" || part !== "hand") has(`${suit}-${set}.${side}.${part}`);
-  for (const [id, w] of Object.entries(atlas.weapons)) { has(id); need([w.aim, w.low, w.support].every((v) => v?.length === 2), `${id}: 両手で持つ位置が必要です`); }
+  for (const side of ["near", "far"]) for (const part of ["upper", "fore", "hand"]) has(`${suit}-TWO.${side}.${part}`);
+  for (const n of ["LOW.0", "LOW.1", "LOW.2", "LOW.4", "LOW.5", "LOW.6", "ARM.near1", "ARM.far2"]) has(`${suit}-${n}`);
+  for (const [id, w] of Object.entries(atlas.weapons)) { has(id); need([w.support, ...(w.hold === "one" ? [] : [w.aim, w.low])].every((v) => v?.length === 2), `${id}: 銃を持つ位置が必要です`); }
 }
 const foeFrames = json("assets/foes.json").frames;
 for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {

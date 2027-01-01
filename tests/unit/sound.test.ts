@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import index from "../../assets/sounds.json";
-import { cover } from "../../src/audio/soundscape";
+import type { AudioEngine } from "../../src/audio/engine";
+import { cover, Soundscape } from "../../src/audio/soundscape";
 import { STEP } from "../../src/core/loop";
 import type { EnemyDef } from "../../src/core/sim/enemy";
 import type { MeleeDef, InputFrame, WorldStart } from "../../src/core/sim/world";
@@ -75,6 +76,58 @@ describe("戦いの音", () => {
     const heard = run(w, 200, { fire: true });
     expect(heard).toContain(`swing.${m.swish}`);
     expect(heard).toContain(`flesh.${m.blow}`);
+  });
+});
+
+describe("ボス戦の曲", () => {
+  /** 鳴らした繰り返しの音と、その音量を記録する、音の出口の代わり */
+  const fake = (): { out: AudioEngine; live: Map<string, number> } => {
+    const live = new Map<string, number>();
+    const loop = (name: string): object => { live.set(name, 0); return { set: (v: number) => live.set(name, v), stop: () => live.delete(name) }; };
+    return { live, out: { state: "running", music: true, loop, play: () => undefined, dip: () => undefined, enclose: () => undefined, setMuffled: () => undefined } as unknown as AudioEngine };
+  };
+  const fight = (foe: string, x = 24): { w: World; s: Soundscape; live: Map<string, number>; out: AudioEngine } => {
+    const w = make({ foes: [[foe, x, 12]] }), { out, live } = fake(), s = new Soundscape(out);
+    s.setScene("field");
+    return { w, s, live, out };
+  };
+  it("ボスが気づくと鳴り、スピーカーの曲と入れ替わる。倒すと止まる", () => {
+    const { w, s, live } = fight("BO-R1-A");
+    const boss = w.enemies[0];
+    if (!boss) throw new Error("ボスがいない");
+    boss.state = "idle";
+    s.frame(0.016, w, true, false);
+    expect([s.music, (live.get("truck.song") ?? 0) > 0]).toEqual([false, true]);
+    boss.state = "chase";
+    s.frame(0.016, w, true, false);
+    expect([s.music, live.get("bgm.boss"), live.get("truck.song")]).toEqual([true, sound.bgm.v, 0]);
+    s.frame(0.016, w, false, false); // 一時停止
+    expect(live.get("bgm.boss")).toBeLessThan(sound.bgm.v / 2);
+    w.enemies.length = 0;
+    s.frame(0.016, w, true, false);
+    expect([s.music, live.has("bgm.boss")]).toEqual([false, false]);
+  });
+  it("倒れたときと拠点に戻ったときは止まる。BGMを0にすると、スピーカーの曲が残る", () => {
+    const { w, s, live, out } = fight("BO-R1-A");
+    for (const e of w.enemies) e.state = "chase";
+    s.frame(0.016, w, true, false);
+    expect(s.music).toBe(true);
+    s.setScene("room");
+    expect(s.music).toBe(false);
+    s.setScene("field");
+    (out as { music: boolean }).music = false;
+    s.frame(0.016, w, true, false);
+    expect([s.music, (live.get("truck.song") ?? 0) > 0]).toEqual([false, true]);
+    (out as { music: boolean }).music = true;
+    s.frame(0.016, w, true, false);
+    w.player.hp = 0;
+    s.frame(0.016, w, true, false);
+    expect([w.alive, s.music]).toEqual([false, false]);
+  });
+  it.each(["EN-R1-01", "EN-R1-02", "EN-R1-03"])("ふつうの敵 %s との戦いでは鳴らない", (id) => {
+    const { w, s, live } = fight(id, 15);
+    for (let i = 0; i < 120; i++) { w.step(NO_INPUT, STEP); s.frame(STEP, w, true, false); }
+    expect(live.has("bgm.boss")).toBe(false);
   });
 });
 

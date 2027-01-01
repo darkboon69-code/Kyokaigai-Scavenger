@@ -63,6 +63,7 @@
     "drone.attack": [{"s": "drone.fire", "v": 0.65, "e": 0.4}],
     "drone.die": [{"s": "drone.die", "v": 0.8, "e": 0.4}]
   },
+  "bgm": {"v": 0.32},
   "ambient": [
     {"s": "gust", "every": [9, 20], "v": 0.2, "near": true},
     {"s": "litter", "every": [5, 13], "v": 0.12},

@@ -13,6 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from boss_music import compose
+
 SR = 44100
 RAW = "assets-raw/sound"
 FROM = sys.argv[1] if len(sys.argv) > 1 else None
@@ -302,6 +304,10 @@ add("truck.throw", *[mix((src(f"{I}impactTin_medium_00{i}"), 0.8), (src(G + "who
 add("truck.crash", mix((src(G + "car_crash-1"), 1), (src(I + "impactPlate_heavy_000", rate=0.6), 0.9), (thump(95, 30, 0.4), 0.9), (src(G + "ground_slam-4", 0.03), 0.6), (grit(1.0, 200, 0.6), 0.4, 0.1)))
 hiss = band(np.random.default_rng(13).standard_normal(int(2.0 * SR)), 1800, 9000) * np.interp(np.arange(int(2.0 * SR)) / SR, (0, 0.05, 0.5, 2.0), (0, 1, 0.55, 0))
 add("truck.steam", mix((norm(hiss), 0.6), (src(P + "creak2"), 0.5), (src(I + "impactMetal_heavy_001", rate=0.8), 0.6, 0.35)))
+
+# ---- 曲：ボス戦だけで鳴る
+S["bgm.boss"], _ = compose(src, band, drive, thump, norm, fade)
+LOOPS.add("bgm.boss")
 
 
 def encode(item):

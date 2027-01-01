@@ -154,5 +154,6 @@
   "truck.throw.1": {"at": 2119446, "size": 4747, "sec": 0.44},
   "truck.throw.2": {"at": 2124193, "size": 4747, "sec": 0.44},
   "truck.crash.0": {"at": 2128940, "size": 15719, "sec": 1.519},
-  "truck.steam.0": {"at": 2144659, "size": 20421, "sec": 2.0}
+  "truck.steam.0": {"at": 2144659, "size": 20421, "sec": 2.0},
+  "bgm.boss": {"at": 2165080, "size": 672750, "sec": 55.728, "loop": 0.15}
 }

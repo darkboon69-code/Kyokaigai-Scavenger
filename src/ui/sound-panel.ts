@@ -22,7 +22,7 @@ export function soundPanel(now: Volumes, set: (v: Volumes) => void, back: () => 
     return el("label", { class: "volume" }, el("b", {}, t(`sound.${key}`)), bar, show);
   };
   return el("div", { class: "panel" },
-    el("h2", {}, t("sound.title")), row("sfx"), row("amb"),
+    el("h2", {}, t("sound.title")), row("sfx"), row("amb"), row("bgm"),
     el("p", { class: "dim" }, t("sound.note")),
     el("div", { class: "row" }, button(t("common.close"), back, "btn-sound-close", "main")));
 }

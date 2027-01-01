@@ -11,8 +11,8 @@ for (const id of Object.keys(INDEX)) {
   if (m?.[1]) VARIANTS.set(m[1], (VARIANTS.get(m[1]) ?? 0) + 1);
 }
 
-export interface Volumes { sfx: number; amb: number }
-export type Bus = "sfx" | "amb";
+export interface Volumes { sfx: number; amb: number; bgm: number }
+export type Bus = "sfx" | "amb" | "bgm";
 export interface PlayOptions {
   v?: number; rate?: number; pan?: number;
   /** 遅らせる秒数 */
@@ -22,8 +22,10 @@ export interface PlayOptions {
   /** これより高い音を削る（Hz）。遠い音ほど低くする */
   dull?: number;
   bus?: Bus;
+  /** 繰り返す音を、途中からでなく頭から鳴らす */
+  head?: boolean;
 }
-export interface Loop { set(v: number, rate?: number, pan?: number, dull?: number): void; stop(): void }
+export interface Loop { set(v: number, rate?: number, pan?: number, dull?: number): void; /** fade は消えるまでのなめらかさ（秒） */ stop(fade?: number): void }
 
 const MAX_VOICES = 30;
 /** 音の高さと大きさのばらつき。同じ音の繰り返しに聞こえないようにする */
@@ -65,6 +67,8 @@ export class AudioEngine {
   /** 鳴らした回数（確認用） */
   readonly played = new Map<string, number>();
   failed = 0;
+  /** 曲の音量が0でないか */
+  music = true;
 
   constructor(volumes: Volumes) {
     const Ctor = window.AudioContext as typeof AudioContext | undefined;
@@ -89,9 +93,11 @@ export class AudioEngine {
     this.muffle.connect(limit);
     this.duck = ctx.createGain();
     this.duck.connect(this.muffle);
-    const sfx = ctx.createGain(), amb = ctx.createGain();
+    const sfx = ctx.createGain(), amb = ctx.createGain(), bgm = ctx.createGain();
     sfx.connect(this.muffle);
     amb.connect(this.duck);
+    bgm.connect(this.muffle); // 銃声のたびに曲が引っ込まないよう、duck は通さない
+    this.buses.bgm = bgm;
     this.buses.sfx = sfx;
     this.buses.amb = amb;
     this.send = ctx.createGain();
@@ -120,6 +126,8 @@ export class AudioEngine {
     // 耳の感じ方に合わせて、つまみの2乗を音量にする
     this.buses.sfx.gain.setTargetAtTime(v.sfx ** 2 * 1.4, this.ctx.currentTime, 0.03);
     this.buses.amb.gain.setTargetAtTime(v.amb ** 2 * 1.9, this.ctx.currentTime, 0.03);
+    this.buses.bgm.gain.setTargetAtTime(v.bgm ** 2 * 1.4, this.ctx.currentTime, 0.03);
+    this.music = v.bgm > 0;
   }
 
   /** 録音をほどく。終わった物から鳴らせる */
@@ -236,7 +244,8 @@ export class AudioEngine {
     src.loopEnd = entry.loop + entry.sec;
     const { out, gain, pan, filter } = this.chain(src, o);
     gain.gain.value = 0;
-    src.start(0, entry.loop + Math.random() * entry.sec * 0.9);
+    src.start(0, entry.loop + (o.head ? 0 : Math.random() * entry.sec * 0.9));
+    this.played.set(name, (this.played.get(name) ?? 0) + 1);
     const handle: Loop = {
       set: (v, rate, p, dull) => {
         const t = ctx.currentTime;
@@ -245,10 +254,11 @@ export class AudioEngine {
         if (p !== undefined) pan?.pan.setTargetAtTime(clamp(p, -0.85, 0.85), t, 0.08);
         if (dull !== undefined) filter?.frequency.setTargetAtTime(dull, t, 0.12);
       },
-      stop: () => {
-        gain.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+      stop: (fade = 0.12) => {
+        gain.gain.cancelScheduledValues(ctx.currentTime);
+        gain.gain.setTargetAtTime(0, ctx.currentTime, fade);
         src.onended = () => out.disconnect();
-        src.stop(ctx.currentTime + 0.8);
+        src.stop(ctx.currentTime + fade * 6.5);
         this.loops.delete(handle);
       },
     };

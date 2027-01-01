@@ -40,6 +40,8 @@ export class Soundscape {
   private readonly rotors = new Map<Enemy, Loop>();
   /** 収集車のエンジンと、スピーカーの曲 */
   private truckLoops: Loop[] = [];
+  /** ボス戦の曲。ほかの場面では鳴らさない */
+  private bgm: Loop | null = null;
   private readonly wait = new Map<string, number>();
   private time = 0;
   private wind = 0.5;
@@ -64,7 +66,14 @@ export class Soundscape {
     this.silence();
   }
 
+  /** 曲が鳴っているか（確認用） */
+  get music(): boolean {
+    return this.bgm !== null;
+  }
+
   private silence(): void {
+    this.bgm?.stop(0.3);
+    this.bgm = null;
     for (const l of this.rotors.values()) l.stop();
     this.rotors.clear();
     for (const l of this.truckLoops) l.stop();
@@ -122,6 +131,7 @@ export class Soundscape {
     if (this.scene !== "field") return this.silence();
     this.gateHum(world);
     this.drones(world, live);
+    this.battle(world, live);
     this.truck(world, live);
     if (live) this.body(dt, world);
     this.flapAt -= dt;
@@ -213,6 +223,18 @@ export class Soundscape {
     }
   }
 
+  /** ボスがこちらに気づいてから、倒すか倒れるまで曲を鳴らす。止まっている間は小さくする */
+  private battle(world: World, live: boolean): void {
+    const on = this.out.music && world.alive && world.enemies.some((e) => e.def.boss && e.state !== "idle");
+    if (!on) {
+      this.bgm?.stop(0.7);
+      this.bgm = null;
+      return;
+    }
+    this.bgm ??= this.out.loop("bgm.boss", { bus: "bgm", head: true });
+    this.bgm?.set(live ? data.bgm.v : data.bgm.v * 0.35);
+  }
+
   /** 収集車のエンジンと、歪んだ収集の曲。止まると、曲も間延びする */
   private truck(world: World, live: boolean): void {
     const e = world.enemies.find((o) => o.def.ai === "truck");
@@ -234,7 +256,8 @@ export class Soundscape {
     const dx = e.x - world.player.x, near = 1 / (1 + (dx / 420) ** 2), k = live ? 1 : 0.15;
     const ram = e.state === "attack" && e.act === "ram", push = ram ? 0.35 + Math.abs(e.vx) / 1400 : e.state === "windup" ? 0.3 : Math.abs(e.vx) / 500;
     this.truckLoops[0]?.set((e.state === "idle" || e.open ? 0.05 : 0.3 + push * 0.3) * near * k, 0.9 + push, dx / 420, 9000 * Math.exp(-Math.abs(dx) / 700) + 500);
-    this.truckLoops[1]?.set((e.open ? 0.1 : 0.2) * (0.35 + near * 0.65) * k, e.open ? 0.62 : 1, dx / 420, 5000 * Math.exp(-Math.abs(dx) / 700) + 700);
+    // 戦いの曲は同じ節なので、重ねずに入れ替える
+    this.truckLoops[1]?.set((this.bgm ? 0 : e.open ? 0.1 : 0.2) * (0.35 + near * 0.65) * k, e.open ? 0.62 : 1, dx / 420, 5000 * Math.exp(-Math.abs(dx) / 700) + 700);
   }
 
   /** マスク越しの息と、弱ったときの鼓動 */

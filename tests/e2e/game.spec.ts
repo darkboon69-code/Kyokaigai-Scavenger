@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; suit: string; defense: number; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
+interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; suit: string; defense: number; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; music: boolean; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -503,6 +503,7 @@ test("回収車を倒すと、奥の格子戸が開き、次の出撃でも残�
   const gap = await page.evaluate(() => document.querySelector(".top.r")!.getBoundingClientRect().left - document.querySelector("#hud-boss")!.getBoundingClientRect().right);
   expect(gap).toBeGreaterThan(0);
   await page.keyboard.down("j");
+  await expect.poll(async () => (await state(page)).sound.music, { timeout: 20_000 }).toBe(true); // ボス戦の曲
   await expect.poll(async () => (await state(page)).boss).toBeLessThan(1);
   await page.keyboard.up("j");
   await expect.poll(async () => (await state(page)).sound.played["truck.crash"] ?? 0, { timeout: 15_000 }).toBeGreaterThan(0);
@@ -917,10 +918,13 @@ test("触れると音が出る。歩く、撃つで録音が鳴り、音量は�
   await expect.poll(async () => (await state(page)).sound.played["shot"] ?? 0).toBeGreaterThan(1);
   await page.keyboard.up("j");
   expect((await state(page)).sound.played["casing"]).toBeGreaterThan(1);
+  expect((await state(page)).sound).toMatchObject({ music: false }); // ボス戦のほかでは、曲を鳴らさない
   await page.reload();
   await page.locator("#btn-sound").click();
   await expect(page.locator("#vol-amb")).toHaveValue("30");
   await expect(page.locator("#vol-sfx")).toHaveValue("80");
+  await page.setViewportSize({ width: 568, height: 320 });
+  for (const id of ["vol-sfx", "vol-bgm", "btn-sound-close"]) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 });
 });
 
 for (const [width, height] of [[844, 390], [568, 320]] as const) {

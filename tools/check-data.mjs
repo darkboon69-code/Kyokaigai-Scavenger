@@ -146,6 +146,7 @@ const sounds = Object.keys(json("assets/sounds.json"));
 const sound = json("src/data/sound.json");
 const sounded = (s, who) => need(sounds.includes(s) || sounds.includes(`${s}.0`), `sound.json: ${who} の音 ${s} がありません`);
 for (const [id, list] of Object.entries(sound.cues)) for (const l of list) sounded(l.s, id);
+sounded("bgm.boss", "ボス戦の曲");
 for (const a of sound.ambient) sounded(a.s, "環境音");
 for (const [head, s] of sound.ui) sounded(s, `ボタン ${head}`);
 for (const m of Object.values(json("src/data/melee.json"))) for (const id of [`swing.${m.swish}`, `flesh.${m.blow}`]) need(id in sound.cues, `sound.json: ${id} がありません`);

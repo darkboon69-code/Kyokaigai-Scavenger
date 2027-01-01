@@ -65,7 +65,7 @@ for (const [f, r] of roomFiles) {
     need(w >= 32 && r.solid.length >= 12, `${f}: 画面より小さい部屋です`);
     need(r.map?.length === 4 && r.exits?.length, `${f}: 地図の位置か出口がありません`);
     if (r.gate) need(r.gateId && r.spawn, `${f}: 昇降機のIDか出現位置がありません`);
-    if (r.barrier) standing(r.barrier.at, "格子戸");
+    if (r.barrier) { standing(r.barrier.at, "格子戸"); need(r.barrier.from !== "boss" || r.enemies?.some((e) => foes[e.id]?.boss), `${f}: 格子戸を開けるボスがいません`); }
   }
   if (!r.spawn) continue;
   const [c, y] = r.spawn;
@@ -135,7 +135,8 @@ for (const suit of Object.keys(atlas.suits)) {
 const foeFrames = json("assets/foes.json").frames;
 for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {
   need(id in foes, `foes.json: ${id} の定義がありません`);
-  for (let i = 0; i < 8; i++) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
+  const parts = foes[id]?.ai === "truck" ? [0, 1, "wheel"] : [0, 1, 2, 3, 4, 5, 6, 7];
+  for (const i of parts) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
 }
 for (const f of ["player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 

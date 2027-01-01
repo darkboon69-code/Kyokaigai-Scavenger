@@ -1,6 +1,6 @@
 import { angleTo, assist, pickTarget } from "./aim";
 import type { Enemy, EnemyDef } from "./enemy";
-import { createEnemy, enter, stepEnemy, weakRect } from "./enemy";
+import { createEnemy, enter, stepEnemy, exposed, weakRect } from "./enemy";
 import { rectOf, segmentRect, touches } from "./geom";
 import type { Drop, LootData } from "./loot";
 import { fall, makeDrop, rollTable } from "./loot";
@@ -86,12 +86,14 @@ export interface InputFrame {
 export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[]; blueprints?: string[];
   /** この部屋でもう倒した敵の番号 */
   dead?: number[];
+  /** 倒したことのあるボス */
+  bosses?: string[];
   /** 前の部屋から引き継ぐ動き */
   carry?: Partial<Pick<Player, "facing" | "vx" | "vy" | "stamina" | "mode" | "runTime" | "aim">>;
 }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "exit"; /** 品のID。exit では出口のID */ item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
 
 /** 音を鳴らすための出来事。1計算ごとに作り直す。v は強さ */
 export interface Cue { id: string; x: number; y: number; v: number }
@@ -132,7 +134,7 @@ export interface Player extends Box {
   runTime: number; stateTime: number; landTime: number; flashTime: number;
 }
 
-export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
+export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** 投げられたくず。落ちる速さ */ fall?: number; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
 export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" | "puff" }
 
 /** 射程の短い銃で狙う距離の上限。弾は銃口から出るので、腕と銃の長さだけ遠くまで狙える */
@@ -163,6 +165,11 @@ export class World {
   kills = 0;
   enemies: Enemy[] = [];
   target: Enemy | null = null;
+  /** 倒したボスの残骸 */
+  wreck: { id: string; x: number; y: number; facing: 1 | -1; at: number } | null = null;
+  /** 地面が揺れている強さ。見た目だけに使う */
+  quake = 0;
+  private readonly beaten: Set<string>;
   /** 背負っている品。1マスに1つ */
   readonly bag: string[] = [];
   readonly drops: Drop[] = [];
@@ -202,6 +209,7 @@ export class World {
     this.skills = new Set(at?.skills);
     this.blueprints = new Set(at?.blueprints);
     this.dead = [...at?.dead ?? []];
+    this.beaten = new Set(at?.bosses);
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y) && at.y > 0 && at.y <= map.height
       && !map.overlaps({ ...at, w: tune.width, h: tune.slideH })) start = { x: at.x, y: at.y };
     this.player = {
@@ -232,8 +240,12 @@ export class World {
 
   private spawnEnemies(): void {
     for (const [slot, e] of (this.map.room.enemies ?? []).entries()) {
-      if (this.dead.includes(slot)) continue;
       const def = this.defs[e.id];
+      if (def?.boss && (this.beaten.has(e.id) || this.dead.includes(slot))) {
+        this.wreck ??= { id: e.id, x: (e.at[0] + 0.5) * TILE, y: e.at[1] * TILE, facing: -1, at: -99 };
+        continue;
+      }
+      if (this.dead.includes(slot)) continue;
       if (!def) throw new Error(`敵の定義がありません: ${e.id}`);
       this.enemies.push(createEnemy(e.id, def, (e.at[0] + 0.5) * TILE, e.at[1] * TILE, slot));
     }
@@ -277,6 +289,7 @@ export class World {
   step(input: InputFrame, dt: number): void {
     this.cues = [];
     this.time += dt;
+    this.quake = Math.max(0, this.quake - dt * 2.2);
     if (!this.alive) input = NO_INPUT;
     const p = this.player;
     const k = this.tune;
@@ -553,15 +566,16 @@ export class World {
       if (d > m.reach || (d > 12 && off > m.arc / 2) || this.map.raycast(s.x, s.y, x, y)) continue;
       this.struck.add(e);
       this.sparks.push({ x, y: Math.min(y + 8, r.y1), time: 0.15, kind: "hit" });
-      this.cue(e.def.ai === "drone" ? "metal.hit" : `flesh.${m.blow}`, e);
-      this.damageEnemy(e, (this.tune.basePower ?? this.tune.power) * m.ratio);
-      this.map.moveX(e, p.facing * m.push * 0.06);
+      this.cue(e.def.ai === "drone" || e.def.ai === "truck" ? "metal.hit" : `flesh.${m.blow}`, e);
+      this.damageEnemy(e, (this.tune.basePower ?? this.tune.power) * m.ratio * (e.open ? this.tune.weakRate : 1));
+      if (!e.def.armor) this.map.moveX(e, p.facing * m.push * 0.06);
       this.stagger(e, m.stun, p.facing * m.push);
     }
   }
 
   /** よろめきをため、いっぱいになったら隙を作って押す */
   private stagger(e: Enemy, amount: number, push: number): void {
+    if (e.def.armor) return;
     e.stun += amount;
     if (e.stun < 0.999) return;
     e.stun = 0;
@@ -731,7 +745,7 @@ export class World {
     for (const e of this.enemies) {
       if (through.has(e)) continue;
       // 頭は体の判定より前や上へ出ているので、弱点にも当たる
-      const t = Math.min(segmentRect(x0, y0, x1, y1, rectOf(e)) ?? Infinity, segmentRect(x0, y0, x1, y1, weakRect(e)) ?? Infinity);
+      const t = Math.min(segmentRect(x0, y0, x1, y1, rectOf(e)) ?? Infinity, (exposed(e) ? segmentRect(x0, y0, x1, y1, weakRect(e)) : null) ?? Infinity);
       if (t < at) {
         at = t;
         first = e;
@@ -741,8 +755,8 @@ export class World {
     const n = Math.hypot(x1 - x0, y1 - y0) || 1;
     const ex = x0 + ((x1 - x0) / n) * (n * at + first.w);
     const ey = y0 + ((y1 - y0) / n) * (n * at + first.w);
-    const weak = segmentRect(x0, y0, ex, ey, weakRect(first)) !== null;
-    this.cue(first.def.ai === "drone" ? "bullet.metal" : "bullet.flesh", first, weak ? 1.3 : 1);
+    const weak = exposed(first) && segmentRect(x0, y0, ex, ey, weakRect(first)) !== null;
+    this.cue(first.def.ai === "drone" || first.def.ai === "truck" ? "bullet.metal" : "bullet.flesh", first, weak ? 1.3 : 1);
     through.add(first);
     if (this.tune.burn) {
       if (first.burn <= 0) this.cue("ignite", first);
@@ -756,7 +770,7 @@ export class World {
   }
 
   private damageEnemy(e: Enemy, amount: number): void {
-    e.hp -= amount;
+    e.hp -= exposed(e) ? amount : amount * (e.def.armor ?? 1);
     e.flash = 0.08;
     if (e.state === "idle") {
       e.facing = this.player.x >= e.x ? 1 : -1;
@@ -772,7 +786,14 @@ export class World {
     this.enemies = this.enemies.filter((o) => o !== e);
     if (this.target === e) this.target = null;
     const drop = this.loot?.foes[e.id];
-    if (this.loot && drop && this.loot.rng.next() < drop.rate * (1 + (this.tune.dropRate ?? 0))) this.scatter(drop.table, e.x, e.y - 10, -190);
+    if (this.loot && drop && this.loot.rng.next() < drop.rate * (1 + (this.tune.dropRate ?? 0))) for (let i = 0, n = drop.n ?? 1; i < n; i++) this.scatter(drop.table, e.x + (i - (n - 1) / 2) * 60, e.y - 10, -190 - (i % 2) * 60);
+    if (e.def.boss) {
+      this.wreck = { id: e.id, x: e.x, y: e.y, facing: e.facing, at: this.time };
+      this.bullets = this.bullets.filter((b) => !b.hostile);
+      this.quake = 1;
+      for (let i = 0; i < 5; i++) this.sparks.push({ x: e.x + (i - 2) * 62, y: e.y - 40 - ((i * 37) % 90), time: 0.35, kind: "dead" });
+      this.events.push({ type: "boss", item: e.id });
+    }
     this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.35, kind: "dead" });
   }
 
@@ -820,11 +841,23 @@ export class World {
       const { state, x } = e;
       const shot = stepEnemy(e, { x: p.x, y: p.y, h: p.h, alive }, this.map, dt);
       e.x = Math.max(e.w / 2, Math.min(this.map.width - e.w / 2, e.x)); // 出口から外へは出ない
-      if (e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(`${e.def.ai}.${e.state}`, e);
+      if (e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(e.def.ai === "truck" && e.act === "throw" && e.state !== "chase" ? `truck.${e.state === "windup" ? "hopper" : "toss"}` : `${e.def.ai}.${e.state}`, e);
       if (e.def.ai === "dog" && e.grounded && Math.floor(e.x / DOG_STEP) !== Math.floor(x / DOG_STEP)) this.cue("dog.step", e);
       if (e.def.ai === "raider" && e.grounded && Math.floor(e.x / RAIDER_STEP) !== Math.floor(x / RAIDER_STEP)) this.cue("raider.step", e);
-      if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, round: e.def.ai === "raider", pierce: 0, through: new Set() });
+      if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, round: e.def.ai === "raider", ...(shot.fall ? { fall: shot.fall, left: 2400 } : {}), pierce: 0, through: new Set() });
       if (e.def.ai === "dog" && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
+      if (e.def.ai !== "truck") continue;
+      if (shot) this.cue("truck.throw", e);
+      if (state === "attack" && e.state === "recover" && e.act === "ram") { // 壁にぶつかった
+        this.cue("truck.crash", e);
+        if (e.open) this.cue("truck.open", e, 0.9);
+        this.quake = 1;
+        for (let i = 0; i < 4; i++) this.sparks.push({ x: e.x + e.facing * (e.w / 2 + 8), y: e.y - 20 - i * 34, time: 0.35, kind: i % 2 ? "dead" : "weak" });
+      }
+      // 前へ少し張り出して当てる。出入り口のすき間に入っても、突進は避けられない
+      const body = rectOf(e), ahead = e.facing * 24;
+      const r = { ...body, x0: body.x0 + Math.min(0, ahead), x1: body.x1 + Math.max(0, ahead) };
+      if (((e.state === "attack" && e.act === "ram") || (state === "attack" && e.act === "ram")) && !e.struck && touches(r, rectOf(p)) && this.hurt(e.def.damage, e.x - e.facing * e.w)) e.struck = true;
     }
   }
 
@@ -833,6 +866,7 @@ export class World {
     this.bullets = this.bullets.filter((b) => {
       b.prevX = b.x;
       b.prevY = b.y;
+      if (b.fall) b.vy += b.fall * dt;
       const nx = b.x + b.vx * dt;
       const ny = b.y + b.vy * dt;
       const hit = this.map.raycast(b.x, b.y, nx, ny);

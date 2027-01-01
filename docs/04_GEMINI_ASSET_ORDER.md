@@ -271,8 +271,8 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
-| `BO-R1-A` | G32・KG | 320×320 | B2 | driverless municipal garbage truck, broken loudspeakers, overgrown compactor jaws at the rear used as a mouth: cells 1-2 idle, cells 3-4 driving, cell 5 rearing back before a charge, cell 6 charging (回収車) |
-| `BO-R1-B` | G32・KG | 320×320 | B2 | same garbage truck: cell 1 opening jaws, cell 2 jaws wide open pulling inward, cell 3 throwing scrap, cell 4 stalled with exposed engine, cell 5 damaged, cell 6 wrecked |
+| `BO-R1-A` | 1枚・KG | 全長380 | B2 | ordinary driverless Japanese municipal garbage truck, side view, real machine with no face or mouth（回収車。依頼文は [TRUCK.md](gemini/TRUCK.md)） |
+| `BO-R1-B` | 1枚・KG | 全長380 | B2 | the same garbage truck after a crash, cab tipped forward, engine exposed |
 | `BO-R2-A` | G32・KG | 320×320 | B3 | multi-legged autonomous checkpoint defense machine with a gate-barrier arm and twin cannons: cells 1-2 idle, cells 3-4 walking, cell 5 lowering cannons, cell 6 cannons in firing pose (検問の番人) |
 | `BO-R2-B` | G32・KG | 320×320 | B3 | same machine: cell 1 raising the barrier arm, cell 2 slamming it down, cell 3 bracing legs, cell 4 scanning eye open and exposed, cell 5 damaged, cell 6 wrecked |
 | `BO-R3-A` | G32・KG | 320×320 | B4 | several observers and their instruments fused into one large crystal mass, dials and lab coats visible inside, solemn, no gore: cells 1-2 idle, cells 3-4 drifting, cell 5 dials turning to one side, cell 6 releasing crystal spikes (観測者) |

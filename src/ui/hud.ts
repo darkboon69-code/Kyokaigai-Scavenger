@@ -20,7 +20,7 @@ function blade(): SVGSVGElement {
   return svg;
 }
 
-export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; bag: number; bagSize: number; heals: number; near: Drop | null; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
+export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; boss: { name: string; hp: number } | null; bag: number; bagSize: number; heals: number; near: Drop | null; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -37,6 +37,9 @@ export class Hud {
   private readonly healText = el("span");
   private readonly nearText = el("div", { class: "near", id: "hud-near" });
   private readonly toastText = el("div", { class: "toast", id: "hud-toast" });
+  private readonly bossFill = el("i");
+  private readonly bossName = el("span");
+  private readonly boss = el("div", { class: "boss", id: "hud-boss" }, this.bossName, el("div", { class: "bar hp" }, this.bossFill));
   private toastTimer = 0;
 
   constructor(private readonly root: HTMLElement, onPause: () => void, onMap: () => void, private readonly onBag: () => void) {
@@ -66,7 +69,7 @@ export class Hud {
         el("div", { class: "meter" }, t("hud.hp"), el("div", { class: "bar hp" }, this.hpFill), this.hpText),
         el("div", { class: "meter" }, t("hud.stamina"), el("div", { class: "bar" }, this.fill), this.kills)),
       el("div", { class: "top r" }, this.bag, map, pause),
-      this.nearText, this.toastText,
+      this.nearText, this.boss, this.toastText,
     );
 
     const at = (e: PointerEvent): [number, number, number] => {
@@ -99,11 +102,11 @@ export class Hud {
     }
   }
 
-  toast(text: string): void {
+  toast(text: string, ms = 1600): void {
     this.toastText.textContent = text;
     this.toastText.classList.add("on");
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => this.toastText.classList.remove("on"), 1600);
+    this.toastTimer = window.setTimeout(() => this.toastText.classList.remove("on"), ms);
   }
 
   update(s0: HudState): void {
@@ -123,6 +126,12 @@ export class Hud {
     if (s0.near) this.nearText.textContent = t(isAmmo(s0.near.item) ? "hud.nearAmmo" : "hud.near", { name: itemName(s0.near.item), value: itemValue(s0.near.item) });
     else if (s0.spot) this.nearText.textContent = s0.spot.text;
     this.hpFill.style.width = `${(s0.hp / s0.hpMax) * 100}%`;
+    this.boss.hidden = !s0.boss;
+    this.kills.hidden = !!s0.boss; // 狭い画面で、ボスの名前と重なる
+    if (s0.boss) {
+      this.bossName.textContent = s0.boss.name;
+      this.bossFill.style.width = `${s0.boss.hp * 100}%`;
+    }
     this.hpText.textContent = `${s0.hp}`;
     this.kills.textContent = t("hud.kills", { n: s0.kills });
     const reload = this.nodes.get("reload");

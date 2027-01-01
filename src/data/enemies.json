@@ -13,5 +13,10 @@
     "name": "enemy.raider", "ai": "raider", "w": 40, "h": 110, "hp": 60, "weak": [-21, -118, 46, 46], "weakWindup": [-16, -112, 46, 42], "weakAttack": [-28, -113, 46, 40],
     "sight": 400, "walk": 45, "speed": 95, "near": 320, "keep": [150, 240], "muzzle": [63, -68], "pivot": [0, -32],
     "windup": 0.85, "attackSec": 0.2, "recover": 1.4, "damage": 14, "shotSpeed": 460
+  },
+  "BO-R1-A": {
+    "name": "enemy.truck", "ai": "truck", "boss": true, "armor": 0.5, "w": 376, "h": 156, "hp": 640, "weak": [92, -114, 78, 78],
+    "sight": 620, "walk": 0, "speed": 70, "near": 210, "leapX": 560,
+    "windup": 1.1, "attackSec": 0, "recover": 0.9, "damage": 26, "shotDamage": 12
   }
 }

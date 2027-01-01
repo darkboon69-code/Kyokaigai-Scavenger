@@ -216,7 +216,10 @@ export class GameView {
     const minX = -beyond("l");
     const maxX = Math.max(0, world.map.width + beyond("r") - this.width);
     const maxY = Math.max(0, world.map.height - VIEW_H);
-    const tx = Math.max(minX, Math.min(maxX, px + world.player.facing * 130 - this.width / 2));
+    // ボスと戦っている間は、向きではなくボスのいる側を広く見せる。左は、主人公が操作ボタンに隠れない所まで
+    const boss = world.enemies.find((e) => e.def.boss && e.state !== "idle");
+    const ahead = boss ? Math.max(-110, Math.min(190, (boss.x - px) * 0.5)) : world.player.facing * 130;
+    const tx = Math.max(minX, Math.min(maxX, px + ahead - this.width / 2));
     const ty = Math.max(this.stage.top, Math.min(maxY, py - 235));
     if (Number.isNaN(this.camX)) {
       this.camX = tx;
@@ -228,7 +231,8 @@ export class GameView {
     this.camY += (ty - this.camY) * k;
     const x = Math.round(this.camX);
     const y = Math.round(this.camY);
-    this.world.position.set(-x, -y);
+    const shake = world.quake ** 2 * 7; // 収集車がぶつかったときの揺れ
+    this.world.position.set(-x + Math.round(Math.sin(world.time * 71) * shake), -y + Math.round(Math.sin(world.time * 93) * shake * 0.7));
     this.stage.scroll(x, y, this.width);
   }
 

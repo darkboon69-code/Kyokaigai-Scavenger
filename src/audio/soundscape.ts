@@ -38,6 +38,8 @@ export class Soundscape {
   private power = true;
   private readonly beds = new Map<string, Loop>();
   private readonly rotors = new Map<Enemy, Loop>();
+  /** 収集車のエンジンと、スピーカーの曲 */
+  private truckLoops: Loop[] = [];
   private readonly wait = new Map<string, number>();
   private time = 0;
   private wind = 0.5;
@@ -65,6 +67,8 @@ export class Soundscape {
   private silence(): void {
     for (const l of this.rotors.values()) l.stop();
     this.rotors.clear();
+    for (const l of this.truckLoops) l.stop();
+    this.truckLoops = [];
   }
 
   /** ボタンに合った音 */
@@ -91,7 +95,7 @@ export class Soundscape {
       });
     }
     if (c.id === "shot") this.out.dip(0.55);
-    else if (c.id === "shot.wide") this.out.dip(0.75);
+    else if (c.id === "shot.wide" || c.id === "truck.crash") this.out.dip(0.75);
     else if (c.id === "drone.die" || c.id === "hurt") this.out.dip(0.35);
   }
 
@@ -118,6 +122,7 @@ export class Soundscape {
     if (this.scene !== "field") return this.silence();
     this.gateHum(world);
     this.drones(world, live);
+    this.truck(world, live);
     if (live) this.body(dt, world);
     this.flapAt -= dt;
     const at = world.map.room.safe?.at;
@@ -206,6 +211,30 @@ export class Soundscape {
       const push = Math.min(1, Math.hypot(e.vx, e.vy) / 140) * 0.14 + (e.state === "windup" ? 0.2 : 0);
       l.set(live ? 0.26 / (1 + (d / 200) ** 2) : 0.03, 0.95 + push, dx / 420, 13000 * Math.exp(-d / 330) + 350);
     }
+  }
+
+  /** 収集車のエンジンと、歪んだ収集の曲。止まると、曲も間延びする */
+  private truck(world: World, live: boolean): void {
+    const e = world.enemies.find((o) => o.def.ai === "truck");
+    if (!e) {
+      for (const l of this.truckLoops) l.stop();
+      this.truckLoops = [];
+      return;
+    }
+    if (!this.truckLoops.length) {
+      const engine = this.out.loop("truck.loop", { pan: 0, dull: 12000 });
+      const song = this.out.loop("truck.song", { pan: 0, dull: 6000 });
+      if (!engine || !song) {
+        engine?.stop();
+        song?.stop();
+        return;
+      }
+      this.truckLoops = [engine, song];
+    }
+    const dx = e.x - world.player.x, near = 1 / (1 + (dx / 420) ** 2), k = live ? 1 : 0.15;
+    const ram = e.state === "attack" && e.act === "ram", push = ram ? 0.35 + Math.abs(e.vx) / 1400 : e.state === "windup" ? 0.3 : Math.abs(e.vx) / 500;
+    this.truckLoops[0]?.set((e.state === "idle" || e.open ? 0.05 : 0.3 + push * 0.3) * near * k, 0.9 + push, dx / 420, 9000 * Math.exp(-Math.abs(dx) / 700) + 500);
+    this.truckLoops[1]?.set((e.open ? 0.1 : 0.2) * (0.35 + near * 0.65) * k, e.open ? 0.62 : 1, dx / 420, 5000 * Math.exp(-Math.abs(dx) / 700) + 700);
   }
 
   /** マスク越しの息と、弱ったときの鼓動 */

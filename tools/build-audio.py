@@ -262,6 +262,46 @@ add("shell.in", mix((src(G + "reload-3", 0, 0.3, 1.18), 0.9), (src(P + "metalCli
 add("shell.pump", mix((src(G + "reload-4", 0, 0.5, 0.86), 1), (src(G + "lever-2", 0, 0.3, 0.9), 0.6, 0.16), (src(I + "impactMetal_medium_001", 0, 0.2, 0.9), 0.35, 0.2)))
 
 
+# ---- 収集車：発電機とエンジンの録音を低くして、大きな車体の音にする
+def tone(freqs, dur, lo=500, hi=3200):
+    """割れたスピーカーや警報器の音"""
+    t = np.arange(int(dur * SR)) / SR
+    return band(drive(sum(np.sin(2 * np.pi * f * t + 0.6 * np.sin(2 * np.pi * f * 2 * t)) for f in freqs), 2.2), lo, hi)
+
+
+diesel = band(mix((drive(src(F + "generator-2", 0.5, 6.0, 0.62), 2.4), 1)), 45, 2600)
+S["truck.loop"] = norm(loop(diesel[:int(6 * SR)], 1.0), 0.9)
+NOTES = [(67, 1), (71, 1), (74, 2), (72, 1), (69, 1), (71, 2), (67, 1), (64, 1), (69, 2), (66, 1), (62, 1), (67, 3), (None, 1)]  # 収集の合図の曲（このゲームのために作った節）
+tune, at = np.zeros(int(0.34 * 19 * SR) + SR), 0.0
+for note, beats in NOTES:
+    if note:
+        t = np.arange(int(1.1 * SR)) / SR
+        f = 440 * 2 ** ((note - 69) / 12)
+        # 伸びたテープのように、音程がゆっくり揺れる
+        ph = 2 * np.pi * np.cumsum(f * (1 + 0.011 * np.sin(2 * np.pi * 0.9 * (t + at)) + 0.004 * np.sin(2 * np.pi * 6.3 * (t + at)))) / SR
+        bell = (np.sin(ph) + 0.5 * np.sin(2 * ph) * np.exp(-t * 3) + 0.35 * np.sin(4.02 * ph) * np.exp(-t * 7)) * np.exp(-t * 2.6) * np.minimum(1, t / 0.004)
+        i = int(at * SR)
+        tune[i:i + len(bell)] += bell
+    at += beats * 0.34
+n_tune = int(0.34 * sum(b for _, b in NOTES) * SR)
+crackle = (np.random.default_rng(5).random(len(tune)) > 0.9994) * 0.5
+S["truck.song"] = norm(band(drive(norm(tune), 3.2) + crackle, 480, 3000)[:n_tune], 0.85)
+LOOPS |= {"truck.loop", "truck.song"}
+add("truck.horn", fade(tone((311, 392, 466), 0.85, 260, 2800), 0.01, 0.12))
+add("truck.start", mix((src(G + "drill-3", 0.05, 0.35, 0.5), 0.5), (diesel[:int(1.4 * SR)] * np.linspace(0.2, 1, int(1.4 * SR)), 0.9, 0.5)))
+add("truck.beep", mix(*[(fade(tone((1050,), 0.17, 600, 4000), 0.004, 0.02), 1, i * 0.34) for i in range(2)]))
+rev = src(F + "generator-2", 0.5, 3.0)
+pos = np.cumsum(np.interp(np.arange(int(0.95 * SR)) / SR, (0, 0.5, 0.95), (0.6, 1.5, 1.15)))
+add("truck.rev", fade(drive(np.interp(pos[pos < len(rev)], np.arange(len(rev)), rev), 3), 0.03, 0.25))
+squeal = band(np.random.default_rng(9).standard_normal(int(0.6 * SR)), 700, 1500, 4) * np.interp(np.arange(int(0.6 * SR)) / SR, (0, 0.04, 0.3, 0.6), (0, 1, 0.5, 0))
+add("truck.skid", mix((norm(squeal), 0.5), (grit(0.6, 360, 1), 0.7), (thump(90, 40, 0.3), 0.5)))
+add("truck.hopper", mix((src(G + "drill-1", 0.02, 0.66, 0.6), 0.5), (src(F + "gate-1", 0.42, 0.9, 0.8), 0.9), (src(I + "impactPlate_heavy_002", rate=0.8), 0.5, 0.35)))
+add("truck.throw", *[mix((src(f"{I}impactTin_medium_00{i}"), 0.8), (src(G + "whoosh-5"), 0.5, 0.02), (src(F + "casing-3", 0.36, 0.4), 0.3, 0.04)) for i in (0, 2, 4)])
+add("truck.crash", mix((src(G + "car_crash-1"), 1), (src(I + "impactPlate_heavy_000", rate=0.6), 0.9), (thump(95, 30, 0.4), 0.9), (src(G + "ground_slam-4", 0.03), 0.6), (grit(1.0, 200, 0.6), 0.4, 0.1)))
+hiss = band(np.random.default_rng(13).standard_normal(int(2.0 * SR)), 1800, 9000) * np.interp(np.arange(int(2.0 * SR)) / SR, (0, 0.05, 0.5, 2.0), (0, 1, 0.55, 0))
+add("truck.steam", mix((norm(hiss), 0.6), (src(P + "creak2"), 0.5), (src(I + "impactMetal_heavy_001", rate=0.8), 0.6, 0.35)))
+
+
 def encode(item):
     name, x = item
     x = np.atleast_2d(x)

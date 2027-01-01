@@ -1,4 +1,5 @@
 import type { Enemy } from "./enemy";
+import { aimPoint } from "./enemy";
 import type { TileMap } from "./tilemap";
 
 export interface AimQuery {
@@ -18,7 +19,8 @@ const IGNORE_DEG = 60;
 
 /** 標的の中心への角度（標的の側を向いたときの上向きが正） */
 export function angleTo(x: number, y: number, e: Enemy): number {
-  return (Math.atan2(y - (e.y - e.h / 2), Math.abs(e.x - x)) * 180) / Math.PI;
+  const at = aimPoint(e);
+  return (Math.atan2(y - at.y, Math.abs(at.x - x)) * 180) / Math.PI;
 }
 
 /** 射程内で見えている敵から、最も狙いやすい1体を選ぶ。 */
@@ -26,16 +28,16 @@ export function pickTarget(q: AimQuery, enemies: Enemy[], map: TileMap): Enemy |
   let best: Enemy | null = null;
   let bestScore = Infinity;
   for (const e of enemies) {
-    const cy = e.y - e.h / 2;
-    const dist = Math.hypot(e.x - q.x, cy - q.y);
+    const { x: cx, y: cy } = aimPoint(e);
+    const dist = Math.hypot(cx - q.x, cy - q.y);
     if (dist > q.range + e.w / 2) continue;
     const deg = angleTo(q.x, q.y, e);
     // 中心へ向けきれなくても、体の遠い側に弾が届くなら標的にする。足元に入り込んだ敵も同じ
-    const edge = (Math.atan2(Math.abs(q.y - cy), Math.abs(e.x - q.x) + e.w / 2 - 6) * 180) / Math.PI;
+    const edge = (Math.atan2(Math.abs(q.y - cy), Math.abs(cx - q.x) + e.w / 2 - 6) * 180) / Math.PI;
     if (dist >= 110 && edge > q.maxDeg) continue;
-    const behind = (e.x - q.x) * q.side < 0;
+    const behind = (cx - q.x) * q.side < 0;
     if (q.stick !== null && (behind || Math.abs(q.stick - deg) > IGNORE_DEG)) continue;
-    if (map.raycast(q.x, q.y, e.x, cy)) continue;
+    if (map.raycast(q.x, q.y, cx, cy)) continue;
     const off = q.stick === null ? Math.abs(deg) : Math.abs(q.stick - deg) * 3;
     const score = dist + off + (behind ? 260 : 0) - (e === q.current ? 70 : 0);
     if (score < bestScore) {

@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; camps: Record<string, { slots: number; items: string[] }> }
+interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -372,7 +372,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await seed(page, (d) => { d.world.visitedRooms = ["r1_start", "r1_street", "r1_plaza"]; d.run = run("r1_plaza", 800); });
     await start(page);
     await page.locator("#btn-map").click();
-    await expect(page.locator("#map-here")).toContainText("自販機の広場　歩いた部屋 3/12");
+    await expect(page.locator("#map-here")).toContainText("自販機の広場　歩いた部屋 3/13");
     await expect(page.locator(".map .known, .map .here")).toHaveCount(3);
     await expect(page.locator(".map .unknown")).toHaveCount(3);
     for (const sel of ["#btn-map-close", ".map", ".legend"]) await expect(page.locator(sel)).toBeInViewport({ ratio: 0.99 });
@@ -402,7 +402,7 @@ test("膝当てを手に入れると、指の操作で狭い通路を滑り抜�
 });
 
 test("補助スラスターを手に入れると、画面のボタンだけで高い足場へ上がれる", async ({ page }) => {
-  await seed(page, (d) => { d.skills = ["slide"]; d.run = { ...atCamp(34.5 * 32, [], 100)!, room: "r1_depot", y: 9 * 32 }; });
+  await seed(page, (d) => { d.skills = ["slide"]; d.run = { ...atCamp(50.5 * 32, [], 100)!, room: "r1_yard", y: 12 * 32 }; d.world.bosses = ["BO-R1-A"]; d.world.flags["open:r1_yard"] = true; });
   await start(page);
   await page.keyboard.press("e");
   await expect(page.locator("#screen")).toContainText("補助スラスターを手に入れた");
@@ -416,6 +416,27 @@ test("補助スラスターを手に入れると、画面のボタンだけで�
   await tap();
   await expect.poll(async () => (await state(page)).y).toBe(4 * 32);
   expect((await state(page)).sound.played.boost).toBeGreaterThan(0);
+});
+
+test("回収車を倒すと、奥の格子戸が開き、次の出撃でも残骸のまま", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await seed(page, (d) => { d.run = { ...atCamp(18 * 32, [], 100)!, room: "r1_yard", y: 12 * 32, rooms: {} }; });
+  await start(page);
+  await expect(page.locator("#hud-boss")).toContainText("暴走した回収車");
+  await expect(page.locator("#hud-boss")).toBeInViewport({ ratio: 1 });
+  const gap = await page.evaluate(() => document.querySelector(".top.r")!.getBoundingClientRect().left - document.querySelector("#hud-boss")!.getBoundingClientRect().right);
+  expect(gap).toBeGreaterThan(0);
+  await page.keyboard.down("j");
+  await expect.poll(async () => (await state(page)).boss).toBeLessThan(1);
+  await page.keyboard.up("j");
+  await expect.poll(async () => (await state(page)).sound.played["truck.crash"] ?? 0, { timeout: 15_000 }).toBeGreaterThan(0);
+  await seed(page, (d) => { d.run = { ...atCamp(41.5 * 32, [], 100)!, room: "r1_yard", y: 12 * 32, rooms: {} }; d.world.bosses = ["BO-R1-A"]; d.world.flags["open:r1_yard"] = true; });
+  await start(page);
+  expect(await state(page)).toMatchObject({ enemies: 0, boss: null, bosses: ["BO-R1-A"], opened: ["r1_yard"] });
+  await expect(page.locator("#hud-boss")).toBeHidden();
+  await page.keyboard.down("d");
+  await expect.poll(async () => (await state(page)).x).toBeGreaterThan(45 * 32); // 開いた格子戸の奥へ入れる
+  await page.keyboard.up("d");
 });
 
 test("屋上の道具箱から、ショットガンの設計図を取る", async ({ page }) => {

@@ -1,7 +1,7 @@
 import type { Texture } from "pixi.js";
 import { Container, Sprite } from "pixi.js";
 import atlas from "../../assets/fx.json";
-import { muzzleOf } from "../core/sim/enemy";
+import { exposed, muzzleOf, raging } from "../core/sim/enemy";
 import type { Spark, World } from "../core/sim/world";
 import { itemCell, ITEMS } from "../ui/icons";
 
@@ -12,6 +12,8 @@ export const FX_FRAMES = atlas.frames as unknown as Record<string, Frame>;
 const LOOK: Record<Spark["kind"], [frame: string, scale: number, life: number]> = {
   wall: ["spark", 0.8, 0.15], hit: ["dust", 0.42, 0.15], weak: ["spark", 1.5, 0.15], dead: ["dust", 1.15, 0.35], pick: ["glint", 1.6, 0.35], puff: ["dust", 0.75, 0.4],
 };
+/** 収集車が投げるくず */
+const SCRAP = ["itm_can", "itm_faucet", "itm_wrench", "itm_clock", "itm_battery"];
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** 弾、火花、銃口の光、落ちている品。絵は毎回並べ直し、余った分は隠す。 */
@@ -76,9 +78,36 @@ export class FxView {
     }
   }
 
+  /** 収集車の土ぼこり、湯気、煙 */
+  private truckSmoke(world: World, alpha: number): void {
+    const e = world.enemies.find((o) => o.def.ai === "truck"), { wreck } = world;
+    const puff = (x: number, y: number, i: number, every: number, rise: number, scale: number, a: number): void => {
+      const t = (world.time / every + i * 0.37) % 1;
+      const s = this.put(`dust.${Math.min(3, Math.floor(t * 4))}`, x + Math.sin(i * 7 + world.time) * 8, y - t * rise, scale * (0.6 + t * 0.7), i);
+      if (s) s.alpha = a * (1 - t);
+    };
+    if (wreck && !e) for (let i = 0; i < 3; i++) puff(wreck.x + wreck.facing * (118 + i * 9), wreck.y - 96, i, 2.4, 90, 1.1, 0.5);
+    if (!e || e.state === "idle") return;
+    const x = lerp(e.prevX, e.x, alpha), { y } = e, f = e.facing;
+    if (exposed(e)) for (let i = 0; i < 4; i++) puff(x + f * (105 + i * 15), y - 100, i, 1.1, 80, 1, 0.75);
+    else if (raging(e)) for (let i = 0; i < 2; i++) puff(x + f * 84, y - 130, i, 1.5, 70, 0.9, 0.5);
+    if ((e.state === "attack" || e.state === "windup") && e.act === "ram") for (let i = 0; i < 4; i++) puff(x - f * (70 + i * 34), y - 6, i, 0.5, 26, e.state === "attack" ? 1.2 : 0.7, 0.8);
+  }
+
   drawShots(world: World, alpha: number): void {
     const pellet = (world.tune.pellets ?? 1) > 1;
     for (const b of world.bullets) {
+      if (b.fall) { // 投げられたくず。回りながら飛ぶ
+        const tex = this.icons[itemCell(SCRAP[Math.floor(Math.abs(b.vx)) % SCRAP.length] ?? "itm_can") ?? 0];
+        if (!tex) continue;
+        const s = this.next(this.root, tex);
+        s.pivot.set(48, 48);
+        s.position.set(lerp(b.prevX, b.x, alpha), lerp(b.prevY, b.y, alpha));
+        s.scale.set(0.5);
+        s.rotation = world.time * 9 * Math.sign(b.vx || 1);
+        s.tint = 0xffb08a; // 拾える品と見分けられる色
+        continue;
+      }
       const x = lerp(b.prevX, b.x, alpha);
       const y = lerp(b.prevY, b.y, alpha);
       const s = this.put(b.hostile && !b.round ? "bolt.0" : "tracer.0", x + (b.hostile ? 8 : 4) * Math.sign(b.vx), y, b.round ? 1.6 : pellet ? 0.55 : 1, Math.atan2(b.vy, b.vx));
@@ -88,6 +117,7 @@ export class FxView {
       const m = muzzleOf(e);
       this.put(`muzzle.${e.slot % 2}`, m.x - e.aimX * 10, m.y - e.aimY * 10 - 4, 1.1, Math.atan2(e.aimY, Math.abs(e.aimX)) * e.facing, e.facing);
     }
+    this.truckSmoke(world, alpha);
     // 燃えている敵。銃口の炎の絵を上向きに立て、揺らす
     for (const e of world.enemies) if (e.burn > 0) for (let i = 0; i < 3; i++) {
       const wave = Math.sin(world.time * 17 + i * 2.1);

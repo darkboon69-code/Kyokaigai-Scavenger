@@ -386,9 +386,20 @@ for (const [id, f] of Object.entries(recipe.foes)) {
     foes.push({ name: `${id}.${i}`, img: render(cell, at, f.scale * D, 0, box, ax, ay) });
   }
 }
+// 収集車：走る姿と、運転席が前へ倒れた姿。車輪は切り出して、ゲーム側で回す
+const truck = recipe.truck, hubs = [];
+for (const [i, id] of truck.sheets.entries()) {
+  const img = keyGreen(await load(id)), box = truck.size * D, [fx, fy] = truck.foot;
+  foes.push({ name: `${truck.id}.${i}`, img: render(img, truck.at, truck.scale * D, 0, box, fx * D, fy * D) });
+  if (i) continue;
+  const [hx, hy] = truck.wheels[0], r = truck.radius, wheel = crop(img, hx - r, hy - r, r * 2, r * 2), half = Math.ceil(r * truck.scale) + 2;
+  for (let y = 0; y < r * 2; y++) for (let x = 0; x < r * 2; x++) if (Math.hypot(x + 0.5 - r, y + 0.5 - r) > r) wheel.px[(y * r * 2 + x) * 4 + 3] = 0;
+  foes.push({ name: `${truck.id}.wheel`, img: render(wheel, [r, r], truck.scale * D, 0, half * 2 * D, half * D, half * D) });
+  for (const [x, y] of truck.wheels) hubs.push([(x - truck.at[0]) * truck.scale, (y - truck.at[1]) * truck.scale]);
+}
 const foeAtlas = pack(foes, 1024);
 await sharp(foeAtlas.buf, { raw: { width: foeAtlas.width, height: foeAtlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/foes.webp");
-await writeFile("assets/foes.json", JSON.stringify({ size: [foeAtlas.width, foeAtlas.height], density: D, rotors, lift: Object.fromEntries(Object.entries(recipe.foes).map(([id, f]) => [id, f.lift ?? 0])), frames: foeAtlas.frames }) + "\n");
+await writeFile("assets/foes.json", JSON.stringify({ size: [foeAtlas.width, foeAtlas.height], density: D, rotors, wheels: { [truck.id]: hubs, radius: truck.radius * truck.scale }, lift: Object.fromEntries(Object.entries(recipe.foes).map(([id, f]) => [id, f.lift ?? 0])), frames: foeAtlas.frames }) + "\n");
 
 // 光と煙
 const fx = [];

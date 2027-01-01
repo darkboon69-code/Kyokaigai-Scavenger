@@ -21,7 +21,7 @@ function walk(room: RoomData, from: Spot, skills: string[], opened: Set<string>)
   const map = new TileMap({ ...room, enemies: [], loot: [] }, new Set(opened));
   const seen = new Map<string, Spot>();
   const exits = new Set<string>();
-  let opens = false;
+  let opens = room.barrier?.from === "boss"; // ボスは必ず倒せるものとして調べる
   const queue = [from];
   const moves = [{ jump: false, y: 0 }, { jump: true, y: 0 }, { jump: true, y: 0.7 }, ...(skills.includes("slide") ? [{ jump: false, y: 0.8, dodge: true }] : []), ...(skills.includes("double_jump") ? [{ jump: true, y: 0, again: 22 }] : [])];
   for (let at = queue.pop(); at; at = queue.pop()) {
@@ -88,7 +88,7 @@ describe("R1の地図", { timeout: 120_000 }, () => {
     expect([...got.rooms].sort()).toEqual(all);
     expect(got.skills).toEqual(["slide", "double_jump"]);
     for (const r of region.rooms) for (const at of [r.gate, r.safe?.at, r.crate?.at]) if (at) expect(near(got.spots.get(r.id), at, 50), r.id).toBe(true);
-    expect([...got.opened].sort()).toEqual(["r1_short_a", "r1_short_b"]);
+    expect([...got.opened].sort()).toEqual(["r1_deep", "r1_short_a", "r1_short_b", "r1_yard"]);
   });
   it("膝当てを取るまで、物資庫には入れない", () => {
     const got = explore(`${region.start}:`, [], [], false);

@@ -139,5 +139,18 @@
   "shot.wide.2": {"at": 1872487, "size": 17286, "sec": 1.689},
   "shell.in.0": {"at": 1889773, "size": 2658, "sec": 0.22},
   "shell.in.1": {"at": 1892431, "size": 2396, "sec": 0.196},
-  "shell.pump.0": {"at": 1894827, "size": 5531, "sec": 0.503}
+  "shell.pump.0": {"at": 1894827, "size": 5531, "sec": 0.503},
+  "truck.loop": {"at": 1900358, "size": 42676, "sec": 5.0, "loop": 0.15},
+  "truck.song": {"at": 1943034, "size": 51662, "sec": 6.12, "loop": 0.15},
+  "truck.horn.0": {"at": 1994696, "size": 8927, "sec": 0.85},
+  "truck.start.0": {"at": 2003623, "size": 19376, "sec": 1.9},
+  "truck.beep.0": {"at": 2022999, "size": 5531, "sec": 0.51},
+  "truck.rev.0": {"at": 2028530, "size": 9972, "sec": 0.95},
+  "truck.skid.0": {"at": 2038502, "size": 6315, "sec": 0.6},
+  "truck.hopper.0": {"at": 2044817, "size": 11800, "sec": 1.125},
+  "truck.throw.0": {"at": 2056617, "size": 4747, "sec": 0.44},
+  "truck.throw.1": {"at": 2061364, "size": 4747, "sec": 0.44},
+  "truck.throw.2": {"at": 2066111, "size": 4747, "sec": 0.44},
+  "truck.crash.0": {"at": 2070858, "size": 15719, "sec": 1.519},
+  "truck.steam.0": {"at": 2086577, "size": 20421, "sec": 2.0}
 }

@@ -15,8 +15,8 @@ export interface RoomData {
   gateId?: string;
   /** 左右の端の出口。at は床の行、to は「部屋:出口」 */
   exits?: { id: string; side: "l" | "r"; at: number; to: string }[];
-  /** 通路をふさぐ格子。from の側からだけ開く。none は今は開かない */
-  barrier?: { id: string; at: [number, number]; h: number; from: "l" | "r" | "none" };
+  /** 通路をふさぐ格子。from の側からだけ開く。boss は、この部屋のボスを倒すと開く */
+  barrier?: { id: string; at: [number, number]; h: number; from: "l" | "r" | "boss" };
   /** 奥の壁を描く屋内の範囲（左上と右下のマス） */
   walls?: [number, number, number, number][];
   /** 屋外の地面の行。背景の高さをここに合わせる。なければ、下から2行目 */

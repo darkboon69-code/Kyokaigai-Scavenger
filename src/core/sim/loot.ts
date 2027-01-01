@@ -21,7 +21,7 @@ export interface LootData {
   /** 置き場所に品がある確率（表ごと）。なければ必ずある */
   spots?: Record<string, number>;
   /** 敵が落とす確率と、その表 */
-  foes: Record<string, { rate: number; table: string }>;
+  foes: Record<string, { rate: number; table: string; /** 落とす数 */ n?: number }>;
 }
 
 /** 地面に落ちている品 */

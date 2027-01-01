@@ -6,6 +6,8 @@ export const FOE_FRAMES = atlas.frames as unknown as Record<string, FoeFrame>;
 export const FOE_DENSITY = atlas.density;
 /** 羽根の付け根の位置（機体の中心から）と傾き */
 export const ROTORS = atlas.rotors as unknown as Record<string, [x: number, y: number, deg: number][]>;
+/** 収集車の車輪の中心と半径 */
+export const WHEELS = atlas.wheels as unknown as { "BO-R1-A": [x: number, y: number][]; radius: number };
 /** 絵の基準点から足元までの高さ（宙に浮く敵は機体の中心が基準） */
 export const LIFT = atlas.lift as Record<string, number>;
 export const hasFoeArt = (id: string): boolean => `${id}.0` in FOE_FRAMES;

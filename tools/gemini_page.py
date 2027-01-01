@@ -1,4 +1,4 @@
-"""SHOTGUN.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""TRUCK.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import re
 import shutil
@@ -6,18 +6,24 @@ from pathlib import Path
 
 OUT = Path("out/gemini-page")
 IMG = {
-    "SHOTGUN-GUIDE": ("docs/gemini/guide/SHOTGUN-GUIDE.png", "形と位置の見本"),
-    "W-HG-1": ("assets-raw/W-HG-1.png", "画風の見本（今の拳銃）"),
+    "TRUCK-GUIDE-A": ("docs/gemini/guide/TRUCK-GUIDE-A.png", "形と位置の見本"),
+    "ST-00": ("assets-raw/ST-00.png", "画風の見本"),
+    "TRUCK-GUIDE-B": ("docs/gemini/guide/TRUCK-GUIDE-B.png", "倒れた運転席とエンジンの見本"),
 }
 HEAD = "assets-raw/ST-00.png"  # 見出しの背景
 # ID: (名前, 確かめるところ)
 INFO = {
-    "W-SG-1": ("水道管散弾銃", ["真横から見た1丁だけで、銃口が右を向いている", "握り・引き金・木の先台・銃口の位置が、見本とほぼ同じ", "拳銃より太い水道管の銃身と、その下の細い筒が見える", "手・弾・火・煙・影・文字がない", "背景も、引き金の輪の中も、緑一色"]),
+    "BO-R1-A": ("走る姿", ["真横から見た1台だけで、運転席が右を向いている", "車輪が2つとも真円で、見本と同じ位置と大きさ", "本物のごみ収集車に見え、顔や歯に見える所がない", "人・煙・影・文字がない", "背景も、車の下のすき間も、緑一色"]),
+    "BO-R1-B": ("運転席が前へ倒れた姿", ["荷箱と車輪が、1枚目と同じ位置・大きさ・色", "運転席が右へ大きく傾いている", "オレンジ色に光るエンジンが見える", "壁・人・煙・火・影・文字がない", "背景も、車の下のすき間も、緑一色"]),
 }
-GROUPS = [("受け取り済み", "ゲームに組み込みました。作り直したいときだけ使います。", "W-SG-1")]
+# 見本のほかに、自分で付ける画像
+ALSO = {"BO-R1-B": "続けて、できあがった1枚目（走る姿）も付けます。"}
+GROUPS = [("まず1枚目", "気に入った絵ができてから、2枚目へ進みます。", "BO-R1-A"), ("次に2枚目", "1枚目の絵を見本に使います。", "BO-R1-B")]
 FIX = {
-    "W-SG-1": ("位置がずれたとき・余計な物が付いたとき", "同じチャットにそのまま送ります。",
-               "Compare with the first attached image again. Keep the grip, the trigger, the wooden fore-end and the muzzle exactly where that layout shows them, strict side view, muzzle pointing right. Keep one thick rusty water pipe barrel with one thinner tube below it. Remove every hand, shell, strap, flash, smoke, shadow and letter. No revolver cylinder, no shoulder stock. Keep the pixel art style and the flat green background the same, also inside the trigger guard."),
+    "BO-R1-A": ("位置がずれたとき・怪物のようになったとき", "同じチャットにそのまま送ります。",
+                "Compare with the first attached image again. Keep both wheels, the roof line, the bumper and the rear end exactly where that layout shows them, strict side view, cab on the right. The wheels must be perfect circles. It is an ordinary real garbage truck: remove anything that looks like a face, teeth or a mouth. Remove every person, smoke, shadow and letter. Keep the pixel art style and the flat green background the same, also in the gaps under the truck."),
+    "BO-R1-B": ("1枚目と違う車になったとき", "同じチャットにそのまま送ります。",
+                "The garbage body, the rear hopper and both wheels must be identical to the finished truck in the second attached image: same position, same size, same colors. Change only the cab, which is tipped forward as in the first image, and the exposed engine with one glowing orange strip. Remove the wall, smoke, fire, shadow and every letter. Keep the flat green background the same, also in the gaps."),
 }
 e = html.escape
 
@@ -31,7 +37,7 @@ def card(id_, refs, ratio, text, first_open):
     if refs:
         multi = "この順で2枚" if len(refs) > 1 else "この1枚"
         pics = "".join(f'<figure><img src="{r}.png" alt="{IMG[r][1]}" loading="lazy"><figcaption>{f"{i}枚目　" if len(refs) > 1 else ""}{IMG[r][1]}</figcaption><button class="save" data-file="{r}.png" hidden>画像を保存</button></figure>' for i, r in enumerate(refs, 1))
-        first = f"<li><b>新しいチャットに、{multi}を添付</b><div class=pics>{pics}</div></li>"
+        first = f"<li><b>新しいチャットに、{multi}を添付</b><div class=pics>{pics}</div>{f"<p>{ALSO[id_]}</p>" if id_ in ALSO else ""}</li>"
     else:
         first = "<li><b>新しいチャットを開く</b><p>添付する画像はありません。</p></li>"
     fix = ""
@@ -46,7 +52,7 @@ def card(id_, refs, ratio, text, first_open):
 
 
 jobs = {}
-for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/SHOTGUN.md").read_text(), re.S | re.M):
+for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", Path("docs/gemini/TRUCK.md").read_text(), re.S | re.M):
     if m[1] in INFO:
         jobs[m[1]] = ([k for k in IMG if k in m[2]], m[3], m[4])
 assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
@@ -60,7 +66,7 @@ for title, note, pat in GROUPS:
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲームの新しい銃（水道管散弾銃）の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲームの最初のボス（暴走したごみ収集車）の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が2枚分、手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -84,7 +90,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>1枚ごとに新しいチャットで頼みます。画像を付け、文を貼って送るだけです。背景の緑は消さず、スクリーンショットではなく保存した画像を送ってください。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>最初のボス「回収車」の絵、2枚です。1枚ごとに新しいチャットで頼みます。画像を付け、文を貼って送るだけです。背景の緑は消さず、スクリーンショットではなく保存した画像を送ってください。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

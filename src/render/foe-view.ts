@@ -1,9 +1,9 @@
 import type { Texture } from "pixi.js";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import type { Enemy } from "../core/sim/enemy";
-import { LOCK_SEC, aimTilt, muzzleOf, weakRect } from "../core/sim/enemy";
+import { LOCK_SEC, aimPoint, aimTilt, raging, muzzleOf, weakRect } from "../core/sim/enemy";
 import type { World } from "../core/sim/world";
-import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, dogFrame, droneFrame, droneTilt, hasFoeArt, raiderFrame } from "./foe-pose";
+import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, WHEELS, dogFrame, droneFrame, droneTilt, hasFoeArt, raiderFrame } from "./foe-pose";
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -14,6 +14,8 @@ export class FoeView {
   private readonly labels = new Map<Enemy, Text>();
   private readonly sprites = new Map<Enemy, { box: Container; legs: Sprite; body: Sprite; flash: Sprite; blades: Sprite[] }>();
   private readonly art = new Container();
+  /** 収集車。残骸になっても同じ絵を使い続ける */
+  private truck: { box: Container; body: Sprite; flash: Sprite; wheels: Sprite[] } | null = null;
   /** 「ID.コマ番号」の絵 */
   readonly textures = new Map<string, Texture>();
 
@@ -31,7 +33,9 @@ export class FoeView {
       s.box.destroy({ children: true });
       this.sprites.delete(e);
     }
+    this.drawTruck(world, alpha, g);
     for (const e of world.enemies) {
+      if (e.def.ai === "truck") continue;
       const x = Math.round(lerp(e.prevX, e.x, alpha));
       const y = Math.round(lerp(e.prevY, e.y, alpha));
       const warn = e.state === "windup";
@@ -103,6 +107,53 @@ export class FoeView {
       b.scale.x = i ? Math.cos(time * 38) / FOE_DENSITY : 1 / FOE_DENSITY;
       b.alpha = i ? 1 : 0.3;
     });
+  }
+
+  /** 収集車。走ると車輪が回り、止まると運転席が前へ倒れる。倒した後は黒ずんだ残骸になる */
+  private drawTruck(world: World, alpha: number, g: Graphics): void {
+    const e = world.enemies.find((o) => o.def.ai === "truck"), { wreck } = world;
+    const on = (e ?? wreck) && this.textures.size > 0;
+    if (this.truck) this.truck.box.visible = !!on;
+    if (!on) return;
+    if (!this.truck) {
+      this.truck = { box: new Container(), body: new Sprite(), flash: new Sprite(), wheels: [new Sprite(), new Sprite()] };
+      this.truck.flash.blendMode = "add";
+      this.truck.box.addChild(this.truck.body, this.truck.flash, ...this.truck.wheels);
+      this.art.addChildAt(this.truck.box, 0);
+    }
+    const s = this.truck, t = world.time, id = "BO-R1-A";
+    const x = e ? lerp(e.prevX, e.x, alpha) : wreck?.x ?? 0, y = e ? lerp(e.prevY, e.y, alpha) : wreck?.y ?? 0;
+    const facing = e?.facing ?? wreck?.facing ?? 1, ramming = e?.state === "attack" && e.act === "ram", warn = e?.state === "windup";
+    const open = !e || e.open;
+    // エンジンの震え。踏み込む前は大きく、眠っているときは止まる
+    const shake = !e || e.state === "idle" || e.open ? 0 : warn ? 1.3 : ramming ? 1 : 0.5;
+    s.box.position.set(Math.round(x), Math.round(y));
+    // 向きを変える間は、横幅を縮めて回り込むように見せる
+    s.box.scale.x = facing * (e && e.turn > 0 ? Math.max(0.22, Math.abs(1 - e.turn * 4)) : 1);
+    const pitch = ramming ? -0.012 : warn && e.act === "ram" && e.time > e.def.windup * 0.6 ? 0.014 : 0;
+    const settle = open && e ? Math.max(0, 0.25 - e.time) * 0.12 : 0;
+    for (const p of [s.body, s.flash]) {
+      this.place(p, `${id}.${open ? 1 : 0}`);
+      p.position.set(0, Math.sin(t * 46) * shake);
+      p.rotation = pitch + settle;
+    }
+    s.wheels.forEach((w, i) => {
+      const hub = WHEELS[id][i];
+      if (!hub) return;
+      this.place(w, `${id}.wheel`);
+      w.position.set(hub[0], hub[1]);
+      w.rotation = (x * facing) / WHEELS.radius;
+      w.tint = e ? 0xffffff : 0x6a625c;
+    });
+    s.body.tint = e ? (raging(e) ? 0xe4d2c6 : 0xffffff) : 0x6a625c;
+    s.flash.visible = !!e && e.flash > 0;
+    s.flash.alpha = open ? 0.34 : 0.14; // 硬い所に当たったときは、光り方も弱い
+    if (!e) return;
+    if (warn) g.rect(x + facing * 130 - 4, y - 228, 8, 22).fill(0xffd27a).rect(x + facing * 130 - 4, y - 202, 8, 7).fill(0xffd27a);
+    if (world.target !== e) return;
+    const at = aimPoint(e);
+    if (e.open) this.mark(g, x + at.x - e.x, at.y, 46, 46);
+    else this.mark(g, x, y - e.h / 2, e.w / 2 + 6, e.h / 2 + 10);
   }
 
   private place(p: Sprite, name: string): void {

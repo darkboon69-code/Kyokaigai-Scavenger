@@ -4,7 +4,11 @@ import { TILE } from "./tilemap";
 
 export interface EnemyDef {
   name: string;
-  ai: "dog" | "drone" | "raider";
+  ai: "dog" | "drone" | "raider" | "truck";
+  /** 一度倒すと、次の出撃からは残骸だけになる */
+  boss?: boolean;
+  /** 弱点が出ていないときに受ける傷の割合。押されず、よろめかない */
+  armor?: number;
   w: number; h: number; hp: number;
   /** 弱点の四角 [x, y, 幅, 高さ]。右向き、足元の中央が原点 */
   weak: [number, number, number, number];
@@ -16,6 +20,8 @@ export interface EnemyDef {
   near: number;
   windup: number; attackSec: number; recover: number;
   damage: number;
+  /** 投げた物の傷 */
+  shotDamage?: number;
   leapX?: number; leapY?: number; shotSpeed?: number;
   /** 人の敵：保つ間合い [近い, 遠い] */
   keep?: [number, number];
@@ -49,10 +55,14 @@ export interface Enemy extends Box {
   stun: number;
   /** 燃えている残り時間と、1秒あたりの傷 */
   burn: number; burnPower: number;
+  /** 収集車：今の攻撃、これまでの攻撃の数、エンジンが見えているか、向きを変えている残り時間 */
+  act: "ram" | "throw"; acts: number; open: boolean; turn: number;
+  /** 収集車：後半の連続突進で、もう1回目を終えたか */
+  chained: boolean;
 }
 
 export interface Target { x: number; y: number; h: number; alive: boolean }
-export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number }
+export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number; /** 放り投げた物が落ちる速さ */ fall?: number }
 
 const GRAVITY = 1700;
 /** 狙いを固定してから撃つまでの時間。見てから避けられるようにする */
@@ -62,6 +72,7 @@ export function createEnemy(id: string, def: EnemyDef, x: number, y: number, slo
   return {
     id, slot, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: -1, hp: def.hp,
     state: "idle", time: 0, homeX: x, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0, burn: 0, burnPower: 0,
+    act: "ram", acts: 0, open: false, turn: 0, chained: false,
   };
 }
 
@@ -69,6 +80,16 @@ export function weakRect(e: Enemy): Rect {
   const [x, y, w, h] = (e.state === "windup" && e.def.weakWindup) || (e.state === "attack" && e.def.weakAttack) || e.def.weak;
   const x0 = e.facing === 1 ? e.x + x : e.x - x - w;
   return { x0, y0: e.y + y, x1: x0 + w, y1: e.y + y + h };
+}
+
+/** 弱点に当てられるか。収集車は、止まってエンジンが見えている間だけ */
+export const exposed = (e: Enemy): boolean => e.def.ai !== "truck" || e.open;
+
+/** 自動で狙う位置。収集車は、エンジンが見えていればそこを狙う */
+export function aimPoint(e: Enemy): { x: number; y: number } {
+  if (!e.open) return { x: e.x, y: e.y - e.h / 2 };
+  const r = weakRect(e);
+  return { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 };
 }
 
 export function enter(e: Enemy, state: EnemyState): void {
@@ -89,8 +110,78 @@ export function stepEnemy(e: Enemy, t: Target, map: TileMap, dt: number): EnemyS
   e.stun = Math.max(0, e.stun - dt * 0.15);
   if (e.state === "idle" && canSee(e, t, map)) enter(e, "chase");
   if (e.state === "chase" && !t.alive) enter(e, "idle");
+  if (e.def.ai === "truck") return stepTruck(e, t, map, dt);
   if (e.def.ai === "raider") return stepRaider(e, t, map, dt);
   return e.def.ai === "dog" ? stepDog(e, t, map, dt) : stepDrone(e, t, map, dt);
+}
+
+/** 投げたくずが届くまでの秒数と、落ちる速さ */
+const LOB_SEC = 1.05;
+const LOB_FALL = 900;
+/** くずを1つ投げる間隔 */
+const LOB_GAP = 0.24;
+/** 収集車が後半の動きに変わる、残りHPの割合 */
+export const RAGE = 0.5;
+export const raging = (e: Enemy): boolean => e.hp < e.def.hp * RAGE;
+/** 壁にぶつかって止まっている時間 */
+export const stallSec = (e: Enemy): number => (raging(e) ? 2.6 : 3.3);
+
+/** 暴走した収集車。壁まで突進し、ぶつかると運転席が前へ倒れて、しばらく動けない */
+function stepTruck(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | null {
+  const d = e.def, rage = raging(e), side = towards(e, t);
+  let shot: EnemyShot | null = null;
+  e.turn = Math.max(0, e.turn - dt);
+  if (e.state === "idle") e.vx = 0;
+  else if (e.state === "chase") {
+    const gap = Math.abs(t.x - e.x);
+    if (e.turn <= 0 && e.facing !== side && gap > 30 && e.time > 0.3) {
+      e.facing = side;
+      e.turn = 0.5;
+    }
+    e.vx = e.turn <= 0 && e.time > 0.6 && gap > d.near ? e.facing * d.speed : 0;
+    if (e.turn <= 0 && e.time > (e.chained ? 0.35 : e.acts ? (rage ? 0.9 : 1.3) : 2)) {
+      const up = t.y < e.y - 60; // 足場の上へ逃げた相手には、くずを投げることを増やす
+      e.act = e.chained || e.acts % (up ? 3 : 2) === 0 ? "ram" : "throw";
+      if (!e.chained) e.acts++;
+      enter(e, "windup");
+    }
+  } else if (e.state === "windup") {
+    // 突進の前は、ゆっくり下がってから踏み込む
+    e.vx = e.act === "ram" && e.time < d.windup * 0.6 ? -e.facing * 55 : 0;
+    if (e.time >= (e.chained ? d.windup * 0.7 : d.windup)) {
+      enter(e, "attack");
+      e.struck = false;
+      e.vx = 0;
+    }
+  } else if (e.state === "attack" && e.act === "throw") {
+    const n = rage ? 5 : 3, before = Math.floor((e.time - dt + 1e-6) / LOB_GAP), now = Math.floor((e.time + 1e-6) / LOB_GAP);
+    if (now > before && now <= n) {
+      const x = e.x - e.facing * 160, y = e.y - 152;
+      const to = t.x + (now - (n + 1) / 2) * 85;
+      shot = { x, y, vx: (to - x) / LOB_SEC, vy: (t.y - 50 - y) / LOB_SEC - (LOB_FALL * LOB_SEC) / 2, damage: d.shotDamage ?? 10, fall: LOB_FALL };
+    }
+    if (e.time >= LOB_GAP * (n + 1)) enter(e, "recover");
+  } else if (e.state === "attack") e.vx = e.facing * Math.min(d.leapX ?? 500, Math.abs(e.vx) + 950 * dt) * (rage ? 1 : 0.9);
+  else {
+    e.vx *= 1 - Math.min(1, dt * 3.4);
+    if (e.time >= (e.open ? stallSec(e) : d.recover)) {
+      e.open = false;
+      enter(e, "chase");
+    }
+  }
+  e.vy = Math.min(480, e.vy + GRAVITY * dt);
+  const wall = map.moveX(e, e.vx * dt);
+  if (wall && e.state === "attack") {
+    // 後半は、1回目の突進では止まらず、向き直ってもう一度突っ込む
+    e.chained = rage && !e.chained;
+    e.open = !e.chained;
+    enter(e, "recover");
+    e.vx = -e.facing * 300;
+  } else if (wall) e.vx = 0;
+  const hit = map.moveY(e, e.vy * dt, false);
+  if (hit) e.vy = 0;
+  e.grounded = hit === "floor";
+  return shot;
 }
 
 const towards = (e: Enemy, t: Target): 1 | -1 => (t.x >= e.x ? 1 : -1);

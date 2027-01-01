@@ -1,6 +1,9 @@
 {
  "spots": { "r1": 0.35, "r1_relic": 0.3 },
  "tables": {
+  "ammo": {
+   "amm_rounds": 1
+  },
   "r1": {
    "itm_can": 16,
    "itm_copper": 8,
@@ -55,6 +58,11 @@
   }
  },
  "foes": {
+  "BO-R1-A": {
+   "rate": 1,
+   "table": "r1_relic",
+   "n": 3
+  },
   "EN-R1-03": {
    "rate": 0.6,
    "table": "r1_raider"

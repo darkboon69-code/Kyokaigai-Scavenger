@@ -39,7 +39,7 @@ INFO = {
 }
 # 見本のほかに、自分で付ける画像
 ALSO = {}
-GROUPS = [("補強作業服の部品（1枚）", "この1枚だけで、走りも攻撃もすべての動きに付きます。", "PL-A1-PRT"),
+GROUPS = [("補強作業服の部品（受け取り済み）", "ゲームに入りました。", "PL-A1-PRT"),
           ("冷蔵庫とシャワー（受け取り済み）", "ゲームに入りました。", "HB-FRG|HB-SHW"),
           ("散弾のアイコン（受け取り済み）", "ゲームに入りました。", "IC-AMM-SG"),
           ("ハンドガンの腕（受け取り済み）", "受け取りました。手の甲が見える腕に替えたので、いまは使わずに保管しています。", "PL-A0-GRP"),
@@ -119,7 +119,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>いま頼む絵は、補強作業服の部品1枚です。その下は、受け取り済みの絵の控えです。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>いま頼む絵はありません。10枚すべて受け取りました。下は、描き直したくなったときのための控えです。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

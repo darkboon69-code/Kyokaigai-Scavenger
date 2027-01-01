@@ -35,6 +35,7 @@
   {"id": "PL-A0-MSW", "layout": "G32", "key": "KG", "size": [240, 160], "batch": "MM"},
   {"id": "PL-A0-MSP", "layout": "G32", "key": "KG", "size": [240, 160], "batch": "MM"},
   {"id": "PL-A0-MKN", "layout": "G32", "key": "KG", "size": [240, 160], "batch": "MM"},
+  {"id": "PL-A1-PRT", "layout": "G21", "key": "KG", "size": [40, 40], "batch": "MM"},
   {"id": "PL-A1-ARM", "layout": "G22", "key": "KG", "size": [96, 96], "batch": "B2"},
   {"id": "PL-A1-RLD", "layout": "G42", "key": "KG", "size": [96, 96], "batch": "B2"},
   {"id": "PL-A2-ARM", "layout": "G22", "key": "KG", "size": [96, 96], "batch": "B3"},

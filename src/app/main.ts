@@ -4,6 +4,7 @@ import tables from "../data/loot.json";
 import enemies from "../data/enemies.json";
 import tuning from "../data/player.json";
 import economy from "../data/economy.json";
+import quests from "../data/quests.json";
 import guns from "../data/guns.json";
 import melees from "../data/melee.json";
 import type { Volumes } from "../audio/engine";
@@ -15,6 +16,8 @@ import { Hub } from "../core/hub";
 import { Rng } from "../core/rng";
 import { FixedLoop, STEP } from "../core/loop";
 import { decode } from "../core/save/codec";
+import type { QuestData } from "../core/quests";
+import { QuestLog } from "../core/quests";
 import type { SaveData } from "../core/save/schema";
 import { newSave } from "../core/save/schema";
 import type { Region } from "../core/region";
@@ -38,6 +41,7 @@ import { ITEMS, loadIcons } from "../ui/icons";
 import { Hud } from "../ui/hud";
 import { HubScreen, loadHubArt } from "../ui/hub-screen";
 import { mapScreen } from "../ui/map-screen";
+import { questName, questNotes } from "../ui/quest-parts";
 import { Screens } from "../ui/screens";
 import type { TextKey } from "../ui/text";
 import { t } from "../ui/text";
@@ -84,7 +88,20 @@ const boots = (): number => Number(save.world.flags.boots) || 0;
 
 const GUNS = guns as unknown as Record<string, GunDef>;
 const MELEES = melees as unknown as Record<string, MeleeDef>;
-const hubOf = (): Hub => new Hub(save, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax, GUNS);
+const hubOf = (): Hub => new Hub(save, economy as unknown as Economy, ITEMS, MELEES, tuning.ammoMax, GUNS, QUESTS);
+const QUESTS = quests as unknown as QuestData;
+const questLog = (): QuestLog => new QuestLog(save, QUESTS);
+/** 出撃中に持っている数。倉庫にある分と荷物の分を足す */
+const owned = (id: string): number => (save.storage.stacks[id] ?? 0) + world.bag.filter((v) => v === id).length;
+/** 受けている依頼で足りない品なら、集めた数を添える */
+function questItem(id: string, more = 0): string {
+  const n = questLog().needed(id), have = owned(id) + more;
+  return n > 0 && have <= n ? t("quest.item", { have, n }) : "";
+}
+/** 敵を倒したとき、部屋に入ったときに、依頼を進めて知らせる */
+function advance(kind: "foe" | "room", id: string): void {
+  for (const q of questLog().note(kind, id)) hud.toast(t(q.have >= q.n ? "quest.done" : "quest.step", { name: questName(q.id), have: q.have, n: q.n }), q.have >= q.n ? 3200 : undefined);
+}
 /** この部屋で簡易拠点を設営できる場所の名前 */
 const campId = (): string => map.room.safe?.id ?? "";
 const campBuilt = (): boolean => campId() in save.world.camps;
@@ -155,7 +172,9 @@ function goHub(): void {
   mode = "hub";
   sound.setScene("room", !save.arrears.power);
   setPlaying(false);
-  hubScreen = new HubScreen(hubOf(), tuning, { changed: persist, depart, toTitle: showTitle, gates: () => atlas.gates(save).map(({ id, room }) => ({ id, name: t(room.name as TextKey) })) });
+  const hub = hubOf(), lapsed = hub.quests.lapse((id) => hub.count(id));
+  if (lapsed.length) persist();
+  hubScreen = new HubScreen(hub, tuning, { changed: persist, depart, toTitle: showTitle, gates: () => atlas.gates(save).map(({ id, room }) => ({ id, name: t(room.name as TextKey) })) }, lapsed);
   hubScreen.draw();
 }
 
@@ -169,6 +188,7 @@ function entrance(id: string): { room: string; x: number; y: number } {
 function discover(): void {
   const { visitedRooms } = save.world;
   if (!visitedRooms.includes(map.room.id)) visitedRooms.push(map.room.id);
+  advance("room", map.room.id);
 }
 
 /** 出口を抜けて、隣の部屋へ */
@@ -226,7 +246,8 @@ function goHome(): void {
   persist();
   newWorld();
   setPlaying(false);
-  screens.home(bag, totalValue(bag), goHub);
+  const hub = hubOf();
+  screens.home(bag, totalValue(bag), goHub, hub.quests.active.filter((q) => hub.quests.ready(q.id, (id) => hub.count(id))).length);
 }
 
 /** 荷物を開いている間は時間を止める。found があれば入れ替え */
@@ -282,6 +303,7 @@ function openCrate(): void {
 }
 
 function drainEvents(): void {
+  for (const id of world.slain.splice(0)) advance("foe", id);
   const { gunKey } = world.tune;
   if (gunKey && gunKey !== save.equipment.weapon) hubOf().takeGun(gunKey); // 出撃中の持ち替えを、セーブの装備に合わせる
   for (const e of world.events.splice(0)) {
@@ -318,7 +340,7 @@ function drainEvents(): void {
     else if (e.type === "noRoom") hud.toast(t("hud.noRoom"));
     else if (e.type === "ammoMax") hud.toast(t("hud.ammoMax", { name: t(`ammo.${ITEMS[e.item]?.cal ?? "hg"}` as TextKey) }));
     else if (e.type === "full") openBag(world.near);
-    else hud.toast(t(e.type === "pick" ? "hud.got" : "hud.healed", { name: itemName(e.item) }));
+    else hud.toast(t(e.type === "pick" ? "hud.got" : "hud.healed", { name: itemName(e.item) + (e.type === "pick" ? questItem(e.item) : "") }));
   }
 }
 
@@ -330,7 +352,7 @@ function openMap(): void {
   mode = "map";
   persist();
   setPlaying(false);
-  mapScreen(atlas, save, { room: map.room.id, x: world.player.x, y: world.player.y }, play);
+  mapScreen(atlas, save, { room: map.room.id, x: world.player.x, y: world.player.y }, play, questLog().active.flatMap((q) => (q.progress ? [] : QUESTS.list[q.id]?.room ?? [])));
 }
 
 function pause(): void {
@@ -339,7 +361,7 @@ function pause(): void {
   mode = "pause";
   persist();
   setPlaying(false);
-  screens.pause();
+  screens.pause(questNotes(questLog(), owned));
 }
 
 const keyboard = new Keyboard(window, () => (mode === "play" ? pause() : (mode === "pause" || mode === "bag" || mode === "camp" || mode === "map") && !rotated() && play()),
@@ -459,7 +481,7 @@ function frame(now: number): void {
     const p = world.player;
     hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: world.reserve, magazine: world.tune.magazine, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: killed + world.kills, boss: bossOf(),
       guns: world.other && { now: gunLabel(world.tune.gunKey), next: gunLabel(world.other.tune.gunKey), ammo: world.other.ammo, rounds: world.ammo[world.other.tune.cal] ?? 0 }, hold: p.pickHold / world.tune.pickSec,
-      bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near,
+      bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near, quest: world.near ? questItem(world.near.item, 1) : "",
       spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "camp" && !campBuilt() ? "hud.safe" : world.spot === "locked" && map.room.barrier?.from === "boss" ? "hud.sealed" : `hud.${world.spot}`) } });
     const { gateId } = map.room;
     if (world.spot === "gate" && gateId && !save.world.gates.includes(gateId)) {
@@ -507,7 +529,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, room: map.room.id, visited: [...save.world.visitedRooms], gates: [...save.world.gates], opened: [...openedBarriers(save)], missing: [...view.missing], x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, played: Object.fromEntries(audio.played) }, spot: world.spot, skills: [...save.skills], blueprints: [...save.blueprints], gunArt: world.tune.gunArt, gun2: world.other?.tune.gunArt ?? null, ammo2: world.other?.ammo ?? 0, hold: p.pickHold, camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: world.reserve, weapon: p.mode, rounds: { ...save.ammo }, melee: save.equipment.melee, accessories: [...save.equipment.accessories], accessorySlots: save.accessorySlots, pickSec: world.tune.pickSec, kills: killed + world.kills, enemies: world.enemies.length, boss: bossOf()?.hp ?? null, bossDoes: world.enemies.find((e) => e.def.boss)?.state ?? null, bosses: [...save.world.bosses], bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], supplies: { ...save.supplies }, meal: save.meal, ate: save.run?.meal ?? "", lab: { ...save.lab }, staminaMax: world.tune.staminaMax, debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
+    return { mode, room: map.room.id, visited: [...save.world.visitedRooms], gates: [...save.world.gates], opened: [...openedBarriers(save)], missing: [...view.missing], x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, played: Object.fromEntries(audio.played) }, spot: world.spot, skills: [...save.skills], blueprints: [...save.blueprints], gunArt: world.tune.gunArt, gun2: world.other?.tune.gunArt ?? null, ammo2: world.other?.ammo ?? 0, hold: p.pickHold, camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: world.reserve, weapon: p.mode, rounds: { ...save.ammo }, melee: save.equipment.melee, accessories: [...save.equipment.accessories], accessorySlots: save.accessorySlots, pickSec: world.tune.pickSec, kills: killed + world.kills, enemies: world.enemies.length, boss: bossOf()?.hp ?? null, bossDoes: world.enemies.find((e) => e.def.boss)?.state ?? null, bosses: [...save.world.bosses], bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], supplies: { ...save.supplies }, meal: save.meal, ate: save.run?.meal ?? "", lab: { ...save.lab }, quests: structuredClone(save.quests), trust: questLog().trust, staminaMax: world.tune.staminaMax, debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

@@ -191,6 +191,8 @@ export class World {
   time = 0;
   shots = 0;
   kills = 0;
+  /** 倒した敵のID。画面側が読んで空にする */
+  slain: string[] = [];
   enemies: Enemy[] = [];
   target: Enemy | null = null;
   /** 倒したボスの残骸 */
@@ -916,6 +918,7 @@ export class World {
     }
     this.cue(`${e.def.ai}.die`, e);
     this.kills++;
+    this.slain.push(e.id);
     this.dead.push(e.slot);
     this.enemies = this.enemies.filter((o) => o !== e);
     if (this.target === e) this.target = null;

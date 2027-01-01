@@ -66,17 +66,18 @@ export class Screens {
     this.root.replaceChildren(soundPanel(this.act.volumes(), (v) => this.act.setVolumes(v), back));
   }
 
-  pause(): void {
+  pause(quests: string[] = []): void {
     this.root.replaceChildren(
       el("div", { class: "panel" },
         el("h2", {}, t("menu.pause")),
         el("div", { class: "row" },
           button(t("menu.resume"), this.act.resume, "btn-resume", "main"),
-          button(t("menu.sound"), () => this.sound(() => this.pause()), "btn-sound"),
-          button(t("title.data"), () => this.data(() => this.pause()), "btn-data"),
-          button(t("title.diag"), () => this.diag(() => this.pause()), "btn-diag"),
+          button(t("menu.sound"), () => this.sound(() => this.pause(quests)), "btn-sound"),
+          button(t("title.data"), () => this.data(() => this.pause(quests)), "btn-data"),
+          button(t("title.diag"), () => this.diag(() => this.pause(quests)), "btn-diag"),
           button(t("menu.toTitle"), this.act.toTitle, "btn-title"),
         ),
+        quests.length > 0 && el("div", { class: "sub", id: "pause-quests" }, el("b", {}, t("quest.pause")), ...quests.map((q) => el("div", {}, q))),
       ),
     );
   }
@@ -92,13 +93,13 @@ export class Screens {
   }
 
   /** 持ち帰った品の一覧 */
-  home(bag: string[], value: number, next: () => void): void {
+  home(bag: string[], value: number, next: () => void, ready = 0): void {
     this.root.replaceChildren(
       el("div", { class: "title" },
         el("h1", {}, t("home.title")),
         el("p", {}, bag.length ? t("home.body", { n: bag.length, value }) : t("home.none")),
         el("div", { class: "haul" }, ...bag.map((id) => itemIcon(id))),
-        el("p", { class: "dim" }, t("home.note")),
+        ready > 0 ? el("p", { class: "msg0", id: "home-quest" }, t("quest.home", { n: ready })) : el("p", { class: "dim" }, t("home.note")),
         el("div", { class: "row" }, button(t("home.next"), next, "btn-next", "main"), button(t("menu.toTitle"), this.act.toTitle, "btn-title")),
       ),
     );

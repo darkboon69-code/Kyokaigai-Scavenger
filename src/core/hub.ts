@@ -2,6 +2,8 @@ import type { AccData } from "./accessory";
 import { accBase, accNext, applyAccessories } from "./accessory";
 import type { CraftData } from "./craft";
 import { affixValue, applyAffixes, BODY_AFFIXES, roll } from "./craft";
+import type { QuestData } from "./quests";
+import { QuestLog } from "./quests";
 import { Rng } from "./rng";
 import type { Affix, GearItem, SaveData } from "./save/schema";
 import type { ItemDef } from "./sim/loot";
@@ -62,7 +64,11 @@ export interface Plan { lines: Line[]; rent: number; rentLent: boolean; total: n
 
 /** 拠点での売買・設備・支払い。セーブの中身を直接書き換える。 */
 export class Hub {
-  constructor(readonly save: SaveData, readonly eco: Economy, readonly items: Record<string, ItemDef>, readonly melees: Record<string, MeleeDef>, private readonly baseAmmo: Rounds = {}, readonly guns: Record<string, GunDef> = {}) {}
+  readonly quests: QuestLog;
+
+  constructor(readonly save: SaveData, readonly eco: Economy, readonly items: Record<string, ItemDef>, readonly melees: Record<string, MeleeDef>, private readonly baseAmmo: Rounds = {}, readonly guns: Record<string, GunDef> = {}, quests: QuestData = { max: 0, daily: { op: 0, col: 0 }, list: {} }) {
+    this.quests = new QuestLog(save, quests);
+  }
 
   count(id: string): number {
     return this.save.storage.stacks[id] ?? 0;
@@ -99,10 +105,10 @@ export class Hub {
     return Math.round((this.items[id]?.value ?? 0) * (this.hot().includes(id) ? this.eco.hotRate : 1) * (1 + bonus));
   }
 
-  /** 次の設備と武器の強化に使う数 */
+  /** 次の設備と武器の強化と、受けている依頼に使う数 */
   needed(id: string): number {
     const costs = [...this.worn().map((a) => this.enhanceCost(a)), ...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost(), ...this.plans().map((g) => this.guns[g]?.build ?? null)];
-    return costs.reduce((n, c) => n + (c?.items[id] ?? 0), 0);
+    return costs.reduce((n, c) => n + (c?.items[id] ?? 0), this.quests.needed(id));
   }
 
   /** 拠点で毎日使う食料と水。まとめて売る対象から外し、1個ずつだけ売れる */
@@ -140,6 +146,19 @@ export class Hub {
     if (price === undefined || this.save.credits < price) return false;
     this.save.credits -= price;
     this.add(id, 1);
+    return true;
+  }
+
+  // ---- 依頼 ----
+
+  /** 依頼を報告して、品を渡し、報酬を受け取る */
+  claim(id: string): boolean {
+    const def = this.quests.data.list[id];
+    if (!def || !this.quests.ready(id, (item) => this.count(item))) return false;
+    for (const [item, n] of Object.entries(def.items ?? {})) this.add(item, -n);
+    for (const [item, n] of Object.entries(def.reward.items ?? {})) this.add(item, n);
+    this.save.credits += def.reward.credits;
+    this.quests.close(id);
     return true;
   }
 

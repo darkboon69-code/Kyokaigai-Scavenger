@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
+interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -548,6 +548,50 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
   });
 }
 
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`依頼を受け、探索で進め、拠点で報告して報酬を受け取る（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const inside = async (id: string): Promise<void> => expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 });
+    await seed(page, (d) => { d.storage.stacks = { itm_copper: 3 }; d.quests.active = [{ id: "qst_wire", progress: 0, dueDay: 5 }, { id: "qst_cell", progress: 0, dueDay: 0 }, { id: "qst_dog", progress: 2, dueDay: 4 }]; });
+    await page.locator("#btn-start").click();
+    await inside("btn-go");
+    await page.locator("#btn-quest").click();
+    await inside("btn-claim-qst_wire");
+    await expect(page.locator("#btn-accept-qst_first")).toBeDisabled(); // 3件まで
+    await page.locator("#btn-claim-qst_wire").click();
+    await expect(page.locator("#quest-note")).toContainText("230Cを受け取った");
+    await page.locator("#btn-accept-qst_first").click();
+    expect(await state(page)).toMatchObject({ credits: 730, trust: 1, stored: {}, quests: { active: [{ id: "qst_cell" }, { id: "qst_dog" }, { id: "qst_first", progress: 0 }], done: [] } });
+    await page.locator("#btn-abandon-qst_cell").click();
+    expect((await state(page)).quests.active).toHaveLength(2);
+
+    // 犬を倒して進み、広場に入って達成する。開き直しても進みは残る
+    await seed(page, (d) => {
+      d.quests.active = [{ id: "qst_first", progress: 0, dueDay: 0 }, { id: "qst_dog", progress: 3, dueDay: 4 }];
+      d.run = { ...run("r1_street", 1000)!, rooms: { r1_street: { drops: [], dead: [1, 2] } } };
+    });
+    await start(page);
+    await page.keyboard.down("j");
+    await expect.poll(async () => (await state(page)).quests.active[1]?.progress, { timeout: 25_000 }).toBe(4);
+    await page.keyboard.up("j");
+    await expect(page.locator("#hud-toast")).toContainText("依頼「野犬の群れ」を達成");
+    await seed(page, (d) => {
+      d.quests.active = [{ id: "qst_first", progress: 0, dueDay: 0 }, { id: "qst_dog", progress: 4, dueDay: 4 }];
+      d.run = { ...run("r1_street", 89 * 32)!, rooms: { r1_street: { drops: [], dead: [0, 1, 2] } } };
+    });
+    await start(page);
+    await page.keyboard.down("d");
+    await expect.poll(async () => (await state(page)).room, { timeout: 25_000 }).toBe("r1_plaza");
+    await page.keyboard.up("d");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#pause-quests")).toContainText("試しの通信：達成");
+    await inside("pause-quests");
+    await page.reload();
+    await start(page);
+    expect((await state(page)).quests.active.map((q) => q.progress)).toEqual([1, 4]);
+  });
+}
+
 test("屋上の道具箱から、ショットガンの設計図を取る", async ({ page }) => {
   await seed(page, (d) => { d.run = { ...atCamp(62.6 * 32, [], 100)!, room: "r1_roof", y: 9 * 32, rooms: { r1_roof: { dead: [0, 1, 2, 3], drops: [] } } }; });
   await start(page);
@@ -614,7 +658,7 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     });
     await page.locator("#btn-start").click();
     const seen = async (...ids: string[]): Promise<void> => { for (const id of ids) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 }); };
-    await seen("hub-fac_bed", "hub-fac_bench", "hub-fac_pc", "hub-fac_locker", "hub-fac_stove", "hub-fac_lab", "btn-shop", "btn-wear", "btn-store", "btn-go", "btn-title");
+    await seen("hub-fac_bed", "hub-fac_bench", "hub-fac_pc", "hub-fac_locker", "hub-fac_stove", "hub-fac_lab", "btn-shop", "btn-quest", "btn-wear", "btn-store", "btn-go", "btn-title");
     for (const id of ["fac_bed", "fac_bench", "fac_pc", "fac_locker", "fac_stove", "fac_lab"]) {
       await page.locator(`#hub-${id}`).click(); // 札どうしが重なっていると、別の画面が開く
       await seen("btn-upgrade", "btn-back");

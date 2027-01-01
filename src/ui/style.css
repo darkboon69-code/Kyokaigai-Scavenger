@@ -134,7 +134,7 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .short { color: #ffab93; }
 .sub { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
 .hub-scroll > p { margin: 0 0 2px; }
-@media (max-width: 700px) { .sis { width: 104px; } .hub-bar button { padding-inline: 11px; font-size: 14px; white-space: nowrap; } .hub-bar .main { padding-inline: 20px; } }
+@media (max-width: 700px) { .sis { width: 104px; } .hub-bar { gap: 6px; } .hub-bar button { padding-inline: 7px; font-size: 13px; white-space: nowrap; } .hub-bar .main { padding-inline: 14px; } }
 .slots.many { grid-template-columns: repeat(6, 50px); }
 .slots.many .slot { width: 50px; height: 50px; }
 .slots.many .slot .icon { width: 42px; height: 42px; }
@@ -227,3 +227,12 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .hub-panel .head .from { flex: 1; margin: 0; flex-wrap: nowrap; }
 .hub-panel .head h2 { white-space: nowrap; }
 .arms.bagpack { height: 56px; }
+.quest { line-height: 1.45; }
+.quest button { flex: none; }
+.quest.ready { border-left: 3px solid var(--lamp); padding-left: 8px; }
+.quest .step { margin-right: 10px; }
+.quest .step.ok { color: #9dc08b; }
+.quest .pay { color: var(--lamp); }
+.quest .icon { flex: none; }
+@media (max-width: 700px) { .quest { font-size: 13px; } .quest button { padding-inline: 10px; font-size: 14px; } }
+.map .goal { fill: #8fc4e8; } .dot.goal { background: #8fc4e8; }

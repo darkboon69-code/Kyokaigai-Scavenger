@@ -1,0 +1,110 @@
+import { Rng } from "./rng";
+import type { SaveData } from "./save/schema";
+
+export type Client = "op" | "col";
+/** 依頼の中身。items は届ける品、foe は倒す敵、room は行く部屋で、どれか1つを持つ */
+export interface QuestDef {
+  from: Client;
+  /** 受けられるようになる信用（これまでに達成した数） */
+  trust: number;
+  /** 1度きりの依頼。期限がなく、達成するまで並び続ける */
+  once?: boolean;
+  /** 受けた日から数えた期限 */
+  days?: number;
+  items?: Record<string, number>;
+  foe?: string; n?: number;
+  room?: string;
+  reward: { credits: number; items?: Record<string, number> };
+}
+export interface QuestData { max: number; /** 1日に並ぶ、くり返しの依頼の数 */ daily: Record<Client, number>; list: Record<string, QuestDef> }
+/** 倒した数や届けた数の、目標に対する進み */
+export interface Step { kind: "item" | "foe" | "room"; id: string; have: number; n: number }
+
+const TRUST = "trust", TAKEN = "quest:";
+
+/** 受けた依頼の帳簿。進みと期限をセーブに書く。品の受け渡しは Hub がする */
+export class QuestLog {
+  constructor(private readonly save: SaveData, readonly data: QuestData) {}
+
+  /** 受けている依頼。知らない依頼は出さないが、セーブからは消さない */
+  get active(): SaveData["quests"]["active"] {
+    return this.save.quests.active.filter((q) => q.id in this.data.list);
+  }
+
+  get trust(): number {
+    return Number(this.save.world.flags[TRUST]) || 0;
+  }
+
+  get full(): boolean {
+    return this.active.length >= this.data.max;
+  }
+
+  /** 今日受けられる依頼。日付で決まり、開き直しても変わらない。受けた物や済ませた物の穴は、その日は埋めない */
+  offers(): string[] {
+    const { day, quests, world } = this.save, { list, daily } = this.data;
+    const open = Object.keys(list).filter((id) => (list[id]?.trust ?? 0) <= this.trust);
+    const rng = new Rng(day * 6151 + 29), left = { ...daily };
+    const pool = Object.keys(list).filter((id) => !list[id]?.once), today: string[] = [];
+    while (pool.length) { // 信用が上がっても並びが入れ替わらないよう、全部を並べてから選ぶ
+      const [id = ""] = pool.splice(rng.int(0, pool.length - 1), 1), from = list[id]?.from ?? "op";
+      if (open.includes(id) && left[from]-- > 0) today.push(id);
+    }
+    return [...open.filter((id) => list[id]?.once && !quests.done.includes(id)), ...today]
+      .filter((id) => !quests.active.some((q) => q.id === id) && world.flags[TAKEN + id] !== day);
+  }
+
+  accept(id: string): boolean {
+    const def = this.data.list[id];
+    if (!def || this.full || !this.offers().includes(id)) return false;
+    const beaten = def.foe !== undefined && this.save.world.bosses.includes(def.foe); // もう倒したボスは、報告だけで済む
+    this.save.quests.active.push({ id, progress: beaten ? def.n ?? 1 : 0, dueDay: def.days ? this.save.day + def.days : 0 });
+    return true;
+  }
+
+  abandon(id: string): void {
+    this.save.quests.active = this.save.quests.active.filter((q) => q.id !== id);
+  }
+
+  /** 目標ごとの進み。count は、品を今いくつ持っているか */
+  steps(id: string, count: (item: string) => number): Step[] {
+    const def = this.data.list[id], progress = this.active.find((q) => q.id === id)?.progress ?? 0;
+    if (def?.items) return Object.entries(def.items).map(([item, n]) => ({ kind: "item", id: item, have: Math.min(n, count(item)), n }));
+    if (def?.foe) return [{ kind: "foe", id: def.foe, have: Math.min(def.n ?? 1, progress), n: def.n ?? 1 }];
+    return [{ kind: "room", id: def?.room ?? "", have: Math.min(1, progress), n: 1 }];
+  }
+
+  ready(id: string, count: (item: string) => number): boolean {
+    return this.active.some((q) => q.id === id) && this.steps(id, count).every((s) => s.have >= s.n);
+  }
+
+  /** 受けている依頼で届ける品の数 */
+  needed(item: string): number {
+    return this.active.reduce((n, q) => n + (this.data.list[q.id]?.items?.[item] ?? 0), 0);
+  }
+
+  /** 敵を倒した、部屋に入った。進んだ依頼を返す */
+  note(kind: "foe" | "room", id: string): { id: string; have: number; n: number }[] {
+    return this.active.flatMap((q) => {
+      const def = this.data.list[q.id], n = kind === "foe" ? def?.n ?? 1 : 1;
+      if (def?.[kind] !== id || q.progress >= n) return [];
+      q.progress++;
+      return [{ id: q.id, have: q.progress, n }];
+    });
+  }
+
+  /** 期限を過ぎた依頼を外し、その一覧を返す。達成していれば、遅れても報告できる */
+  lapse(count: (item: string) => number): string[] {
+    const late = this.active.filter((q) => q.dueDay > 0 && this.save.day > q.dueDay && !this.ready(q.id, count)).map((q) => q.id);
+    for (const id of late) this.abandon(id);
+    return late;
+  }
+
+  /** 達成を記録する */
+  close(id: string): void {
+    this.abandon(id);
+    const { flags } = this.save.world;
+    flags[TRUST] = this.trust + 1;
+    flags[TAKEN + id] = this.save.day;
+    if (this.data.list[id]?.once) this.save.quests.done.push(id);
+  }
+}

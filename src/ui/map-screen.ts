@@ -25,7 +25,7 @@ function place(room: RoomData, x: number, y: number): [number, number] {
 }
 
 /** 歩いた部屋だけを描き、その先は「？」で示す */
-function draw(atlas: Atlas, save: SaveData, at: { room: string; x: number; y: number }): SVGElement {
+function draw(atlas: Atlas, save: SaveData, at: { room: string; x: number; y: number }, goals: string[]): SVGElement {
   const { rooms } = atlas.region;
   const seen = new Set(save.world.visitedRooms), opened = openedBarriers(save);
   const next = new Set(rooms.filter((r) => seen.has(r.id)).flatMap((r) => (r.exits ?? []).map((e) => e.to.split(":")[0] ?? "")));
@@ -59,18 +59,19 @@ function draw(atlas: Atlas, save: SaveData, at: { room: string; x: number; y: nu
     if (r.gate) mark(r, r.gate, "昇", save.world.gates.includes(r.gateId ?? "") || r.id === atlas.region.start ? "gate" : "gate off");
     if (r.safe) mark(r, r.safe.at, "休", r.safe.id in save.world.camps ? "camp" : "camp off");
   }
+  for (const r of rooms) if (goals.includes(r.id) && (seen.has(r.id) || next.has(r.id))) mark(r, [(r.solid[0]?.length ?? 1) / 2, r.solid.length * 0.72], "依", "goal");
   const [px, py] = place(atlas.room(at.room), at.x, at.y);
   svg.append(node("circle", { cx: px, cy: py - 4, r: 3, class: "me" }));
   return svg;
 }
 
-export function mapScreen(atlas: Atlas, save: SaveData, at: { room: string; x: number; y: number }, close: () => void): void {
+export function mapScreen(atlas: Atlas, save: SaveData, at: { room: string; x: number; y: number }, close: () => void, goals: string[] = []): void {
   const known = atlas.region.rooms.filter((r) => save.world.visitedRooms.includes(r.id)).length;
   const legend = (kind: string, sign: string, key: TextKey): HTMLElement => el("span", {}, el("i", { class: `dot ${kind}` }, sign), t(key));
   const box = el("div", { class: "map-box" });
-  box.append(draw(atlas, save, at));
+  box.append(draw(atlas, save, at, goals));
   byId("screen").replaceChildren(el("div", { class: "panel map-panel" },
     el("div", { class: "head" }, el("div", {}, el("h2", {}, t("map.title")), el("span", { class: "dim", id: "map-here" }, `${t(atlas.room(at.room).name as TextKey)}　${t("map.known", { n: known, max: atlas.region.rooms.length })}`)), button(t("common.close"), close, "btn-map-close", "main")),
     box,
-    el("div", { class: "legend dim" }, legend("me", "", "map.me"), legend("gate", "昇", "map.gate"), legend("camp", "休", "map.camp"), legend("shut", "", "map.shut"), legend("unknown", "？", "map.unknown"))));
+    el("div", { class: "legend dim" }, legend("me", "", "map.me"), legend("gate", "昇", "map.gate"), legend("camp", "休", "map.camp"), legend("shut", "", "map.shut"), legend("unknown", "？", "map.unknown"), ...(goals.length ? [legend("goal", "依", "quest.mapTo")] : []))));
 }

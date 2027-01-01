@@ -9,6 +9,7 @@ import { accText, itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
 import { accLines, ammoAll, ammoLines, ammoName, costLine, craftLines, FRAMES, gunLines, gunNote, gunPower, loadSheet, picture, sheet } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
+import { questLines, questName } from "./quest-parts";
 import type { TextKey } from "./text";
 import { t } from "./text";
 
@@ -34,7 +35,7 @@ export async function loadHubArt(): Promise<void> {
 }
 
 type ShopTab = "sell" | "buy" | "gear" | "repay";
-type Panel = "room" | ShopTab | "store" | "wear" | "go" | "forge" | FacilityId;
+type Panel = "room" | "quest" | ShopTab | "store" | "wear" | "go" | "forge" | FacilityId;
 type Face = 0 | 1 | 2 | 3; // 普通、笑顔、不機嫌、心配
 
 export interface HubActions {
@@ -59,7 +60,7 @@ export class HubScreen {
   private say: { face: Face; text: string } | null = null;
   private readonly canvas = el("canvas", { class: "hub-room" });
 
-  constructor(private readonly hub: Hub, private readonly base: PlayerTuning, private readonly act: HubActions) {}
+  constructor(private readonly hub: Hub, private readonly base: PlayerTuning, private readonly act: HubActions, private lapsed: string[] = []) {}
 
   private open(panel: Panel): void {
     this.panel = panel;
@@ -143,6 +144,7 @@ export class HubScreen {
       el("span", {}, t("hub.stock", { food: save.supplies.food, water: save.supplies.water })),
       el("span", { class: rentIn === 0 ? "warnText" : "" }, rentIn ? t("hub.rentIn", { n: rentIn }) : t("hub.rentToday")),
       save.debt > 0 && el("span", { class: "warnText", id: "hub-debt" }, t("hub.debt", { n: save.debt })),
+      this.lapsed.length > 0 && el("span", { class: "warnText" }, t("quest.lapsed", { name: this.lapsed.map(questName).join("・") })),
       save.arrears.power && el("span", { class: "warnText" }, t("hub.dark")));
 
     const root = el("div", { class: "hub" }, this.canvas, top);
@@ -155,7 +157,8 @@ export class HubScreen {
       root.append(el("div", { class: "hub-bar" },
         button(t("hub.shop"), () => this.open("sell"), "btn-shop"),
         button(t("hub.store"), () => this.open("store"), "btn-store"),
-        button(`${t("hub.wear")}${this.hub.worn().length < this.hub.accSlots && this.stored().some((id) => this.hub.isAccessory(id)) ? "　▲" : ""}`, () => this.open("wear"), "btn-wear"),
+        button(`${t("quest.btn")}${this.questMark() ? " ▲" : ""}`, () => this.open("quest"), "btn-quest"),
+        button(`${t("hub.wear")}${this.hub.worn().length < this.hub.accSlots && this.stored().some((id) => this.hub.isAccessory(id)) ? " ▲" : ""}`, () => this.open("wear"), "btn-wear"),
         button(t("menu.toTitle"), this.act.toTitle, "btn-title"),
         button(t("hub.go"), () => this.open("go"), "btn-go", "main")));
     } else {
@@ -172,6 +175,7 @@ export class HubScreen {
     if (panel === "sell" || panel === "buy" || panel === "gear" || panel === "repay") return this.shop(panel);
     if (panel === "store") return this.store();
     if (panel === "wear") return this.wear();
+    if (panel === "quest") return this.quest();
     if (panel === "go") return this.go();
     if (panel === "forge") return this.hub.gun?.pending ? this.compare(this.hub.gun, this.hub.gun.pending) : this.forge();
     return this.facility(panel as FacilityId);
@@ -357,6 +361,20 @@ export class HubScreen {
     return this.frame(t("wear.title", { n: hub.worn().length, max: hub.accSlots }),
       el("div", { class: "hub-scroll wide" }, ...lines, ...(lines.length ? [] : [el("p", {}, t("wear.empty"))]),
         el("p", { class: "dim" }, t("wear.note"), hub.slotPrice !== null && t("wear.more"))));
+  }
+
+  /** 報告できる依頼があるか、まだ1度も依頼を受けていない */
+  private questMark(): boolean {
+    const { quests } = this.hub;
+    return quests.active.some((q) => quests.ready(q.id, (id) => this.hub.count(id))) || (quests.trust === 0 && !quests.active.length);
+  }
+
+  private quest(): HTMLElement {
+    const { quests } = this.hub;
+    const note = this.done || (this.lapsed.length ? t("quest.lapsed", { name: this.lapsed.map(questName).join("・") }) : "");
+    return this.frame(t("quest.title", { n: quests.active.length, max: quests.data.max, trust: quests.trust }),
+      note !== "" && el("div", { class: "msg0", id: "quest-note" }, note),
+      el("div", { class: "hub-scroll wide" }, ...questLines(this.hub, (text) => { this.done = text; this.lapsed = []; this.commit(); })));
   }
 
   private facility(id: FacilityId): HTMLElement {

@@ -129,6 +129,15 @@ for (const r of eco.recipes) {
   need(Object.keys(r.needs).every((id) => items[id] && (id in eco.stock || eco.shop.some((s) => s.item === id) || Object.values(loot.tables).some((t) => id in t))), `economy.json: 料理 ${r.id} の材料が手に入りません`);
   need(r.makes ? items[r.makes.item]?.use && !r.boost : r.boost, `economy.json: 料理 ${r.id} の効き目がありません`);
 }
+const quests = json("src/data/quests.json");
+for (const [id, q] of Object.entries(quests.list)) {
+  need(`quest.${id}` in texts && `quest.${id}.note` in texts && `quest.from.${q.from}` in texts, `quests.json: 文言 quest.${id} がありません`);
+  need([q.items, q.foe, q.room].filter(Boolean).length === 1 && (q.once || q.days > 0) && q.reward.credits > 0, `quests.json: ${id} の目標か期限が正しくありません`);
+  need(Object.entries(q.items ?? {}).every(([k, n]) => items[k] && n > 0 && Object.values(loot.tables).some((t) => k in t)), `quests.json: ${id} の品が手に入りません`);
+  need(Object.keys(q.reward.items ?? {}).every((k) => items[k]), `quests.json: ${id} の報酬の品がありません`);
+  need(!q.foe || (foes[q.foe] && q.n > 0 && region.rooms.some((r) => r.enemies?.some((e) => e.id === q.foe))), `quests.json: ${id} の敵がいません`);
+  need(!q.room || region.rooms.some((r) => r.id === q.room), `quests.json: ${id} の部屋がありません`);
+}
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);
 for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "HB-STV", "HB-ANL", "NP-SIS"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
 

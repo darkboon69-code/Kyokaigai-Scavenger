@@ -20,7 +20,7 @@ function blade(): SVGSVGElement {
   return svg;
 }
 
-export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; boss: { name: string; hp: number } | null; bag: number; bagSize: number; heals: number; /** 2丁持っているとき、手の銃ともう1丁 */ guns: { now: string; next: string; ammo: number; rounds: number } | null; /** 拾う長押しの進み（0〜1） */ hold: number; near: Drop | null; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
+export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; boss: { name: string; hp: number } | null; bag: number; bagSize: number; heals: number; /** 2丁持っているとき、手の銃ともう1丁 */ guns: { now: string; next: string; ammo: number; rounds: number } | null; /** 拾う長押しの進み（0〜1） */ hold: number; near: Drop | null; /** そばの品が、受けている依頼の品なら集めた数 */ quest: string; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -129,7 +129,7 @@ export class Hud {
     use?.style.setProperty("--hold", rate);
     use?.classList.toggle("holding", s0.hold > 0);
     if (s0.near) {
-      const text = t(isAmmo(s0.near.item) ? "hud.nearAmmo" : "hud.near", { name: itemName(s0.near.item), value: itemValue(s0.near.item) });
+      const text = t(isAmmo(s0.near.item) ? "hud.nearAmmo" : "hud.near", { name: itemName(s0.near.item) + s0.quest, value: itemValue(s0.near.item) });
       this.nearText.textContent = s0.spot ? `${text}\n${t("hud.tap", { text: s0.spot.text })}` : text;
     }
     else if (s0.spot) this.nearText.textContent = s0.spot.text;

@@ -1,0 +1,32 @@
+{
+  "max": 3,
+  "daily": { "op": 3, "col": 1 },
+  "list": {
+    "qst_first": { "from": "op", "trust": 0, "once": true, "room": "r1_plaza", "reward": { "credits": 80, "items": { "use_bandage": 1 } } },
+    "qst_office": { "from": "op", "trust": 1, "once": true, "room": "r1_office", "reward": { "credits": 60, "items": { "use_campkit": 1 } } },
+    "qst_roof": { "from": "op", "trust": 2, "once": true, "room": "r1_roof", "reward": { "credits": 200, "items": { "use_medkit": 1 } } },
+    "qst_north": { "from": "op", "trust": 3, "once": true, "room": "r1_north", "reward": { "credits": 250, "items": { "art_unknown_0": 1 } } },
+    "qst_truck": { "from": "op", "trust": 4, "once": true, "foe": "BO-R1-A", "n": 1, "reward": { "credits": 600, "items": { "art_unknown_2": 1 } } },
+    "qst_depot": { "from": "op", "trust": 6, "once": true, "room": "r1_depot", "reward": { "credits": 350, "items": { "art_unknown_1": 2 } } },
+
+    "qst_wire": { "from": "op", "trust": 0, "days": 4, "items": { "itm_copper": 3 }, "reward": { "credits": 230 } },
+    "qst_cell": { "from": "op", "trust": 0, "days": 4, "items": { "itm_battery": 4 }, "reward": { "credits": 200 } },
+    "qst_cloth": { "from": "op", "trust": 0, "days": 4, "items": { "itm_cloth": 5 }, "reward": { "credits": 110, "items": { "use_bandage": 1 } } },
+    "qst_can": { "from": "op", "trust": 0, "days": 4, "items": { "itm_can": 5, "itm_lighter": 2 }, "reward": { "credits": 180 } },
+    "qst_light": { "from": "op", "trust": 1, "days": 4, "items": { "itm_bulb": 2, "itm_cord": 1 }, "reward": { "credits": 160 } },
+    "qst_tools": { "from": "op", "trust": 1, "days": 4, "items": { "itm_wrench": 1, "itm_screws": 2 }, "reward": { "credits": 120, "items": { "use_coffee": 1 } } },
+    "qst_pipe": { "from": "op", "trust": 2, "days": 4, "items": { "itm_faucet": 3 }, "reward": { "credits": 215 } },
+    "qst_board": { "from": "op", "trust": 3, "days": 5, "items": { "itm_board": 2, "itm_lcd": 1 }, "reward": { "credits": 390 } },
+    "qst_dog": { "from": "op", "trust": 0, "days": 3, "foe": "EN-R1-01", "n": 4, "reward": { "credits": 150 } },
+    "qst_drone": { "from": "op", "trust": 0, "days": 3, "foe": "EN-R1-02", "n": 4, "reward": { "credits": 180 } },
+    "qst_raider": { "from": "op", "trust": 2, "days": 4, "foe": "EN-R1-03", "n": 3, "reward": { "credits": 260, "items": { "use_bandage": 1 } } },
+    "qst_pack": { "from": "op", "trust": 4, "days": 4, "foe": "EN-R1-01", "n": 9, "reward": { "credits": 320 } },
+
+    "col_bottle": { "from": "col", "trust": 0, "days": 6, "items": { "rel_bottle": 2 }, "reward": { "credits": 330 } },
+    "col_tape": { "from": "col", "trust": 0, "days": 6, "items": { "rel_cassette": 1, "rel_postcard": 1 }, "reward": { "credits": 340 } },
+    "col_toy": { "from": "col", "trust": 2, "days": 6, "items": { "rel_toycar": 1, "rel_plush": 1 }, "reward": { "credits": 430 } },
+    "col_watch": { "from": "col", "trust": 2, "days": 6, "items": { "rel_watch": 1 }, "reward": { "credits": 340 } },
+    "col_game": { "from": "col", "trust": 3, "once": true, "items": { "rel_handheld": 1 }, "reward": { "credits": 450, "items": { "acc_ring": 1 } } },
+    "col_camera": { "from": "col", "trust": 5, "once": true, "items": { "rel_camera": 1, "rel_postcard": 2 }, "reward": { "credits": 750, "items": { "acc_charm": 1 } } }
+  }
+}

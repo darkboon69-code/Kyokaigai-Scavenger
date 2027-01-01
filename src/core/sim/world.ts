@@ -132,6 +132,10 @@ export interface Player extends Box {
   swing: number;
   /** 見た目用の経過時間 */
   runTime: number; stateTime: number; landTime: number; flashTime: number;
+  /** 銃を構えている残り時間。0なら下ろして持つ */
+  readyTime: number;
+  /** 品を拾う動きの残り時間と、その品 */
+  pickTime: number; picked: { item: string; x: number; y: number } | null;
 }
 
 export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** 投げられたくず。落ちる速さ */ fall?: number; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
@@ -139,6 +143,10 @@ export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit
 
 /** 射程の短い銃で狙う距離の上限。弾は銃口から出るので、腕と銃の長さだけ遠くまで狙える */
 const LOCK_RANGE = 360;
+/** 射撃をやめてから、銃を下ろし始めて下ろし終わるまでの時間 */
+const READY_SEC = 0.6;
+/** 品を拾う動きの長さ */
+export const PICK_SEC = 0.54;
 /** 噴射の炎が見える時間 */
 export const JET_SEC = 0.24;
 /** 燃え続ける時間と、傷を受ける間隔 */
@@ -217,7 +225,7 @@ export class World {
       vx: 0, vy: 0, facing: 1, grounded: false, crouching: false, aim: 0, stamina: tune.staminaMax,
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
       dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0, boosted: false, jetTime: 0,
-      runTime: 0, stateTime: 0, landTime: 0, flashTime: 0,
+      runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickTime: 0, picked: null,
       hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reserve: tune.ammoMax - tune.magazine * (tune.shell ?? 1), reloadTime: 0, mode: "gun", swing: 0,
     };
     if (!this.canStand()) this.slide(1, 0); // 狭い所で中断したら、滑っている途中から続ける
@@ -296,7 +304,7 @@ export class World {
     p.prevX = p.x;
     p.prevY = p.y;
     p.stateTime += dt;
-    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime", "swing", "jetTime"] as const)
+    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime", "swing", "jetTime", "readyTime", "pickTime"] as const)
       p[key] = p[key] - dt > 1e-9 ? p[key] - dt : 0; // 小数の誤差で1回余分に続くのを防ぐ
     if (input.jump) p.jumpBuffer = k.bufferSec;
     if (input.dodge) p.dodgeBuffer = k.bufferSec;
@@ -315,7 +323,14 @@ export class World {
     if (p.mode === "gun") this.updateFire(input);
     else this.updateMelee(input, dt);
     this.wasFire = input.fire;
+    if (input.fire && p.mode === "gun" && this.alive) p.readyTime = READY_SEC;
+    // 拾う動きは見た目だけ。ほかのことを始めたら、すぐに打ち切る
+    if (!this.still(input)) p.pickTime = 0;
     this.updateItems(input, dt);
+    if (p.pickTime === PICK_SEC) {
+      if (!this.still(input)) p.pickTime = 0;
+      else if (p.picked && Math.abs(p.picked.x - p.x) > 8) p.facing = p.picked.x > p.x ? 1 : -1; // 後ろの品は、向き直って拾う
+    }
     this.updateEnemies(dt);
     this.updateShots(dt);
     const exit = this.left || !this.alive ? null : this.map.exitAt(p.x, p.y);
@@ -323,6 +338,12 @@ export class World {
       this.left = true;
       this.events.push({ type: "exit", item: exit });
     }
+  }
+
+  /** 立ち止まっていて、ほかの動きをしていないか */
+  private still(input: InputFrame): boolean {
+    const p = this.player;
+    return this.alive && p.grounded && !this.dodging && !input.fire && Math.abs(input.x) < 0.2 && Math.abs(p.vx) < 20 && p.hurtTime <= 0 && p.reloadTime <= 0 && p.swing <= 0;
   }
 
   private canStand(): boolean {
@@ -681,6 +702,8 @@ export class World {
   private take(d: Drop): void {
     this.drops.splice(this.drops.indexOf(d), 1);
     if (this.near === d) this.near = null;
+    this.player.pickTime = PICK_SEC;
+    this.player.picked = { item: d.item, x: d.x, y: d.y };
     this.sparks.push({ x: d.x, y: d.y - 14, time: 0.35, kind: "pick" });
     this.events.push({ type: "pick", item: d.item });
   }

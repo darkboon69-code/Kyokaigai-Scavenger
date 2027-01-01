@@ -14,8 +14,10 @@ import type { Joint, Point } from "./bend";
 import { bendPoint } from "./bend";
 import { FoeView } from "./foe-view";
 import { FX_FRAMES, FxView } from "./fx-view";
+import { itemCell } from "../ui/icons";
 import { LAYERS, MARGIN, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
+import { armSwing, carryArms, pickFrame, raised } from "./carry";
 import { choosePose } from "./pose";
 import { reloadPose } from "./reload";
 import { swingFrame } from "./swing";
@@ -29,6 +31,10 @@ const MOTIONS = atlas.motions as unknown as Record<string, Grip[]>;
 const HIP: Point = [7.4, 27.7];
 /** 滑る姿勢（ACT.6）の肩の位置 */
 const SLIDE_SHOULDER: Point = [-0.5, -38];
+/** 拾う動きの、銃を持つ手と品を持つ手（足元が原点） */
+const PICKS = atlas.picks as unknown as { gun: Point; item: Point }[];
+/** 長い銃を下ろして持つとき、先台へ届くように奥の腕を前へ出す長さ */
+const LONG_FAR: Point = [4, 3];
 const JOINTS = atlas.joints as unknown as Record<string, Joint>;
 /** 体の絵を曲げるための格子（頂点は100個まで） */
 const GRID_X = 6;
@@ -73,6 +79,8 @@ export class GameView {
   private readonly parts = {
     far: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), near: new Sprite(),
   };
+  /** 拾っている品 */
+  private readonly held = new Sprite();
   /** 近接のときの体：脚の上に、腰から上・武器・こぶしを重ねる */
   private readonly melee = { legs: new Sprite(), bag: new Sprite(), torso: new Sprite(), gun: new Sprite(), fists: new Sprite() };
   private readonly upper = new Container();
@@ -135,7 +143,8 @@ export class GameView {
     const { legs, bag, torso, gun, fists } = this.melee;
     this.hero.addChild(this.jet, this.bagArt, this.bagBase);
     this.upper.addChild(bag, torso, gun, fists);
-    this.hero.addChild(...Object.values(this.parts), legs, this.upper, this.trail);
+    const { near, ...rest } = this.parts;
+    this.hero.addChild(...Object.values(rest), this.held, near, legs, this.upper, this.trail);
   }
 
   /** 素材がなければ、同じ大きさの仮図形にIDを書いて返す */
@@ -307,10 +316,12 @@ export class GameView {
     this.bagArt.visible = level > 0;
     this.bagBase.tint = this.bagArt.tint = p.hurtTime > 0 ? 0xff9a86 : 0xffffff;
     this.melee.legs.visible = this.upper.visible = !!melee;
+    this.held.visible = false;
     this.trail.clear();
     if (!pose.arms || !j) {
       this.putBody(name, undefined, 0, level);
       this.putJet(world, x, y, bagPose(name));
+      if (p.pickTime > 0 && pose.frame.startsWith("PCK")) this.drawPick(world, art, weapon);
       if (world.alive && p.sliding) this.drawSlideArms(p.mode === "gun", p.reloadTime <= 0, art, weapon);
       return;
     }
@@ -330,19 +341,40 @@ export class GameView {
     const recoil = p.flashTime > 0 ? -weapon.kick : 0;
     // 装填中は銃を胸元へ引き寄せ、奥の手で支えて、手前の手で弾倉を替える
     const r = p.reloadTime > 0 ? reloadPose(1 - p.reloadTime / world.tune.reloadSec, world.tune.reloadStyle) : { arm: null, turn: 0, pump: 0, pull: 0, loaded: true };
-    const aimed = reach(hand[0] + recoil, hand[1]);
+    // 撃っていないときは、銃を手に持ったまま下ろす。構えとの間は、腕を回してつなぐ
+    const up = raised(p.readyTime), low = carryArms(armSwing(world, suit.runMs), weapon.reach > 0);
+    let nearArt = `${SUIT}-ARM.${weapon.near}`, farArt = `${SUIT}-ARM.${weapon.far}`;
+    let nearDeg = p.aim - (1 - up) * 50, farDeg = nearDeg, hold = nearDeg, aimed = reach(hand[0] + recoil, hand[1]);
+    if (up < 1) aimed = this.from(shoulder, hand, nearDeg);
+    if (up < 0.5) {
+      const arm = suit.low[low.near.cell] as { hand: number[]; angle: number }, lift = up * 50, at = arm.hand as Point;
+      const length = weapon.muzzle[0];
+      nearDeg = low.near.turn + lift;
+      // しゃがんだときなどに、銃口が地面へ刺さらないところまで腕を上げる
+      for (let i = 0; i < 12 && p.grounded; i++) {
+        const [, gy] = this.from(shoulder, at, nearDeg);
+        if (gy - length * Math.sin(((arm.angle + nearDeg) * Math.PI) / 180) < -5) break;
+        nearDeg += 3;
+      }
+      aimed = this.from(shoulder, at, nearDeg);
+      hold = arm.angle + nearDeg;
+      nearArt = `${SUIT}-LOW.${low.near.cell}`;
+      farArt = `${SUIT}-LOW.${low.far.cell}`;
+      farDeg = weapon.reach > 0 ? nearDeg : low.far.turn + lift;
+    }
     const grip: Point = [lerp(aimed[0], shoulder[0] + 15, r.pull), lerp(aimed[1], shoulder[1] + 5, r.pull)];
-    const angle = lerp(p.aim, 14, r.pull);
+    const angle = lerp(hold, 14, r.pull);
     if (weapon.mag) {
       const [wx, wy] = turnUp(...weapon.mag, angle);
       this.put(mag, `${SUIT}-MAG`, [grip[0] + wx, grip[1] + wy], angle);
     }
     // 長い銃は、奥の腕を前へ出して先台を支える
-    const long = weapon.reach > 0, [fx, fy] = turnUp(long ? suit.farOffset + weapon.reach - r.pump * 9 : 0, 0, angle), root = bendPoint(j, [long ? 0 : suit.farOffset, j.shoulder], lean);
-    this.put(far, `${SUIT}-ARM.${weapon.far}`, [root[0] + fx, root[1] + fy], angle);
+    const long = weapon.reach > 0, lowered = up < 0.5 && r.pull < 1;
+    const [fx, fy] = lowered ? [long ? LONG_FAR[0] : 0, long ? LONG_FAR[1] : 0] : turnUp(long ? suit.farOffset + weapon.reach - r.pump * 9 : 0, 0, angle), root = bendPoint(j, [long ? 0 : suit.farOffset, j.shoulder], lean);
+    this.put(far, lowered ? farArt : `${SUIT}-ARM.${weapon.far}`, [root[0] + fx, root[1] + fy], lowered ? farDeg : angle);
     mag.visible = !!weapon.mag && r.loaded;
     this.put(gun, art, grip, angle);
-    if (r.arm === null) this.put(near, `${SUIT}-ARM.${weapon.near}`, shoulder, angle);
+    if (r.arm === null) this.put(near, nearArt, shoulder, r.pull > 0 ? lerp(nearDeg, 14, r.pull) : nearDeg);
     else this.put(near, `${SUIT}-RLD.${r.arm}`, shoulder, r.turn);
     if (weapon.mag && this.lastArm === 1 && r.arm === 2) this.drop = { x: x + (shoulder[0] + 30) * p.facing, y: y + shoulder[1] + 12, vy: -40, floor: y - 4, time: 0 };
     this.lastArm = r.arm;
@@ -351,6 +383,36 @@ export class GameView {
       const [mx, my] = reach(hand[0] + m[0] - 1, hand[1] + m[1]);
       this.fx.put(`${weapon.flash}.${world.shots % 2}`, x + mx * p.facing, y + my, 1, (-p.aim * p.facing * Math.PI) / 180, p.facing);
     }
+  }
+
+  /** 肩から見た点 at を、上へ deg 度回した位置 */
+  private from(shoulder: Point, at: Point, deg: number): Point {
+    const [dx, dy] = turnUp(at[0], at[1], deg);
+    return [shoulder[0] + dx, shoulder[1] + dy];
+  }
+
+  /** 品を拾う姿勢。武器は奥の手に持ち替え、品は地面から手へ、手から背中の荷物へ移す */
+  private drawPick(world: World, art: string, weapon: Weapon): void {
+    const p = world.player, { mag, gun, near } = this.parts, { cell, held } = pickFrame(p.pickTime, p.crouching);
+    const hands = PICKS[cell], m = p.mode === "melee" ? world.tune.melee : undefined;
+    if (!hands) return;
+    const angle = m ? 20 : -20, at: Point = m ? hands.gun : [hands.gun[0] - 5, hands.gun[1] + 1];
+    gun.visible = near.visible = true;
+    mag.visible = !m && !!weapon.mag;
+    if (weapon.mag) {
+      const [dx, dy] = turnUp(...weapon.mag, angle);
+      this.put(mag, `${SUIT}-MAG`, [at[0] + dx, at[1] + dy], angle);
+    }
+    this.put(gun, m ? m.art : art, at, angle);
+    this.put(near, `${SUIT}-PCK.${cell}.fist`, [0, 0], 0);
+    const tex = p.picked && cell < 5 ? this.fx.icons[itemCell(p.picked.item) ?? -1] : undefined;
+    if (!p.picked || !tex) return;
+    const from: Point = [(p.picked.x - p.x) * p.facing, p.picked.y - p.y - 14];
+    this.held.visible = true;
+    this.held.texture = tex;
+    this.held.pivot.set(48, 48);
+    this.held.position.set(lerp(from[0], hands.item[0] + 5, held), lerp(from[1], hands.item[1] - 2, held));
+    this.held.scale.set(cell === 4 ? 0.24 : lerp(0.42, 0.34, held));
   }
 
   /** 滑る姿勢の腕。拳銃なら前へ構え、近接なら手前の手を地面につく */

@@ -180,7 +180,7 @@ function pack(frames, width) {
 // リュックは体の絵から切り離し、段階ごとの絵に差し替えられるようにする
 const bagPoses = {};
 /** 絵 img からリュックの画素だけを取り出した絵を返し、元からは消す */
-function takeBag(img, name) {
+function takeBag(img, name, arm) {
   const pose = recipe.bag.poses[name], { size: w, px } = img, out = Buffer.alloc(px.length);
   if (!pose) throw new Error(`${name}: リュックの位置がありません`);
   const [cx, cy] = [img.ax + pose[0], img.ay + pose[1]], t = (pose[2] * Math.PI) / 180, { edge } = recipe.bag;
@@ -189,7 +189,7 @@ function takeBag(img, name) {
   const take = [];
   for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
     const i = at(x, y);
-    if (!px[i + 3] || coat(i)) continue;
+    if (!px[i + 3] || coat(i) || arm?.(x, y)) continue;
     const u = (x - cx) * Math.cos(t) - (y - cy) * Math.sin(t), v = (x - cx) * Math.sin(t) + (y - cy) * Math.cos(t);
     if (v < edge[0][0] || v > (pose[3] ?? edge.at(-1)[0] + 6) || u < -44) continue;
     const n = Math.max(1, edge.findIndex(([e]) => v <= e)), [v0, u0] = edge[n - 1], [v1, u1] = edge[n];
@@ -213,7 +213,8 @@ function takeBag(img, name) {
   bagPoses[name] = [pose[0] / D, pose[1] / D + (recipe.bag.sink[name] ?? 0), pose[2]]; // sink：大きな荷物が背中から浮く姿勢だけ下げる
   return { ...img, px: out };
 }
-const pushBody = (suit, name, img) => frames.push({ name: `${suit}-${name}.bag`, img: takeBag(img, name) }, { name: `${suit}-${name}`, img });
+/** arm は、荷物の手前にある腕の範囲 */
+const pushBody = (suit, name, img, arm) => frames.push({ name: `${suit}-${name}.bag`, img: takeBag(img, name, arm) }, { name: `${suit}-${name}`, img });
 
 const frames = [];
 const D = recipe.density; // 画像はゲーム内の大きさの D 倍で持つ
@@ -278,6 +279,13 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
   }
   for (let i = 0; i < 7; i++) frames.push({ name: `${suit}-RLD.${i}`, img: render(rcell[i], rl.at, rl.scale * D, 0, 140 * D, 70 * D, 70 * D) });
   frames.push({ name: `${suit}-MAG`, img: render(rcell[rl.mag.cell], rl.mag.at, rl.mag.scale * D, 0, 60 * D, 30 * D, 30 * D) });
+  // 銃を下ろして持つ腕：手前4本、奥4本。肩が原点
+  const low = keyGreen(await load(`${suit}-LOW`));
+  sheets.low.arms.forEach((_, i) => {
+    const cell = cellOf(low, i);
+    if (i > 3) for (let n = 0; n < cell.px.length; n++) if (n % 4 < 3) cell.px[n] *= 0.84; // 奥の腕は、ほかの奥の腕と同じ暗さにする
+    frames.push({ name: `${suit}-LOW.${i}`, img: render(cell, sheets.low.at, sheets.low.scale * D, 0, 140 * D, 70 * D, 70 * D) });
+  });
   const arm = keyGreen(await load(`${suit}-ARM`));
   for (const [name, p] of Object.entries(sheets.ARM)) {
     const half = arm.w / 2, cell = crop(arm, (p.cell % 2) * half, Math.floor(p.cell / 2) * half, half, half);
@@ -318,6 +326,23 @@ for (const suit of Object.keys(recipe.suits)) for (const [sheet, m] of Object.en
     return { hip: point(p.hip), grip: point(p[m.hold]), angle: p.angle };
   });
 }
+// 品を拾う動き。銃と品の手前に重ねる両手（fist）も切り出す
+const picks = [];
+for (const [suit, { pick: m }] of Object.entries(recipe.suits)) {
+  const img = keyGreen(await load(`${suit}-PCK`)), w = Math.floor(img.w / 3), h = Math.floor(img.h / 2), scale = K / m.unit;
+  m.cells.forEach((p, i) => {
+    const cell = crop(img, (i % 3) * w, Math.floor(i / 3) * h, w, h), at = [m.originX, bottomOf(cell) + 1];
+    const arm = p.elbow && ((x, y) => { // 手からひじまでは、体の側に残す
+      const [a, b] = [p.item, p.elbow], u = (x - footX) / scale + at[0], v = (y - footY) / scale + at[1];
+      const f = Math.max(0, Math.min(1, ((u - a[0]) * (b[0] - a[0]) + (v - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)));
+      return Math.hypot(u - a[0] - (b[0] - a[0]) * f, v - a[1] - (b[1] - a[1]) * f) < 21;
+    });
+    pushBody(suit, `PCK.${i}`, render(cell, at, scale, 0, size, footX, footY), arm);
+    frames.push({ name: `${suit}-PCK.${i}.fist`, img: render(circle(cell, [p.gun, p.item], m.fist), at, scale, 0, size, footX, footY) });
+    const point = (v) => v.map((n, k) => Math.round(((n - at[k]) * scale * 10) / D) / 10);
+    picks[i] = { gun: point(p.gun), item: point(p.item) };
+  });
+}
 // 段階1〜5のリュック。背中側の端と底を基準に置く（段階0は体の絵から切り離したもの）
 {
   const b = recipe.bag, img = keyGreen(await load(b.sheet)), w = Math.floor(img.w / b.cols), h = Math.floor(img.h / b.rows), box = 260;
@@ -349,9 +374,10 @@ const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) 
 }]));
 const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [id, {
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
+  low: s.low.arms.map((a) => ({ hand: a.hand.map((v) => Math.round(v * s.low.scale * 10) / 10), angle: a.angle ?? 0 })),
   farOffset: s.farOffset, runMs: Array(s.run.poses.length * 2).fill(s.run.ms),
 }]));
-await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, bags: bagPoses, joints, motions, suits, weapons, frames: atlas.frames }) + "\n");
+await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, bags: bagPoses, joints, motions, picks, suits, weapons, frames: atlas.frames }) + "\n");
 
 // 敵：コマの同じ位置を足元の基準にして、並び順のまま切り出す
 const foes = [], rotors = {};

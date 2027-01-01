@@ -19,7 +19,7 @@ INFO = {
 }
 # 見本のほかに、自分で付ける画像
 ALSO = {}
-GROUPS = [("頼む絵は2枚", "どちらから頼んでもかまいません。銃を描かないのは間違いではなく、ゲームの中で装備中の銃を握らせるためです。", "PL-A0")]
+GROUPS = [("受け取り済み", "2枚ともゲームに組み込みました。作り直したいときだけ使います。銃を描かないのは間違いではなく、ゲームの中で装備中の銃を握らせるためです。", "PL-A0")]
 FIX = {
     "PL-A0-LOW": ("腕が上がったとき・銃が描かれたとき", "同じチャットにそのまま送ります。",
                   "Compare with the first attached image again. Keep every shoulder, elbow, forearm and hand at exactly the position and angle shown there, with all arms lowered. Erase every gun and object, but keep the hands in the top row closed as if gripping an invisible pistol grip, index finger straight. The bottom row must be clearly darker. One arm per cell, exactly 8 cells. Keep the pixel art style and the flat green background the same."),

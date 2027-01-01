@@ -1,4 +1,5 @@
 import type { World } from "../core/sim/world";
+import { pickFrame } from "./carry";
 
 export interface Pose {
   frame: string;
@@ -18,6 +19,7 @@ export function choosePose(world: World, runMs: number[]): Pose {
     const i = Math.min(3, Math.floor((1 - p.dodgeTime / k.dodgeSec) * 4));
     return { frame: `ROL.${i}`, arms: false };
   }
+  if (p.pickTime > 0) return { frame: `PCK.${pickFrame(p.pickTime, p.crouching).cell}`, arms: false }; // 銃と品は drawPick が重ねる
   if (!p.grounded) return { frame: p.vy < 40 ? "ACT.2" : "ACT.3", arms: true };
   if (p.crouching) return { frame: "ACT.5", arms: true };
   if (p.runTime > 0) {

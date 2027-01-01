@@ -1,4 +1,4 @@
-"""GRIP.md と ACCESSORY.md と LAB-STOVE.md と TWOHAND.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""AIM.md と GRIP.md と ACCESSORY.md と LAB-STOVE.md と TWOHAND.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import re
 import shutil
@@ -15,12 +15,15 @@ IMG = {
     "HB-BNC": ("assets-raw/HB-BNC.jpg", "今の作業台の絵"),
     "TWOHAND-GUIDE": ("docs/gemini/guide/TWOHAND-GUIDE.png", "腕の形と位置の見本"),
     "GRIP-GUIDE": ("docs/gemini/guide/GRIP-GUIDE.png", "腕の形と位置の見本"),
+    "AIM-GUIDE": ("docs/gemini/guide/AIM-GUIDE.png", "腕の形と位置の見本"),
+    "PL-A0-GRP": ("assets-raw/PL-A0-GRP.png", "絵柄の見本（前回の腕）"),
     "PL-A0-TWO": ("assets-raw/PL-A0-TWO.png", "今の腕の絵"),
     "PL-A0-LOW": ("assets-raw/PL-A0-LOW.png", "今の腕の絵"),
 }
 HEAD = "assets-raw/ST-00.png"  # 見出しの背景
 # ID: (名前, 確かめるところ)
 INFO = {
+    "PL-A0-AIM": ("両腕を伸ばしてハンドガンを撃つ腕", ["8コマとも、腕が2本はっきり見える（手前は明るく、その下の奥は暗い）", "2本とも、ほぼまっすぐ前へ伸びている（ひじを折りたたんでいない）", "両手が1つに重なり、人さし指が1本だけ伸びている", "下の4本は、上の4本より手が少し跳ね上がっている", "銃・火花・体・頭が描かれていない"]),
     "PL-A0-GRP": ("ハンドガンを両手で握る腕", ["8コマとも、見本と同じ位置・曲がり方・太さ", "上の4本は、手の前側に、もう片方の手の指が3本重なっている", "上の4本は、人さし指が1本だけまっすぐ伸びている", "下の4本は、上より暗い色で、手を軽く丸めている", "銃や棒が描かれていない", "体や頭がなく、背景が緑一色"]),
     "IC-ITM-06": ("アクセサリー（16種）", ["4列4行で、16個ある", "順番が、認識票・手袋・弾倉ベルト・照準器…の並び", "文字が描かれていない（お守りと認識票に注意）", "となりの絵とくっついていない"]),
     "HB-ANL": ("解析機（4段階）", ["2列2行で、4つとも形がはっきり違う", "1つ目は、布をかぶった組み立て前の台", "青緑の光は、4つ目の容器と3つ目の小さなランプだけ", "足元の高さがそろい、机の脚のすき間も緑一色"]),
@@ -30,11 +33,14 @@ INFO = {
 }
 # 見本のほかに、自分で付ける画像
 ALSO = {}
-GROUPS = [("ハンドガンの腕（受け取り済み）", "ゲームに入りました。狙うときと撃つときに使っています。", "PL-A0-GRP"),
+GROUPS = [("今回の依頼は1枚", "両腕を前へ伸ばし、両手でハンドガンを撃つ腕です。銃はゲームの中で重ねるので、描かれていなくて正解です。", "PL-A0-AIM"),
+          ("ハンドガンの腕（受け取り済み）", "ゲームに入りました。新しい腕が届くまで使います。", "PL-A0-GRP"),
           ("アクセサリー（受け取り済み）", "ゲームに入りました。", "IC-ITM-06"),
           ("拠点の絵（受け取り済み）", "3枚ともゲームに入りました。", "HB-|IC-ITM-04"),
           ("主人公の腕（受け取り済み）", "拳銃を下ろして走る姿に使っています。", "PL-A0-TWO")]
 FIX = {
+    "PL-A0-AIM": ("腕が折れているとき・1本に見えるとき", "同じチャットにそのまま送ります。",
+                  "Compare with the first attached image again. In every cell two separate arms must be visible: the bright near arm, and the darker far arm running parallel just below it, each with its own cuff and wrist. Straighten both arms so they stretch forward exactly as in the guide, with almost no bend at the elbow. Both hands stay clasped on one invisible pistol grip, with one straight index finger and three wrapped fingers of the far hand. Erase every gun, flash and body part. Keep the same pixel art style, colors, flat pure green #00FF00 background and the 4 by 2 layout."),
     "PL-A0-GRP": ("指の数がおかしいとき・銃が描かれたとき", "同じチャットにそのまま送ります。",
                   "Compare with the first attached image again. Keep every shoulder, elbow, forearm and hand at exactly the position and angle shown there. In the top row, both hands are clasped on one pistol grip: the back of the near hand, one straight index finger, and exactly three fingers of the other hand wrapped tightly over its front, just below the index finger. No extra fingers, no second wrist, no second sleeve. In the bottom row the arm is clearly darker and the hand is half closed, cupping. Erase every gun, grip and bar. One arm per cell, exactly 8 cells. Keep the pixel art style and the flat green background the same."),
     "PL-A0-TWO": ("腕の形が見本と違うとき・銃が描かれたとき", "同じチャットにそのまま送ります。",
@@ -67,7 +73,7 @@ def card(id_, refs, ratio, text, first_open):
 
 
 jobs = {}
-for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", "\n\n".join(Path(f"docs/gemini/{f}.md").read_text() for f in ("GRIP", "ACCESSORY", "LAB-STOVE", "TWOHAND")), re.S | re.M):
+for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", "\n\n".join(Path(f"docs/gemini/{f}.md").read_text() for f in ("AIM", "GRIP", "ACCESSORY", "LAB-STOVE", "TWOHAND")), re.S | re.M):
     if m[1] in INFO:
         jobs[m[1]] = ([k for k in IMG if f"`{k}`" in m[2]], m[3], m[4])
 assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
@@ -77,11 +83,11 @@ body = ""
 for title, note, pat in GROUPS:
     now = title == GROUPS[0][0]
     ids = [i for i in jobs if re.match(pat, i)]
-    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], False) for n, i in enumerate(ids))}</div></section>'
+    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], now and n == 0) for n, i in enumerate(ids))}</div></section>'
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲームの拠点に置く解析機と調理コンロ、未鑑定品とアクセサリーのアイコン、主人公がハンドガンを両手で握る腕の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が6枚分、手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲームの拠点に置く解析機と調理コンロ、未鑑定品とアクセサリーのアイコン、主人公が両腕を伸ばしてハンドガンを撃つ腕の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が6枚分、手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -105,7 +111,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>いま頼む絵はありません。6枚すべて受け取りました。下は、描き直したくなったときのための控えです。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>いま頼むのは、いちばん上の1枚だけです。その下は受け取り済みで、描き直したくなったときのための控えです。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

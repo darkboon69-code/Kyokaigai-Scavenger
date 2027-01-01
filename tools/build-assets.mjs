@@ -309,7 +309,7 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
     };
     part("upper", [x, y], upper);
     part("fore", elbow, (px, py) => fore(px, py) && (whole || along(px, py) < o.cuff)); // 奥の手は銃の裏にも描く
-    if (palm) part("hand", hand, (px, py) => palm(along(px, py), Math.hypot(px - hand[0], py - hand[1])));
+    part("hand", hand, (px, py) => palm(along(px, py), Math.hypot(px - hand[0], py - hand[1])));
     const deg = (p, q) => (Math.atan2(p[1] - q[1], q[0] - p[0]) * 180) / Math.PI, t0 = (angle * Math.PI) / 180, [wx, wy] = [wrist[0] - hand[0], wrist[1] - hand[1]];
     const r1 = (v) => Math.round(v * 10) / 10;
     return {
@@ -327,8 +327,7 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
   // 拳銃の握りを両手で包む腕。手前の手の絵に、奥の手の指も描かれている
   const { grp } = sheets, clasp = keyGreen(await load(`${suit}-GRP`));
   for (const [set, p] of Object.entries(grp.sets)) rigs[suit][`GRP.${set}`] = {
-    near: cutArm(grp, cellOf(clasp, p.cell), grp.at.near, p.near, p.angle, `${suit}-GRP.${set}.near`, false, wrist(grp)),
-    far: cutArm(grp, cellOf(clasp, p.cell + 4), grp.at.far, p.far, p.angle, `${suit}-GRP.${set}.far`, true, null),
+    near: cutArm(grp, cellOf(clasp, p.cell), grp.at, p.near, p.angle, `${suit}-GRP.${set}.near`, false, wrist(grp)),
   };
   // 拳銃を片手で下げて持つ腕と、空いている奥の腕
   const low = keyGreen(await load(`${suit}-LOW`));

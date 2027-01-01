@@ -64,7 +64,7 @@ describe("銃を下ろして持つ", () => {
       expect([deg, solveArm(near, [0, 0], [x, y], deg).short < 1]).toEqual([deg, true]);
       const [sx, sy] = turnUp(...front, deg);
       if (!clasped) expect([deg, solveArm(arms.TWO.far, [farOffset, 0], [x + sx, y + sy], deg).short < 1]).toEqual([deg, true]);
-      else if (deg === 0) expect([x > 35, Math.hypot(x - (clasp[0] ?? 0), y - (clasp[1] ?? 0)) > 26]).toEqual([true, true]); // 両腕とも前へ伸びている
+      else if (deg === 0) expect([x > 35, Math.hypot(x - (clasp[0] ?? 0), y - (clasp[1] ?? 0)) > 20]).toEqual([true, true]); // 両腕とも前へ伸びている
     }
   });
   it("下ろした拳銃は片手で持ち、走ると手前の腕は手前の脚と逆に振れる", () => {

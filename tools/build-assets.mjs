@@ -215,16 +215,17 @@ function takeBag(img, name, arm) {
   bagPoses[name] = [pose[0] / D, pose[1] / D + (recipe.bag.sink[name] ?? 0), pose[2]]; // sink：大きな荷物が背中から浮く姿勢だけ下げる
   return { ...img, px: out };
 }
-/** arm は、荷物の手前にある腕の範囲 */
-/** 首巻きだけの絵。胸の前を通る奥の腕の、肩を隠すために手前へ重ねる */
-function takeScarf(img) {
-  const { px, size } = img, out = Buffer.alloc(px.length), red = new Uint8Array(size * size);
-  for (let i = 0; i < size * size; i++) { const [r, g, b, a] = px.subarray(i * 4, i * 4 + 4); red[i] = a && r > 70 && r > g * 2.1 && g - b < 22 ? 1 : 0; }
-  const near = (x, y, d) => { let n = 0; for (let v = -d; v <= d; v++) for (let u = -d; u <= d; u++) n += red[(y + v) * size + x + u] ?? 0; return n; };
-  for (let y = 2; y < size - 2; y++) for (let x = 2; x < size - 2; x++) if (near(x, y, 2) >= 8) px.copy(out, (y * size + x) * 4, (y * size + x) * 4, (y * size + x) * 4 + 4); // 輪郭と陰も含める
-  return { ...img, px: out };
+/** 走る体に描かれた、腕を通す袖の穴を、コートの陰の色で埋める。腕を前へ伸ばすと見えてしまうため。x, y は肩 */
+function closeSleeve(img, x, y) {
+  for (let v = 1; v <= 21; v++) for (let u = -20; u <= 1; u++) {
+    if (v < 3 + (u + 18) * 0.35 || v > 15 + (u + 18) * 0.3) continue; // 斜めに開いた口の範囲
+    const i = ((y + v) * img.size + x + u) * 4;
+    if (img.px[i + 3]) img.px.set([112 - v * 2, 66 - v * 1.3, 42 - v * 0.7], i);
+  }
+  return img;
 }
-const pushBody = (suit, name, img, arm) => frames.push(...(/^(RUN|ACT)/.test(name) ? [{ name: `${suit}-${name}.scarf`, img: takeScarf(img) }] : []), { name: `${suit}-${name}.bag`, img: takeBag(img, name, arm) }, { name: `${suit}-${name}`, img });
+/** arm は、荷物の手前にある腕の範囲 */
+const pushBody = (suit, name, img, arm) => frames.push({ name: `${suit}-${name}.bag`, img: takeBag(img, name, arm) }, { name: `${suit}-${name}`, img });
 
 const frames = [];
 const D = recipe.density; // 画像はゲーム内の大きさの D 倍で持つ
@@ -268,7 +269,7 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
     const ay = Math.round(footY - (g.ground - at[1]) * scale);
     const name = `RUN.${String(i).padStart(2, "0")}`;
     addJoint(name, g.joint, ay);
-    pushBody(suit, name, { ...render(cell, at, scale, 0, size, footX, ay), ay: footY });
+    pushBody(suit, name, { ...closeSleeve(render(cell, at, scale, 0, size, footX, ay), footX, ay), ay: footY });
   }
   for (const part of ["ACT", "ROL"]) {
     const img = keyGreen(await load(`${suit}-${part}`));
@@ -335,6 +336,10 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
   for (const [name, p] of Object.entries(sheets.ARM)) {
     const half = arm.w / 2, cell = crop(arm, (p.cell % 2) * half, Math.floor(p.cell / 2) * half, half, half);
     frames.push({ name: `${suit}-ARM.${name}`, img: render(cell, p.at, recipe.armScale * D, 0, 140 * D, 70 * D, 70 * D) });
+    if (!p.palm) continue;
+    const palm = { ...cell, px: cell.px.slice() }; // 銃の手前に重ねる手だけ
+    for (let y = 0; y < palm.h; y++) for (let x = 0; x < Math.min(palm.w, p.palm); x++) palm.px[(y * palm.w + x) * 4 + 3] = 0;
+    frames.push({ name: `${suit}-ARM.${name}.hand`, img: render(palm, p.at, recipe.armScale * D, 0, 140 * D, 70 * D, 70 * D) });
   }
 }
 // 両手の近接攻撃。腰から上（up）、脚（low）、武器の手前に重ねるこぶし（fist）に分ける

@@ -147,7 +147,7 @@ for (const suit of Object.keys(atlas.suits)) {
   for (let i = 0; i < 7; i++) has(`${suit}-RLD.${i}`);
   has(`${suit}-MAG`);
   for (const set of Object.keys(atlas.suits[suit].arms)) for (const side of Object.keys(atlas.suits[suit].arms[set])) for (const part of ["upper", "fore", "hand"]) has(`${suit}-${set}.${side}.${part}`);
-  for (const n of ["LOW.0", "LOW.1", "LOW.2", "LOW.4", "LOW.5", "LOW.6", "ARM.near1", "ARM.far2"]) has(`${suit}-${n}`);
+  for (const n of ["LOW.0", "LOW.1", "LOW.2", "LOW.4", "LOW.5", "LOW.6", "ARM.near1", "ARM.far2", "ARM.far2.hand"]) has(`${suit}-${n}`);
   for (const [id, w] of Object.entries(atlas.weapons)) { has(id); need([w.aim, w.support, ...(w.hold === "grip" ? [] : [w.low])].every((v) => v?.length === 2), `${id}: 両手で持つ位置が必要です`); }
 }
 const foeFrames = json("assets/foes.json").frames;

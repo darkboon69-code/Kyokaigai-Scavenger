@@ -42,4 +42,4 @@ Aspect ratio 16:9, exactly 8 cells, 4 columns by 2 rows, same layout as the guid
 ## ゲームでの使い方
 
 - v0.19.7から使っていない。手前の右手に指先が見えて手のひら側のようになり、奥の腕もひじを深く折った形だったため。原画は `assets-raw/PL-A0-GRP.png` に残す。
-- いまは、手の甲が見える `PL-A0-ARM` の `near1` と、伸ばした `far2` で構える（上を狙うときの手前の腕は `PL-A0-TWO`）。
+- いまは、手の甲が見える `PL-A0-ARM` の `near1` と、体の後ろから伸ばした `far2` で構える（上を狙うときの手前の腕は `PL-A0-TWO`）。

@@ -4,7 +4,7 @@ import type { Roll } from "../core/save/schema";
 import type { Boost, FacilityId, Finding, Hub, Need, Pay, Plan, Recipe } from "../core/hub";
 import { cutRate, FACILITIES } from "../core/hub";
 import type { PlayerTuning } from "../core/sim/world";
-import { loadBitmap } from "../platform/assets";
+import { loadBitmap, loadFonts } from "../platform/assets";
 import { accText, itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
 import { accLines, armorLine, ammoAll, ammoLines, ammoName, costLine, craftLines, FRAMES, gunLines, gunNote, gunPower, loadSheet, picture, sheet } from "./hub-parts";
@@ -35,7 +35,13 @@ const KEEP_W = 1300;
 
 let room: ImageBitmap | null = null;
 export async function loadHubArt(): Promise<void> {
-  [room] = await Promise.all([loadBitmap("HB-ROOM-1.webp"), loadSheet()]);
+  [room] = await Promise.all([loadBitmap("HB-ROOM-1.webp"), loadSheet(), loadFonts()]);
+}
+
+/** できることがある札に、赤い「!」を書き足す */
+function marked(b: HTMLButtonElement, on: boolean): HTMLButtonElement {
+  if (on) b.append(el("i", { class: "new" }, "!"));
+  return b;
 }
 
 type ShopTab = "sell" | "buy" | "gear" | "repay";
@@ -156,13 +162,13 @@ export class HubScreen {
       for (const id of FACILITIES) {
         const cost = this.hub.facilityCost(id);
         const ready = this.hub.affordable(cost) || (id === "fac_lab" && this.hub.scansLeft > 0 && this.unknowns().length > 0) || (id === "fac_bench" && (!!this.hub.gun?.pending || (!this.hub.weaponCapped && this.hub.affordable(this.hub.weaponCost())) || (!this.hub.armorCapped && this.hub.affordable(this.hub.armorCost()))));
-        root.append(button(`${id === "fac_stove" ? t("fac.stoveTag") : t(`fac.${id}` as TextKey)}${ready ? " ▲" : ""}`, () => this.open(id), `hub-${id}`, `hub-tag${ready ? " ready" : ""}`));
+        root.append(marked(button(id === "fac_stove" ? t("fac.stoveTag") : t(`fac.${id}` as TextKey), () => this.open(id), `hub-${id}`, "hub-tag"), ready));
       }
       root.append(el("div", { class: "hub-bar" },
         button(t("hub.shop"), () => this.open("sell"), "btn-shop"),
         button(t("hub.store"), () => this.open("store"), "btn-store"),
-        button(`${t("quest.btn")}${this.questMark() ? " ▲" : ""}`, () => this.open("quest"), "btn-quest"),
-        button(`${t("hub.wear")}${this.hub.worn().length < this.hub.accSlots && this.stored().some((id) => this.hub.isAccessory(id)) ? " ▲" : ""}`, () => this.open("wear"), "btn-wear"),
+        marked(button(t("quest.btn"), () => this.open("quest"), "btn-quest"), this.questMark()),
+        marked(button(t("hub.wear"), () => this.open("wear"), "btn-wear"), this.hub.worn().length < this.hub.accSlots && this.stored().some((id) => this.hub.isAccessory(id))),
         button(t("menu.toTitle"), this.act.toTitle, "btn-title"),
         button(t("hub.go"), () => this.open("go"), "btn-go", "main")));
     } else {

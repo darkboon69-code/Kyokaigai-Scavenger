@@ -1,0 +1,128 @@
+/* 拠点と簡易拠点の見た目。破り取った方眼紙に手書きし、ちぎったテープを貼ったように見せる。
+   四角い枠は使わない。選んだ物は赤ペンで囲み、区切りは手で引いた線にする。 */
+.hub, .hub-panel { font-family: "Pen", "Klee One", "Hiragino Maru Gothic ProN", "Noto Sans JP", sans-serif; font-weight: 600; }
+.hub button, .hub-panel button, .hub-panel h2, .hub-panel b, .hub-panel .need, .hub-panel .now, .hub-top, #sis-say { font-family: "Marker", "Yusei Magic", "Hiragino Maru Gothic ProN", "Noto Sans JP", sans-serif; font-weight: 400; }
+
+/* テープ。両端のちぎれ目は伸ばさず、まん中だけ伸ばす */
+.hub button, .hub-panel button { position: relative; min-height: 44px; padding: 6px 20px; color: #292520; background: none; border: 0 solid transparent; border-radius: 0; border-image: url("./tex/tape.webp") 0 30 fill / 0 12px / 0 stretch; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .45)); font-size: 16px; letter-spacing: .02em; }
+.hub button:active, .hub-panel button:active { background: none; transform: translateY(1px) scale(.98); }
+.hub button:focus-visible, .hub-panel button:focus-visible { outline: 3px dotted #b3321f; outline-offset: 1px; }
+.hub-panel button:disabled { opacity: 1; color: #6a6558; border-image-source: none; filter: none; text-decoration: line-through; text-decoration-color: rgb(106 101 88 / .7); }
+.hub-bar .main, .hub .go-foot .main, .hub-panel .side .main, .hub-panel .forge-card .main, .hub-panel #btn-rest:enabled { color: #fbf1dc; border-image-source: url("./tex/tape-red.webp"); }
+.hub-panel .side .main:disabled, .hub .go-foot .main:disabled { color: #6a6558; border-image-source: none; }
+.hub-panel .line:nth-child(odd) button:not(.slot) { transform: rotate(-1.3deg); }
+.hub-panel .line:nth-child(even) button:not(.slot) { transform: rotate(.9deg); }
+.hub-panel .pays button:not(.slot), .hub-panel .tabs button { transform: none !important; }
+
+/* 部屋 */
+.hub-top { align-items: center; padding-bottom: 12px; pointer-events: none; font-size: 15px; letter-spacing: .03em; color: #f3ead6; background: linear-gradient(rgb(10 9 8 / .82), rgb(10 9 8 / .5) 55%, transparent); text-shadow: 0 1px 2px #000; }
+.hub-top b { font-weight: 400; font-size: 19px; line-height: 1.2; }
+.hub-top b:first-child { padding: 0 16px; margin-left: -6px; color: #292520; text-shadow: none; border: 0 solid transparent; border-image: url("./tex/tape.webp") 0 30 fill / 0 10px / 0 stretch; transform: rotate(-1.6deg); }
+.hub button.hub-tag { position: absolute; padding: 3px 15px; transform: translate(-50%, -100%) rotate(var(--lean, -1.5deg)); font-size: 15px; }
+.hub button.hub-tag:nth-of-type(3n) { --lean: 1.8deg; }
+.hub button.hub-tag:nth-of-type(3n + 1) { --lean: -2.4deg; }
+.hub button.hub-tag:nth-of-type(4n + 2) { --lean: .7deg; }
+.hub button.hub-tag:active { transform: translate(-50%, -100%) rotate(var(--lean, -1.5deg)) scale(.96); }
+.new { display: inline-block; margin: -6px -7px -6px 5px; color: #c02c16; font: 400 23px/1 "Marker", sans-serif; transform: rotate(9deg); }
+.hub-bar { gap: 10px; }
+.hub-bar button:nth-child(odd) { transform: rotate(-.9deg); }
+.hub-bar button:nth-child(even) { transform: rotate(.6deg); }
+.hub-bar .main { font-size: 20px; }
+
+/* 紙 */
+.hub-panel { --ink: #292520; --dim: #5b564a; --line: transparent; --lamp: #9c2c19; position: relative; max-height: 384px; padding: 12px 24px 16px 42px; color: var(--ink); background: url("./tex/paper.webp") 0 0 / 100% 100% no-repeat; border: 0; border-radius: 0; filter: drop-shadow(0 5px 9px rgb(0 0 0 / .6)); color-scheme: light; }
+.hub-panel h2 { padding: 0 8px 7px 0; font-size: 23px; line-height: 1.15; letter-spacing: .03em; font-weight: 400; background: url("./tex/under.svg") 0 100% / 100% 7px no-repeat; }
+.hub-panel b { font-size: 1.1em; letter-spacing: .02em; }
+.hub-panel .dim { font-size: 13px; }
+.hub-panel .head > button { transform: rotate(1.4deg); }
+.hub-panel .warnText, .hub-panel .short { color: #ab2410; }
+.hub-panel .line, .hub-panel .found0, .hub-panel .sub, .hub-panel .go-foot { border: 0; background: url("./tex/rule.svg") 0 100% / 100% 4px no-repeat; }
+.hub-panel .line { padding-block: 5px 6px; }
+.hub-panel .found0, .hub-panel .sub, .hub-panel .go-foot { background-position: 0 0; padding-top: 8px; }
+.hub-panel .line .now { padding: 4px 18px; color: #b3321f; background: url("./tex/ring.svg") 50% 50% / 100% 100% no-repeat; }
+.hub-panel .icon, .hub-panel .arms, .hub-panel .suit { filter: drop-shadow(1px 2px 1px rgb(40 34 24 / .4)); }
+
+.hub-panel .quest .icon.sign { filter: brightness(.2) sepia(.4); opacity: .8; }
+
+/* 続きがあるときは、紙の端で薄れて見える */
+.hub-panel .hub-scroll { -webkit-mask: linear-gradient(#000 calc(100% - 12px), rgb(0 0 0 / .15)); mask: linear-gradient(#000 calc(100% - 12px), rgb(0 0 0 / .15)); }
+
+/* 選ぶ物は、文字だけを並べ、選んだ物を赤ペンで囲む */
+.hub-panel .tabs button, .hub-panel .pays button { padding: 6px 17px; border-image-source: none; filter: none; color: #4b463b; }
+.hub-panel .tabs .on, .hub-panel .pays .on { color: var(--ink); background: url("./tex/ring.svg") 50% 50% / 100% 100% no-repeat; }
+
+/* 品 */
+.hub-panel .slot, .hub-panel .slot:disabled { padding: 0; min-height: 0; background: none; border: 0; border-image-source: none; filter: none; text-decoration: none; }
+.hub-panel .slot:disabled .icon { opacity: .35; }
+.hub-panel .slot.on { outline: 0; background: url("./tex/ring.svg") 50% 50% / 100% 100% no-repeat; }
+.hub-panel .slot:not(:has(.icon)) { background: url("./tex/ring-pencil.svg") 50% 50% / 84% 84% no-repeat; }
+.hub-panel .slot.r1::after, .hub-panel .slot.r2::after { content: ""; position: absolute; left: 7px; right: 17px; bottom: 0; height: 3px; border-radius: 3px 1px 4px 2px; background: #56793c; transform: rotate(-2deg); }
+.hub-panel .slot.r2::after { height: 6px; background: none; border-block: 2px solid #a8741a; }
+.hub-panel .count { right: 1px; bottom: -3px; color: var(--ink); font: 400 16px/1.2 "Marker", sans-serif; text-shadow: 0 0 2px #e4e1d2, 0 0 2px #e4e1d2, 0 0 3px #e4e1d2, 0 0 4px #e4e1d2; }
+.hub-panel .mark { left: -2px; top: -2px; width: 18px; height: 18px; padding: 0; display: grid; place-items: center; font: 400 11px/1 "Marker", sans-serif; color: #e9e6d8; background: #57584f; border-radius: 48% 52% 55% 45%; transform: rotate(-8deg); }
+.hub-panel .mark.hot { color: #fff3df; background: #b3321f; }
+.hub-panel .point { color: #24557c; font: 400 13px/1.3 "Marker", sans-serif; text-shadow: 0 0 2px #e4e1d2, 0 0 3px #e4e1d2; }
+.hub-panel .msg0, .hub-panel .pay { color: #9c2c19; }
+.hub-panel .step.ok { color: #3d6427; }
+
+/* 目立たせる所は蛍光ペン、等級は判子 */
+.hub-panel .result { border: 0; border-radius: 0; background: linear-gradient(177deg, transparent 12%, rgb(238 205 64 / .62) 15% 84%, transparent 88%); }
+.hub-panel .worn { border: 0; color: #b3321f; padding: 2px 12px; font-family: "Marker", sans-serif; background: url("./tex/ring.svg") 50% 50% / 100% 100% no-repeat; }
+.hub-panel .rar { white-space: nowrap; color: #4d4a41; border: 2px solid #77736a; border-radius: 48% 52% 46% 54% / 60% 48% 56% 44%; font-family: "Marker", sans-serif; transform: rotate(-3deg); }
+.hub-panel .rar.q1 { color: #3d6427; border-color: #56793c; }
+.hub-panel .rar.q2 { color: #24557c; border: 4px double #24557c; }
+.hub-panel .rar.q3 { color: #70398a; border: 2px dashed #70398a; }
+.hub-panel .rar.q4 { color: #fff3df; background: #a8641a; border-color: #a8641a; }
+.hub-panel .odds .none { opacity: .55; }
+.hub-panel .forge-card { padding: 4px 10px; background: none; border: 0; }
+.hub-panel #forge-new > div:first-child { background: linear-gradient(178deg, transparent 10%, rgb(238 205 64 / .55) 14% 86%, transparent 90%); }
+.hub-panel .quest.ready { border: 0; padding-left: 0; background: url("./tex/rule.svg") 0 100% / 100% 4px no-repeat, linear-gradient(178deg, transparent 8%, rgb(238 205 64 / .45) 11% 88%, transparent 92%); }
+
+/* 姉御は枠に入れず、紙の横に立たせる */
+.hub-panel.shop { padding: 0; gap: 0; background: none; }
+.shop .sis { width: 172px; margin: 0 -16px 0 0; z-index: 1; background: none; border-radius: 0; filter: drop-shadow(0 3px 6px rgb(0 0 0 / .7)); pointer-events: none; }
+.shop > .grow { padding: 12px 22px 16px 42px; background: url("./tex/paper.webp") 0 0 / 100% 100% no-repeat; }
+#sis-say { font-size: 17px; line-height: 1.35; }
+
+@media (max-height: 400px) {
+  .hub-panel { padding-top: 9px; padding-bottom: 13px; }
+  .shop > .grow { padding-top: 9px; }
+  .hub-panel .pays { gap: 0 4px; }
+  .hub-panel .pays button { min-height: 40px; padding: 4px 16px; font-size: 15px; }
+  .hub-panel .line:has(.pays) { padding-block: 2px 4px; }
+  .hub-panel .sub { margin-top: 4px; padding-top: 6px; }
+  .hub-panel .hub-scroll > p { line-height: 1.35; }
+  .hub-panel .buy button { min-height: 40px; }
+}
+@media (max-width: 700px) {
+  .hub button, .hub-panel button { font-size: 15px; padding-inline: 14px; }
+  .hub-top { font-size: 12.5px; column-gap: 9px; }
+  .hub-top b { font-size: 16px; }
+  .new { margin-right: -2px; font-size: 20px; }
+  .hub button.hub-tag { font-size: 13px; padding: 2px 11px; }
+  .hub-bar button { padding-inline: 11px; font-size: 14px; }
+  .hub-bar .main { font-size: 17px; padding-inline: 18px; }
+  .hub-panel .forge-go button { padding-inline: 8px; font-size: 14px; }
+  .hub-panel .pays button { padding: 3px 14px; font-size: 13px; min-height: 36px; }
+  .hub-panel .pays { gap: 0 3px; }
+  .hub-panel .odds .rar { padding: 0 4px; font-size: 11px; }
+  .shop .sis { width: 116px; }
+}
+@media (max-height: 340px) {
+  .hub-top { font-size: 11.5px; column-gap: 7px; }
+  .hub-panel .side .row { margin-top: 5px; gap: 5px; } .hub-panel .side .row button { min-height: 38px; padding-block: 2px; line-height: 1.2; }
+  .hub-top b { font-size: 15px; }
+  .hub-panel { padding: 7px 16px 10px 32px; }
+  .hub-panel .pays button { min-height: 35px; }
+  .hub-panel .line:has(.pays) { padding-block: 0 3px; }
+  .hub-panel .go-foot { padding-top: 5px; line-height: 1.25; }
+  .hub-panel .tabs { margin-top: 0; }
+  .hub-panel .tabs button { min-height: 40px; }
+  .shop > .grow { padding: 7px 14px 10px 32px; }
+  .hub-panel h2 { font-size: 20px; }
+  .hub-panel .odds { margin-top: 1px; line-height: 1.3; }
+  .hub-panel .forge-go { margin-top: 0; }
+
+  .hub-panel .cols { margin-top: 4px; }
+  #sis-say { font-size: 15px; }
+}

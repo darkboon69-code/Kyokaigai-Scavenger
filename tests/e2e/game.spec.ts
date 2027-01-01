@@ -344,7 +344,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await page.setViewportSize({ width, height });
     await seed(page, (d) => { d.credits = 1700; d.storage.stacks = { itm_cloth: 2, itm_screws: 2, acc_ring: 1 }; });
     await page.locator("#btn-start").click();
-    await expect(page.locator("#btn-wear")).toContainText("▲"); // 印が付いても、下のボタンは重ならず収まる
+    await expect(page.locator("#btn-wear .new")).toBeVisible(); // 印が付いても、下のボタンは重ならず収まる
     const [title, go] = [await page.locator("#btn-title").boundingBox(), await page.locator("#btn-go").boundingBox()];
     expect((title?.x ?? 0) + (title?.width ?? 0)).toBeLessThan(go?.x ?? 0);
     await expect(page.locator("#btn-go")).toBeInViewport({ ratio: 0.99 });

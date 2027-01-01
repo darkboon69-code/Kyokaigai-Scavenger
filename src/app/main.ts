@@ -1,4 +1,5 @@
 import "../ui/style.css";
+import "../ui/paper.css";
 import region from "../data/region-r1.json";
 import tables from "../data/loot.json";
 import enemies from "../data/enemies.json";

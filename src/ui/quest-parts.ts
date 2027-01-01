@@ -11,6 +11,13 @@ import { t } from "./text";
 
 export const questName = (id: string): string => t(`quest.${id}` as TextKey);
 
+/** 白い線の印を、紙の上では黒く見せる */
+function sign(name: Parameters<typeof uiIcon>[0]): HTMLElement {
+  const c = uiIcon(name);
+  c.classList.add("sign");
+  return c;
+}
+
 function stepText(s: Step): string {
   if (s.kind === "room") return t(s.have ? "quest.been" : "quest.visit", { name: t((atlas.rooms.find((r) => r.id === s.id)?.name ?? "") as TextKey) });
   const name = s.kind === "item" ? itemName(s.id) : t((foes as unknown as Record<string, EnemyDef>)[s.id]?.name as TextKey);
@@ -35,7 +42,7 @@ export function questLines(hub: Hub, done: (note: string) => void): HTMLElement[
       : button(t("quest.accept"), () => { if (log.accept(id)) done(""); }, `btn-accept-${id}`, "main");
     act.disabled = !on && log.full;
     return el("div", { class: `line quest${ready ? " ready" : ""}`, id: `quest-${id}` },
-      first?.kind === "item" ? itemIcon(first.id) : uiIcon(first?.kind === "foe" ? "fire" : "map"),
+      first?.kind === "item" ? itemIcon(first.id) : sign(first?.kind === "foe" ? "fire" : "map"),
       el("div", { class: "grow" },
         el("div", {}, el("b", {}, questName(id)), el("span", { class: "dim" }, `　${t(`quest.from.${def?.from ?? "op"}`)}${limit ? `・${limit}` : ""}`)),
         el("div", {}, ...steps.map((s) => el("span", { class: `step${on && s.have >= s.n ? " ok" : ""}` }, stepText(s))), el("span", { class: "pay" }, t("quest.reward", { text: reward }))),

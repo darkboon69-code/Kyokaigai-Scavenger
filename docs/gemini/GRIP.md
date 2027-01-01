@@ -39,7 +39,9 @@ Perfectly flat solid pure green #00FF00 background. No green on the arms. No sha
 Aspect ratio 16:9, exactly 8 cells, 4 columns by 2 rows, same layout as the guide.
 ```
 
-## ゲームでの使い方
+## ゲームでの使い方（v0.19.5）
 
-- v0.19.3で組み込み、v0.19.4でハンドガンを片手持ちに戻したため、いまは使っていない。原画は `assets-raw/PL-A0-GRP.png` に残す。
-- もう一度使うときは、v0.19.3の `asset-recipe.json`（`grp`）、`build-assets.mjs`、`src/render/arms.ts`、`src/render/game-view.ts` を参照する。
+- 拳銃で狙うときと撃つときだけ、両手で握りを包む。1列目をまっすぐと下向き、2列目を上向き（20度より上）に使う。
+- 撃たずにいるときは片手で下げて持つ（`PL-A0-LOW`）ので、3列目と4列目は使わない。散弾銃、装填中、滑りながら撃つ姿は、奥の手で銃の前側を支える（`PL-A0-TWO`）。
+- 重ね順は、体 → 奥の上腕 → 首巻き → 奥の前腕 → 銃 → 手前の腕。首巻きは体の絵から赤い布だけを抜き出して重ね、奥の肩を隠す。
+- 切り分けと寸法は `asset-recipe.json` の `grp`、両手を届かせる計算は `src/render/arms.ts`。

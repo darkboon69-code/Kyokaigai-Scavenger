@@ -11,7 +11,7 @@ import type { RoomData } from "../../src/core/sim/tilemap";
 import { TileMap } from "../../src/core/sim/tilemap";
 import { NO_INPUT, World, turnUp } from "../../src/core/sim/world";
 import { Rng } from "../../src/core/rng";
-import { solveArm, tuckGun } from "../../src/render/arms";
+import { claspSet, solveArm, tuckGun } from "../../src/render/arms";
 import { armSwing, carryArms, carrySway, pickFrame, raised, searchFrame, stride } from "../../src/render/carry";
 import { choosePose } from "../../src/render/pose";
 
@@ -52,18 +52,23 @@ describe("銃を下ろして持つ", () => {
     }
     expect([Math.min(...turns) < -3, Math.max(...turns) > 8]).toEqual([true, true]);
   });
-  it.each(Object.entries(atlas.weapons).flatMap(([id, g]) => ("aim" in g && g.aim ? [[id, g] as const] : [])))("両手で持つ %s は、どの向きでも両手が銃に届き、腕が伸びきらない", (_, g) => {
-    const { arms, farOffset } = atlas.suits["PL-A0"], poses: [number, number, number][] = [];
+  it.each(Object.entries(atlas.weapons))("%s は、どの向きでも両手が銃に届く", (_, g) => {
+    const { arms, farOffset, clasp } = atlas.suits["PL-A0"], poses: [number, number, number][] = [];
     for (let deg = -80; deg <= 80; deg += 10) poses.push([...turnUp(g.aim[0] ?? 0, g.aim[1] ?? 0, deg), deg]);
-    for (let s = 0; s < 1; s += 0.05) { const [x, y, t] = carrySway(s).map((v) => v * g.sway) as [number, number, number]; poses.push([(g.low[0] ?? 0) + x, (g.low[1] ?? 0) + y, g.lowAngle + t]); }
+    if ("low" in g && g.low) for (let s = 0; s < 1; s += 0.05) { const [x, y, t] = carrySway(s).map((v) => v * g.sway) as [number, number, number]; poses.push([(g.low[0] ?? 0) + x, (g.low[1] ?? 0) + y, g.lowAngle + t]); }
     for (const [gx, gy, deg] of poses) {
-      const [x, y] = tuckGun(arms.far, [farOffset, 0], [gx, gy], deg, g.support as [number, number]);
+      const clasped = "hold" in g && g.hold === "grip", rig = arms[clasped ? claspSet(deg) : "TWO"], front = (clasped ? [0, 0] : g.support) as [number, number];
+      const far: [number, number] = clasped ? [clasp[0] ?? 0, clasp[1] ?? 0] : [farOffset, 0];
+      const [x, y] = tuckGun([[rig.near, [0, 0], [0, 0]], [rig.far, far, front]], [gx, gy], deg);
       if (Math.abs(deg) <= 30) expect(Math.hypot(x - gx, y - gy)).toBeLessThan(5); // ふだんの向きでは、ほとんど引かない
-      const [sx, sy] = turnUp(g.support[0] ?? 0, g.support[1] ?? 0, deg);
-      for (const a of [solveArm(arms.near, [0, 0], [x, y], deg), solveArm(arms.far, [farOffset, 0], [x + sx, y + sy], deg)]) expect([deg, a.short < 1]).toEqual([deg, true]);
+      const [sx, sy] = turnUp(...front, deg);
+      for (const a of [solveArm(rig.near, [0, 0], [x, y], deg), solveArm(rig.far, far, [x + sx, y + sy], deg)]) expect([deg, a.short < 1]).toEqual([deg, true]);
     }
   });
-  it("拳銃は片手で持ち、走ると手前の腕は手前の脚と逆に振れる", () => {
+  it("拳銃は、まっすぐ狙うときと上を狙うときで、両手の絵を替える", () => {
+    expect([claspSet(0), claspSet(-60), claspSet(45)]).toEqual(["GRP.aim", "GRP.aim", "GRP.up"]);
+  });
+  it("下ろした拳銃は片手で持ち、走ると手前の腕は手前の脚と逆に振れる", () => {
     const w = make();
     const seen = new Set<number>();
     for (let i = 0; i < 90; i++) {

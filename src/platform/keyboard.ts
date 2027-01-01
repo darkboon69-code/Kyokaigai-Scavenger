@@ -1,6 +1,8 @@
 import type { ButtonId } from "./pad-model";
 
-const BUTTONS: Record<string, ButtonId> = { Space: "jump", KeyJ: "fire", KeyK: "dodge", KeyR: "reload", KeyH: "heal", KeyE: "use", KeyQ: "swap" };
+/** gun は、画面ではスティックの長押し */
+type KeyId = ButtonId | "gun";
+const BUTTONS: Record<string, KeyId> = { Space: "jump", KeyJ: "fire", KeyK: "dodge", KeyR: "reload", KeyH: "heal", KeyE: "use", KeyQ: "swap", KeyF: "gun" };
 const AXES: Record<string, [number, number]> = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
   KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1],
@@ -8,7 +10,7 @@ const AXES: Record<string, [number, number]> = {
 
 export class Keyboard {
   private readonly held = new Set<string>();
-  private readonly pressed = new Set<ButtonId>();
+  private readonly pressed = new Set<KeyId>();
   enabled = false;
 
   constructor(target: Window, onEscape: () => void, onBag: () => void, onMap: () => void) {
@@ -38,12 +40,12 @@ export class Keyboard {
     return { x: Math.sign(x), y: Math.sign(y) };
   }
 
-  isHeld(id: ButtonId): boolean {
+  isHeld(id: KeyId): boolean {
     for (const code of this.held) if (BUTTONS[code] === id) return true;
     return false;
   }
 
-  take(id: ButtonId): boolean {
+  take(id: KeyId): boolean {
     return this.pressed.delete(id);
   }
 

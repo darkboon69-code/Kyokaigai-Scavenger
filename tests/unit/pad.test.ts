@@ -7,6 +7,36 @@ let pad: PadModel;
 beforeEach(() => { pad = new PadModel(config as PadConfig, { width: 844, height: 390, insetRight: 47, insetBottom: 21 }); });
 const press = (id: "jump" | "fire" | "dodge", pointer: number): void => { const c = pad.center(id); pad.down(pointer, c.x, c.y); };
 
+describe("スティックの長押し", () => {
+  const hold = (sec: number): number => { let n = 0; for (let i = 0; i < sec * 60; i++) if (pad.holdFlat(1 / 60)) n++; return n; };
+  it("倒さずに0.5秒押すと、1回だけ効く。指が少しずれても効く", () => {
+    pad.down(1, 150, 250);
+    expect(hold(0.4)).toBe(0);
+    expect(pad.flatRate).toBeGreaterThan(0.5);
+    pad.move(1, 158, 245);
+    expect(hold(3)).toBe(1);
+    expect(pad.flatRate).toBe(0);
+    pad.up(1);
+    pad.down(1, 150, 250);
+    expect(hold(1)).toBe(1);
+  });
+  it("1度でも倒した指では、中立に戻して止めても効かない", () => {
+    pad.down(1, 150, 250);
+    hold(0.2);
+    pad.move(1, 190, 250);
+    pad.move(1, 150, 250);
+    expect(hold(2)).toBe(0);
+  });
+  it("ボタン側の指や、すぐに離した指では効かない", () => {
+    press("fire", 2);
+    expect(hold(2)).toBe(0);
+    pad.down(1, 150, 250);
+    hold(0.3);
+    pad.up(1);
+    expect(hold(1)).toBe(0);
+  });
+});
+
 describe("仮想パッド", () => {
   it("移動・射撃・ジャンプを同時に押せる", () => {
     pad.down(1, 150, 250);

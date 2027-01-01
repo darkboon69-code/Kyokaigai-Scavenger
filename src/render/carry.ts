@@ -43,6 +43,11 @@ export function carryArms(swing: number | null, long: boolean): { near: ArmPose;
 const PICKS = [60, 80, 100, 90, 130, 80];
 const PICK_ALL = PICKS.reduce((a, b) => a + b, 0);
 
+/** 押し続けている間のコマ。かがんで、地面を探るように手を動かす */
+export function searchFrame(hold: number, crouching = false): number {
+  return hold < 0.11 && !crouching ? 0 : 1 + (Math.floor(hold / 0.38) % 2);
+}
+
 /** 拾う動きのコマと、品が地面（0）から手（1）へ移った度合い。しゃがんだままなら立ち上がるコマは使わない */
 export function pickFrame(pickTime: number, crouching = false): { cell: number; held: number } {
   let t = (1 - pickTime / PICK_SEC) * PICK_ALL, cell = 0;

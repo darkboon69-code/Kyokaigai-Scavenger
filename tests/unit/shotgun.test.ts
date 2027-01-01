@@ -70,6 +70,73 @@ describe("銃の組み立て", () => {
   });
 });
 
+describe("銃を2丁持つ", () => {
+  const two = (edit: (d: SaveData) => void = () => undefined): Hub => armed((d) => { d.equipment.weapon2 = "g1"; edit(d); });
+  const world = (hub: Hub, total = 50): World => {
+    const second = hub.tuneSecond(tuning, null);
+    if (!second) throw new Error("2丁目がない");
+    const w = new World(new TileMap({ id: "t", name: "t", spawn: [5, 12], solid: FLAT }), hub.tune(tuning, null), {}, { x: 176, y: 384, second: { tune: second } });
+    w.setRounds(total);
+    w.step(NO_INPUT, STEP);
+    return w;
+  };
+  it("組み立てると、前の銃が2丁目になる。持ち替えても2丁のまま", () => {
+    const hub = hubOf(rich);
+    expect(hub.tuneSecond(tuning, null)).toBeNull();
+    hub.assemble(SG);
+    const eq = hub.save.equipment, sg = eq.weapon;
+    expect([hub.gun?.def, eq.weapon2]).toEqual([SG, "g1"]);
+    hub.takeGun("g1");
+    expect([eq.weapon, eq.weapon2, isSaveData(hub.save)]).toEqual(["g1", sg, true]);
+    hub.takeGun("g1");
+    expect([eq.weapon, eq.weapon2]).toEqual(["g1", sg]);
+  });
+  it("3丁目を選ぶと、手の銃だけが替わる", () => {
+    const hub = two((d) => { d.gear.g4 = { def: "wpn_hg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null }; });
+    hub.takeGun("g4");
+    expect([hub.save.equipment.weapon, hub.save.equipment.weapon2]).toEqual(["g4", "g1"]);
+  });
+  it("出撃中に持ち替えられ、装填済みの弾は銃ごとに残る。総数は変わらない", () => {
+    const w = world(two());
+    expect([w.player.ammo, w.other?.ammo, w.player.reserve]).toEqual([5, 12, 23]);
+    run(w, 1, { fire: true });
+    run(w, 1, { swapGun: true });
+    expect([w.tune.gunArt, w.tune.pellets, w.player.ammo, w.other?.ammo, w.rounds]).toEqual(["W-HG-1", 1, 12, 4, 47]);
+    expect(w.player.fireCooldown).toBeGreaterThan(0.5); // 持ち替えて、撃つ間隔を縮めることはできない
+    expect(w.events.map((e) => e.type)).toEqual(["gun"]);
+    run(w, 1, { swapGun: true });
+    expect([w.tune.gunArt, w.tune.pellets, w.player.ammo, w.rounds]).toEqual(["W-SG-1", 8, 4, 47]);
+  });
+  it("装填中に持ち替えると装填は取り消し、近接からは銃に戻る", () => {
+    const w = world(two());
+    run(w, 1, { fire: true });
+    run(w, 1, { reload: true });
+    run(w, 1, { swapGun: true });
+    expect([w.player.reloadTime, w.other?.ammo]).toEqual([0, 4]);
+    run(w, 1, { swap: true });
+    expect(w.player.mode).toBe("melee");
+    run(w, 1, { swapGun: true });
+    expect([w.player.mode, w.tune.gunArt]).toEqual(["gun", "W-SG-1"]);
+  });
+  it("片方を撃ち尽くすともう1丁に替わり、どちらも尽きたら近接になる", () => {
+    const w = world(two(), 17); // 散弾5発（15）と、端数の2
+    expect([w.player.ammo, w.other?.ammo, w.player.reserve]).toEqual([5, 2, 0]);
+    run(w, 420, { fire: true });
+    expect([w.shots, w.rounds, w.player.mode]).toEqual([7, 0, "melee"]);
+    expect(w.events.map((e) => e.type)).toEqual(["gun", "empty"]);
+  });
+  it("1丁だけなら、長押ししても何も起きない", () => {
+    const w = make(hubOf().tune(tuning, null));
+    run(w, 1, { swapGun: true });
+    expect([w.events, w.player.ammo]).toEqual([[], 12]);
+  });
+  it("体に効く特性は、どちらを持っていても高いほうが働く", () => {
+    const hub = two((d) => { if (d.gear.g1) d.gear.g1.affixes = [{ id: "afx_hp", value: 10 }, { id: "afx_mag", value: 2 }]; });
+    const a = hub.tune(tuning, null), b = hub.tuneSecond(tuning, null);
+    expect([a.hpMax, b?.hpMax, a.magazine, b?.magazine]).toEqual([110, 110, 5, 14]);
+  });
+});
+
 describe("散弾", () => {
   const tune = (): PlayerTuning => armed().tune(tuning, null);
   it("1回で8粒が広がり、弾を3つ使う", () => {

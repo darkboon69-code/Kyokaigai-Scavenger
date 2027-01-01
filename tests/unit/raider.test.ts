@@ -90,7 +90,7 @@ describe("落ちている弾", () => {
     const w = new World(new TileMap(room(FLAT)), { ...tuning, bagSize: 1 }, defs as unknown as Record<string, EnemyDef>, { x: 200, y: 384, ammo: 12, reserve, bag },
       { items, tables: {}, foes: {}, rng: new Rng(1) } as unknown as LootData & { rng: Rng });
     w.drops.push(makeDrop("amm_rounds", 200, 384));
-    for (let i = 0; i < 5; i++) w.step({ ...NO_INPUT, use: i === 3 }, DT);
+    for (let i = 0; i < 190; i++) w.step({ ...NO_INPUT, useHeld: true }, DT);
     return w;
   };
   it("荷物がいっぱいでも拾え、枠を使わずに弾が増える", () => {

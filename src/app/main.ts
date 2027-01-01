@@ -97,7 +97,8 @@ function newWorld(carry?: WorldStart["carry"]): void {
   map = new TileMap(atlas.room(at?.room ?? atlas.region.start), openedBarriers(save));
   if (!carry) killed = 0;
   rng = new Rng(save.rng.loot ?? 1);
-  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at && { ...at, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), skills: save.skills, blueprints: save.blueprints, bosses: save.world.bosses }, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
+  const second = hubOf().tuneSecond(tuning, save.run);
+  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at && { ...at, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), ...(second ? { second: { tune: second, ammo: at.ammo2 } } : {}), skills: save.skills, blueprints: save.blueprints, bosses: save.world.bosses }, { ...tables, items, rng } as unknown as LootData & { rng: Rng });
   if (at) world.setRounds(save.ammo);
   view.setWorld(world);
   downSec = 0;
@@ -111,7 +112,7 @@ function persist(): TextKey {
   else if (mode !== "title") {
     save.ammo = world.rounds;
     save.run = {
-      room: map.room.id, x: world.player.x, y: world.player.y, hp: world.player.hp, ammo: world.player.ammo,
+      room: map.room.id, x: world.player.x, y: world.player.y, hp: world.player.hp, ammo: world.player.ammo, ammo2: world.other?.ammo ?? 0,
       bag: [...world.bag], rooms: { ...save.run?.rooms, [map.room.id]: { drops: world.drops.map(({ item, x, y }) => ({ item, x, y })), dead: [...world.dead] } },
       hungry: save.run?.hungry ?? false, thirsty: save.run?.thirsty ?? false, rested: save.run?.rested ?? false,
     };
@@ -191,10 +192,12 @@ function enterRoom(exit: string): void {
 function depart(plan: Plan, gate: string): void {
   const hub = hubOf();
   const state = hub.settle(plan);
-  const tune = hub.tune(tuning, state);
+  const tune = hub.tune(tuning, state), second = hub.tuneSecond(tuning, state);
+  // 手に持つ銃から順に、弾のある分だけ込めて出る
+  const ammo = Math.min(tune.magazine, Math.floor(save.ammo / (tune.shell ?? 1))), left = save.ammo - ammo * (tune.shell ?? 1);
   save.run = {
     ...entrance(atlas.gates(save).find((g) => g.id === gate)?.room.id ?? atlas.region.start),
-    hp: tune.hpMax, ammo: Math.min(tune.magazine, Math.floor(save.ammo / (tune.shell ?? 1))), bag: save.pack.splice(0), rooms: {}, rested: false, ...state,
+    hp: tune.hpMax, ammo, ammo2: second ? Math.min(second.magazine, Math.floor(left / (second.shell ?? 1))) : 0, bag: save.pack.splice(0), rooms: {}, rested: false, ...state,
   };
   newWorld();
   discover();
@@ -253,7 +256,7 @@ function openCamp(note = ""): void {
   new CampScreen(camp, {
     changed() {
       world.setRounds(save.ammo);
-      world.regun(hubOf().tune(tuning, save.run));
+      world.regun(hubOf().tune(tuning, save.run), hubOf().tuneSecond(tuning, save.run));
       persist();
     },
     close,
@@ -282,6 +285,8 @@ function openCrate(): void {
 }
 
 function drainEvents(): void {
+  const { gunKey } = world.tune;
+  if (gunKey && gunKey !== save.equipment.weapon) hubOf().takeGun(gunKey); // 出撃中の持ち替えを、セーブの装備に合わせる
   for (const e of world.events.splice(0)) {
     if (e.type === "gate") {
       audio.play("gate", { v: 0.75, echo: 0.2 });
@@ -311,13 +316,16 @@ function drainEvents(): void {
       continue;
     }
     if (e.type === "pick" || e.type === "heal") sound.cue({ id: e.type, x: world.player.x, y: world.player.y, v: 1 }, world);
-    if (e.type === "empty") hud.toast(t("hud.noAmmo"));
+    if (e.type === "gun") hud.toast(t("hud.gun", { name: gunLabel(e.item) }));
+    else if (e.type === "empty") hud.toast(t("hud.noAmmo"));
     else if (e.type === "noRoom") hud.toast(t("hud.noRoom"));
     else if (e.type === "ammoMax") hud.toast(t("hud.ammoMax"));
     else if (e.type === "full") openBag(world.near);
     else hud.toast(t(e.type === "pick" ? "hud.got" : "hud.healed", { name: itemName(e.item) }));
   }
 }
+
+const gunLabel = (key = ""): string => t(`gun.${save.gear[key]?.def ?? "wpn_hg_1"}` as TextKey);
 
 /** 地図を開いている間は時間を止める */
 function openMap(): void {
@@ -437,10 +445,11 @@ function frame(now: number): void {
       const axis = keyboard.axis();
       const held = (id: ButtonId): boolean => hud.pad.isHeld(id) || keyboard.isHeld(id);
       const take = (id: ButtonId): boolean => [hud.pad.take(id), keyboard.take(id)].includes(true);
+      const flat = hud.pad.holdFlat(STEP), key = keyboard.take("gun");
       const tapped = take("fire"); // 1計算より短い連打も1発として扱う
       world.step({
         x: axis.x || stick.x, y: axis.y || stick.y,
-        fire: held("fire") || tapped, jumpHeld: held("jump"), jump: take("jump"), dodge: take("dodge"), reload: take("reload"), use: take("use"), heal: take("heal"), swap: take("swap"),
+        fire: held("fire") || tapped, jumpHeld: held("jump"), jump: take("jump"), dodge: take("dodge"), reload: take("reload"), use: take("use"), useHeld: held("use"), heal: take("heal"), swap: take("swap"), swapGun: flat || key,
       }, STEP);
       sound.step(world);
       downSec = world.alive ? 0 : downSec + STEP;
@@ -452,6 +461,7 @@ function frame(now: number): void {
     }
     const p = world.player;
     hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: Math.floor(p.reserve / world.shell), magazine: world.tune.magazine, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: killed + world.kills, boss: bossOf(),
+      guns: world.other && { now: gunLabel(world.tune.gunKey), next: gunLabel(world.other.tune.gunKey), ammo: world.other.ammo }, hold: p.pickHold / world.tune.pickSec,
       bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near,
       spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "camp" && !campBuilt() ? "hud.safe" : world.spot === "locked" && map.room.barrier?.from === "boss" ? "hud.sealed" : `hud.${world.spot}`) } });
     const { gateId } = map.room;
@@ -500,7 +510,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, room: map.room.id, visited: [...save.world.visitedRooms], gates: [...save.world.gates], opened: [...openedBarriers(save)], missing: [...view.missing], x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, played: Object.fromEntries(audio.played) }, spot: world.spot, skills: [...save.skills], blueprints: [...save.blueprints], gunArt: world.tune.gunArt, camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: killed + world.kills, enemies: world.enemies.length, boss: bossOf()?.hp ?? null, bossDoes: world.enemies.find((e) => e.def.boss)?.state ?? null, bosses: [...save.world.bosses], bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
+    return { mode, room: map.room.id, visited: [...save.world.visitedRooms], gates: [...save.world.gates], opened: [...openedBarriers(save)], missing: [...view.missing], x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, played: Object.fromEntries(audio.played) }, spot: world.spot, skills: [...save.skills], blueprints: [...save.blueprints], gunArt: world.tune.gunArt, gun2: world.other?.tune.gunArt ?? null, ammo2: world.other?.ammo ?? 0, hold: p.pickHold, camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: p.reserve, weapon: p.mode, rounds: save.ammo, melee: save.equipment.melee, kills: killed + world.kills, enemies: world.enemies.length, boss: bossOf()?.hp ?? null, bossDoes: world.enemies.find((e) => e.def.boss)?.state ?? null, bosses: [...save.world.bosses], bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

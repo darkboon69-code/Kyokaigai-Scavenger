@@ -23,13 +23,16 @@ function make(at: Partial<WorldStart> = {}): World {
   w.step(NO_INPUT, STEP);
   return w;
 }
+/** 1個拾い終えるまで、ボタンを押し続ける */
+const HOLD = Math.ceil(tuning.pickSec / STEP) + 1;
+const grab = (w: World, n = HOLD): void => { for (let i = 0; i < n; i++) w.step({ ...NO_INPUT, use: i === 0, useHeld: true }, STEP); };
 const full = Array.from({ length: 12 }, () => "itm_can");
 const at = (item: string, dx = 0) => ({ item, x: X + dx, y: Y });
 
 describe("拾得とバックパック", () => {
   it("近くの品を1マスに1つずつ拾う。同じ品も重ねない", () => {
     const w = make({ drops: [at("itm_can"), at("itm_can", 10), at("itm_copper", 200)] });
-    for (let i = 0; i < 5; i++) w.step({ ...NO_INPUT, use: true }, STEP);
+    grab(w, 2 * HOLD); // 押したままなら、次の品も続けて拾う
     expect(w.bag).toEqual(["itm_can", "itm_can"]);
     expect(w.drops.map((d) => d.item)).toEqual(["itm_copper"]);
     expect(w.near).toBeNull();
@@ -39,15 +42,15 @@ describe("拾得とバックパック", () => {
   });
   it("満杯なら拾えず、品は消えも増えもしない", () => {
     const w = make({ bag: full, drops: [at("rel_camera")] });
-    w.step({ ...NO_INPUT, use: true }, STEP);
-    expect([w.bag.length, w.drops.length, w.events[0]?.type]).toEqual([12, 1, "full"]);
+    grab(w, 2 * HOLD);
+    expect([w.bag.length, w.drops.length, w.events.map((e) => e.type)]).toEqual([12, 1, ["full"]]);
     if (w.near) w.swap(3, w.near);
     expect([w.bag[3], w.bag.length, w.drops.map((d) => d.item)]).toEqual(["rel_camera", 12, ["itm_can"]]);
   });
   it("置いた品は、また拾える", () => {
     const w = make({ bag: ["itm_can", "itm_board"] });
     w.discard(1);
-    w.step({ ...NO_INPUT, use: true }, STEP);
+    grab(w);
     expect([w.bag, w.drops]).toEqual([["itm_can", "itm_board"], []]);
   });
   it("回復は足りる中で弱い品から使い、満タンなら減らさない", () => {
@@ -60,31 +63,34 @@ describe("拾得とバックパック", () => {
     hurt.step({ ...NO_INPUT, heal: true }, STEP);
     expect([hurt.player.hp, hurt.bag]).toEqual([90, ["use_bandage"]]);
   });
-  it("昇降機の前で帰還できる。品が手元にあれば先に拾う", () => {
+  it("昇降機と品が重なっていれば、軽く押すと帰還、長押しで拾う", () => {
     const map = new TileMap({ id: "t", name: "t", spawn: [20, 12], solid: FLAT, gate: [20, 12] });
     const w = new World(map, tuning, {}, { x: X, y: Y, drops: [at("itm_can")] }, loot());
-    const use = { ...NO_INPUT, use: true };
-    for (let i = 0; i < 3; i++) w.step(use, STEP);
-    expect(w.events.slice(0, 2).map((e) => e.type)).toEqual(["pick", "gate"]);
-    expect(w.bag).toEqual(["itm_can"]);
+    grab(w, 5);
+    expect(w.events).toEqual([]);
+    w.step(NO_INPUT, STEP);
+    expect([w.events.splice(0).map((e) => e.type), w.bag]).toEqual([["gate"], []]);
+    grab(w);
+    w.step(NO_INPUT, STEP);
+    expect([w.events.splice(0).map((e) => e.type), w.bag]).toEqual([["pick"], ["itm_can"]]);
+    w.step({ ...NO_INPUT, use: true, useHeld: true }, STEP); // 品がなければ、押した瞬間に帰還する
+    expect(w.events.map((e) => e.type)).toEqual(["gate"]);
   });
-  it("下を押すたびに1個ずつ拾う。押し続けや、撃ちながらでは拾わない", () => {
+  it("下を押し続けても、ボタンと同じ時間で拾う。撃ちながらでは拾わない", () => {
     const w = make({ drops: [at("itm_can"), at("itm_lcd"), at("itm_cord")] });
     const step = (n: number, input: object): void => { for (let i = 0; i < n; i++) w.step({ ...NO_INPUT, ...input }, STEP); };
     step(5, {});
-    step(30, { y: 1 });
+    step(HOLD - 10, { y: 1 });
+    expect(w.bag).toHaveLength(0);
+    step(10, { y: 1 });
     expect(w.bag).toHaveLength(1);
-    step(2, {});
-    step(5, { y: 1 });
-    expect(w.bag).toHaveLength(2);
-    step(2, {});
-    step(5, { y: 1, fire: true });
-    expect(w.bag).toHaveLength(2);
+    step(HOLD, { y: 1, fire: true });
+    expect(w.bag).toHaveLength(1);
   });
   it("いっぱいのときに下を押しても、画面は開かず知らせるだけ", () => {
     const w = make({ bag: Array.from({ length: tuning.bagSize }, () => "itm_can"), drops: [at("itm_lcd")] });
     for (let i = 0; i < 5; i++) w.step(NO_INPUT, STEP);
-    w.step({ ...NO_INPUT, y: 1 }, STEP);
+    for (let i = 0; i < HOLD; i++) w.step({ ...NO_INPUT, y: 1 }, STEP);
     expect([w.events.map((e) => e.type), w.drops.length]).toEqual([["noRoom"], 1]);
   });
   it("続きから始めると、荷物・HP・残弾・落ちた品が戻る", () => {

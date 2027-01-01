@@ -1,5 +1,5 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export interface Affix { id: string; value: number }
 /** 再構築の結果。等級と特性 */
@@ -10,10 +10,10 @@ export interface GearItem extends Roll { def: string; level: number; pity: numbe
 /** 部屋の状態。落ちている品と、倒した敵の番号 */
 export interface RoomState { drops: { item: string; x: number; y: number }[]; dead: number[] }
 /** 出撃中の中断データ。rooms にない部屋は、この出撃でまだ入っていない */
-export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; bag: string[]; rooms: Record<string, RoomState>; hungry: boolean; thirsty: boolean; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean }
+export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; /** もう1丁に装填済みの弾 */ ammo2: number; bag: string[]; rooms: Record<string, RoomState>; hungry: boolean; thirsty: boolean; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean }
 
 const DROP = { item: "", x: 0, y: 0 };
-const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, bag: [], hungry: false, thirsty: false, rested: false })
+const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, ammo2: 0, bag: [], hungry: false, thirsty: false, rested: false })
   && (v as RunState).bag.every((id) => typeof id === "string")
   && isObj((v as RunState).rooms) && Object.values((v as RunState).rooms).every((r) => sameShape(r, { drops: [], dead: [] }) && r.drops.every((d) => sameShape(d, DROP)) && r.dead.every((n) => Number.isInteger(n)));
 
@@ -23,7 +23,7 @@ export interface SaveData {
   debt: number;
   supplies: { food: number; water: number };
   arrears: { power: boolean };
-  equipment: { weapon: string; armor: string; accessories: (string | null)[]; melee: string; /** 弾帯の段階。0は無し */ pouch: number; /** リュックの段階。0は最初のもの */ bag: number };
+  equipment: { /** 手に持つ銃 */ weapon: string; /** もう1丁の銃。なければ空 */ weapon2: string; armor: string; accessories: (string | null)[]; melee: string; /** 弾帯の段階。0は無し */ pouch: number; /** リュックの段階。0は最初のもの */ bag: number };
   /** 持っている弾の総数。出撃中は装填済みの分も含む */
   ammo: number;
   /** 買った近接武器 */
@@ -56,7 +56,7 @@ export function newSave(seed: number): SaveData {
     day: 1, credits: 500, debt: 0,
     supplies: { food: 1, water: 1 },
     arrears: { power: false },
-    equipment: { weapon: "g1", armor: "g2", accessories: [null, null, null], melee: "mel_pipe", pouch: 0, bag: 0 },
+    equipment: { weapon: "g1", weapon2: "", armor: "g2", accessories: [null, null, null], melee: "mel_pipe", pouch: 0, bag: 0 },
     ammo: 50, melees: ["mel_pipe"],
     gear: {
       g1: { def: "wpn_hg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null },
@@ -94,6 +94,7 @@ export function isSaveData(v: unknown): v is SaveData {
   if (!Object.values(v.gear).every(isGear)) return false;
   const eq = v.equipment;
   if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
+  if (eq.weapon2 !== "" && (eq.weapon2 === eq.weapon || !((eq.weapon2 as string) in v.gear))) return false;
   if (!Number.isInteger(v.ammo) || (v.ammo as number) < 0 || !(v.melees as unknown[]).includes((eq as { melee: string }).melee)) return false;
   const texts = (list: unknown): boolean => Array.isArray(list) && list.every((id) => typeof id === "string");
   if (!texts(v.skills) || !texts(v.blueprints) || !Object.values((v.world as SaveData["world"]).camps).every((c) => sameShape(c, { slots: 0, items: [] }) && texts(c.items))) return false;

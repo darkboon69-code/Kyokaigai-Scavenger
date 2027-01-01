@@ -9,5 +9,5 @@
     { "id": "swap", "right": 60, "bottom": 140, "size": 60 }
   ],
   "hitMargin": 6,
-  "stick": { "area": 0.45, "radius": 56, "dead": 0.12 }
+  "stick": { "area": 0.45, "radius": 56, "dead": 0.12, "flat": 0.28, "holdSec": 0.5 }
 }

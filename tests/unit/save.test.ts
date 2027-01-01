@@ -18,7 +18,7 @@ const withDay = (day: number) => ({ ...newSave(1), day });
 
 describe("セーブの形式", () => {
   it("書き出して読み込むと同じ内容になる", () => {
-    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2, hp: 80, ammo: 3, bag: ["itm_can"], rooms: { a: { drops: [{ item: "itm_copper", x: 4, y: 5 }], dead: [2] } }, hungry: true, thirsty: false, rested: false } };
+    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2, hp: 80, ammo: 3, ammo2: 0, bag: ["itm_can"], rooms: { a: { drops: [{ item: "itm_copper", x: 4, y: 5 }], dead: [2] } }, hungry: true, thirsty: false, rested: false } };
     const r = decode(encode(data, meta));
     expect(r.ok && r.data).toEqual(data);
   });
@@ -55,18 +55,32 @@ describe("セーブの形式", () => {
   });
   it("6版で出撃中だった荷物は、失わずに倉庫へ入れる", () => {
     const base = newSave(1);
-    const data = { ...base, storage: { ...base.storage, stacks: { itm_can: 1 } }, run: { room: "test_p0", x: 1, y: 2, hp: 50, ammo: 3, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false, rested: false } };
+    const data = { ...base, storage: { ...base.storage, stacks: { itm_can: 1 } }, run: { room: "test_p0", x: 1, y: 2, hp: 50, ammo: 3, ammo2: 0, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false, rested: false } };
     const env = { format: "kyokaigai-save", version: 6, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));
     expect(r.ok && [r.data.run, r.data.storage.stacks]).toEqual([null, { itm_can: 2, itm_copper: 1 }]);
   });
   it("3版のデータには、弾50発と最初の近接武器を足す", () => {
     const { ammo: _a, melees: _m, ...old } = newSave(1);
-    const { melee: _e, pouch: _p, bag: _b, ...equipment } = old.equipment;
+    const { melee: _e, pouch: _p, bag: _b, weapon2: _w, ...equipment } = old.equipment;
     const data = { ...old, equipment, credits: 777 };
     const env = { format: "kyokaigai-save", version: 3, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));
     expect(r.ok && r.data).toEqual({ ...newSave(1), credits: 777 });
+  });
+  it("8版のデータは、組み立ててあった銃を2丁目に入れる", () => {
+    const base = newSave(1), { weapon2: _w, ...equipment } = base.equipment;
+    const gun = { def: "wpn_sg_1", level: 1, rarity: 0, affixes: [], pity: 0, pending: null };
+    const up = (gear: object): unknown => {
+      const data = { ...base, equipment, gear: { ...base.gear, ...gear } };
+      const r = decode(JSON.stringify({ format: "kyokaigai-save", version: 8, ...meta, checksum: checksum(JSON.stringify(data)), data }));
+      return r.ok && r.data.equipment.weapon2;
+    };
+    expect([up({}), up({ g3: gun })]).toEqual(["", "g3"]);
+  });
+  it("2丁目が手の銃と同じか、持っていない物なら受け付けない", () => {
+    const data = newSave(1);
+    for (const key of ["g1", "g9"]) { data.equipment.weapon2 = key; expect(isSaveData(data)).toBe(false); }
   });
   it("簡易拠点の中身が壊れたデータは受け付けない", () => {
     const data = newSave(1);

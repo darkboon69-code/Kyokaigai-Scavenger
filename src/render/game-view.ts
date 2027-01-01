@@ -17,7 +17,7 @@ import { FX_FRAMES, FxView } from "./fx-view";
 import { itemCell } from "../ui/icons";
 import { LAYERS, MARGIN, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
-import { armSwing, carryArms, pickFrame, raised } from "./carry";
+import { armSwing, carryArms, pickFrame, raised, searchFrame } from "./carry";
 import { choosePose } from "./pose";
 import { reloadPose } from "./reload";
 import { swingFrame } from "./swing";
@@ -321,7 +321,7 @@ export class GameView {
     if (!pose.arms || !j) {
       this.putBody(name, undefined, 0, level);
       this.putJet(world, x, y, bagPose(name));
-      if (p.pickTime > 0 && pose.frame.startsWith("PCK")) this.drawPick(world, art, weapon);
+      if (pose.frame.startsWith("PCK")) this.drawPick(world, art, weapon);
       if (world.alive && p.sliding) this.drawSlideArms(p.mode === "gun", p.reloadTime <= 0, art, weapon);
       return;
     }
@@ -393,7 +393,7 @@ export class GameView {
 
   /** 品を拾う姿勢。武器は奥の手に持ち替え、品は地面から手へ、手から背中の荷物へ移す */
   private drawPick(world: World, art: string, weapon: Weapon): void {
-    const p = world.player, { mag, gun, near } = this.parts, { cell, held } = pickFrame(p.pickTime, p.crouching);
+    const p = world.player, { mag, gun, near } = this.parts, { cell, held } = p.pickTime > 0 ? pickFrame(p.pickTime, p.crouching) : { cell: searchFrame(p.pickHold, p.crouching), held: 0 };
     const hands = PICKS[cell], m = p.mode === "melee" ? world.tune.melee : undefined;
     if (!hands) return;
     const angle = m ? 20 : -20, at: Point = m ? hands.gun : [hands.gun[0] - 5, hands.gun[1] + 1];
@@ -405,7 +405,7 @@ export class GameView {
     }
     this.put(gun, m ? m.art : art, at, angle);
     this.put(near, `${SUIT}-PCK.${cell}.fist`, [0, 0], 0);
-    const tex = p.picked && cell < 5 ? this.fx.icons[itemCell(p.picked.item) ?? -1] : undefined;
+    const tex = p.pickTime > 0 && p.picked && cell < 5 ? this.fx.icons[itemCell(p.picked.item) ?? -1] : undefined;
     if (!p.picked || !tex) return;
     const from: Point = [(p.picked.x - p.x) * p.facing, p.picked.y - p.y - 14];
     this.held.visible = true;

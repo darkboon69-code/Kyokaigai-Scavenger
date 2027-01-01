@@ -1,7 +1,7 @@
 import type { CraftData } from "./craft";
-import { affixValue, applyAffixes, roll } from "./craft";
+import { affixValue, applyAffixes, BODY_AFFIXES, roll } from "./craft";
 import { Rng } from "./rng";
-import type { GearItem, SaveData } from "./save/schema";
+import type { Affix, GearItem, SaveData } from "./save/schema";
 import type { ItemDef } from "./sim/loot";
 import type { MeleeDef, PlayerTuning } from "./sim/world";
 
@@ -80,7 +80,7 @@ export class Hub {
 
   price(id: string): number {
     // 消耗品に売値の特性を付けると、買ってすぐ売るだけで増えてしまう
-    const bonus = this.isMaterial(id) ? affixValue(this.gun?.affixes ?? [], "afx_value") : 0;
+    const bonus = this.isMaterial(id) ? affixValue(this.affixes(), "afx_value") : 0;
     return Math.round((this.items[id]?.value ?? 0) * (this.hot().includes(id) ? this.eco.hotRate : 1) * (1 + bonus));
   }
 
@@ -90,10 +90,15 @@ export class Hub {
     return costs.reduce((n, c) => n + (c?.items[id] ?? 0), 0);
   }
 
+  /** 拠点で毎日使う食料と水。まとめて売る対象から外し、1個ずつだけ売れる */
+  isSupply(id: string): boolean {
+    return id in this.eco.stock;
+  }
+
   /** 廃品と旧時代品のうち、強化に使わない分 */
   spare(): [id: string, n: number][] {
     return Object.keys(this.save.storage.stacks)
-      .filter((id) => this.isMaterial(id))
+      .filter((id) => this.isMaterial(id) && !this.isSupply(id))
       .map((id): [string, number] => [id, Math.max(0, this.count(id) - this.needed(id))])
       .filter(([, n]) => n > 0);
   }
@@ -245,10 +250,21 @@ export class Hub {
     return this.takeGun(`g${n}`);
   }
 
+  /** 手に持つ。2丁目が空いているか、2丁目の銃を選んだなら、今の銃が2丁目になる */
   takeGun(key: string): boolean {
+    const eq = this.save.equipment;
     if (!this.owned().some(([k]) => k === key)) return false;
-    this.save.equipment.weapon = key;
+    if (key !== eq.weapon && (eq.weapon2 === "" || eq.weapon2 === key)) eq.weapon2 = eq.weapon;
+    eq.weapon = key;
     return true;
+  }
+
+  /** 持っていく銃の特性。体と売値に効くものは、2丁のうち高いほうがいつも働く */
+  private affixes(key = this.save.equipment.weapon): Affix[] {
+    const { gear, equipment } = this.save, own = gear[key]?.affixes ?? [];
+    const both = [equipment.weapon, equipment.weapon2].flatMap((k) => gear[k]?.affixes ?? []);
+    const body = BODY_AFFIXES.map((id) => ({ id, value: Math.max(0, ...both.filter((a) => a.id === id).map((a) => a.value)) })).filter((a) => a.value > 0);
+    return [...own.filter((a) => !BODY_AFFIXES.includes(a.id)), ...body];
   }
 
   get weaponLevel(): number {
@@ -365,13 +381,13 @@ export class Hub {
   }
 
   /** 設備・武器・特性・不調を反映した主人公の性能 */
-  tune(raw: PlayerTuning, state: { hungry: boolean; thirsty: boolean } | null): PlayerTuning {
+  tune(raw: PlayerTuning, state: { hungry: boolean; thirsty: boolean } | null, key = this.save.equipment.weapon): PlayerTuning {
     const { penalty, weapon } = this.eco;
-    const { gun, guns, save } = this, def = guns[gun?.def ?? ""];
+    const { guns, save } = this, level = save.gear[key]?.level ?? 0, def = guns[save.gear[key]?.def ?? ""];
     // 強化の伸びは、どの銃でも同じ割合。近接は、いちばん強化した銃に合わせる
-    const lift = (level: number): number => 1 + (level * weapon.powerPerLevel) / raw.power;
-    const best = Math.max(this.weaponLevel, ...this.owned().map(([key]) => save.gear[key]?.level ?? 0));
-    const base = applyAffixes({ ...raw, ...def?.tune, ...(def ? { gunArt: def.art } : {}), power: (def?.tune.power ?? raw.power) * lift(this.weaponLevel), basePower: raw.power * lift(best) }, gun?.affixes ?? []);
+    const lift = (n: number): number => 1 + (n * weapon.powerPerLevel) / raw.power;
+    const best = Math.max(this.weaponLevel, ...this.owned().map(([k]) => save.gear[k]?.level ?? 0));
+    const base = applyAffixes({ ...raw, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * lift(best) }, this.affixes(key));
     const hp = base.hpMax + this.effect("fac_bed");
     return {
       ...base,
@@ -382,5 +398,11 @@ export class Hub {
       ammoMax: this.ammoMax(),
       ...(this.melees[this.save.equipment.melee] ? { melee: this.melees[this.save.equipment.melee] } : {}),
     };
+  }
+
+  /** もう1丁を持ったときの性能。なければ null */
+  tuneSecond(raw: PlayerTuning, state: { hungry: boolean; thirsty: boolean } | null): PlayerTuning | null {
+    const { weapon2 } = this.save.equipment;
+    return weapon2 ? this.tune(raw, state, weapon2) : null;
   }
 }

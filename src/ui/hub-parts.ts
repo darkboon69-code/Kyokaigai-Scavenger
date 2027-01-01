@@ -66,10 +66,11 @@ export function gunPower(power: number, pellets = 1): string {
 /** 持っている銃の一覧。押すと持ち替える */
 export function gunLines(hub: Hub, done: () => void): HTMLElement[] {
   return hub.owned().map(([key, id]) => {
-    const act = hub.save.equipment.weapon === key ? el("span", { class: "now" }, t("gear.now"))
-      : button(t("gear.equip"), () => { if (hub.takeGun(key)) done(); }, `gear-${id}`, "main");
+    const { weapon, weapon2 } = hub.save.equipment, two = weapon2 !== "";
+    const act = weapon === key ? el("span", { class: "now" }, t(two ? "gun.inHand" : "gear.now"))
+      : button(t(weapon2 === key ? "gun.swap" : "gear.equip"), () => { if (hub.takeGun(key)) done(); }, `gear-${id}`, "main");
     const level = hub.save.gear[key]?.level ?? 0;
     return el("div", { class: "line" }, picture(hub.guns[id]?.art ?? "", "arms"),
-      el("div", { class: "grow" }, el("b", {}, `${t(`gun.${id}` as TextKey)}${level ? ` +${level}` : ""}`), el("div", { class: "dim" }, t(`gun.${id}.note` as TextKey, { n: hub.guns[id]?.tune.shell ?? 1 }))), act);
+      el("div", { class: "grow" }, el("b", {}, `${t(`gun.${id}` as TextKey)}${level ? ` +${level}` : ""}${weapon2 === key ? `（${t("gun.second")}）` : ""}`), el("div", { class: "dim" }, t(`gun.${id}.note` as TextKey, { n: hub.guns[id]?.tune.shell ?? 1 }))), act);
   });
 }

@@ -29,8 +29,8 @@ export interface PlayerTuning {
   /** 標的を狙っているときに、上下へずらせる角度 */
   aimOffsetMax: number;
   power: number; weakRate: number; magazine: number; reloadSec: number;
-  /** 銃の絵 */
-  gunArt?: string;
+  /** 銃の絵と、装備の番号 */
+  gunArt?: string; gunKey?: string;
   /** 1回の発射で出る弾の数、広がる角度の幅（度）、1発分に使う弾の数 */
   pellets?: number; spread?: number; shell?: number;
   /** 銃口から staggerRange までの間に当たった1粒がためるよろめき（1でよろめく） */
@@ -39,7 +39,7 @@ export interface PlayerTuning {
   reloadStyle?: "mag" | "shell"; report?: string;
   /** 近接武器と炎上の元になる威力。銃を替えても変わらない。なければ power */
   basePower?: number;
-  bagSize: number; /** リュックの段階。見た目に使う */ bagLevel?: number; pickReach: number;
+  bagSize: number; /** リュックの段階。見た目に使う */ bagLevel?: number; pickReach: number; /** 品を拾うのに、ボタンを押し続ける時間 */ pickSec: number;
   /** 持てる弾の上限。装填済みの分も数える */
   ammoMax: number;
   /** 武器の特性：弾が突き抜ける敵の数、燃える強さ（攻撃力に対する1秒あたりの割合）、敵が品を落とす率の上乗せ */
@@ -77,9 +77,13 @@ export interface InputFrame {
   dodge: boolean;
   reload: boolean;
   use: boolean;
+  /** 拾うボタンを押し続けているか */
+  useHeld: boolean;
   heal: boolean;
   /** 銃と近接を持ち替える */
   swap: boolean;
+  /** もう1丁の銃に持ち替える */
+  swapGun: boolean;
 }
 
 /** 前回の続き。無いものは初期値から始める */
@@ -88,12 +92,14 @@ export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; 
   dead?: number[];
   /** 倒したことのあるボス */
   bosses?: string[];
+  /** もう1丁の銃と、その装填済みの弾 */
+  second?: { tune: PlayerTuning; ammo?: number };
   /** 前の部屋から引き継ぐ動き */
   carry?: Partial<Pick<Player, "facing" | "vx" | "vy" | "stamina" | "mode" | "runTime" | "aim">>;
 }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit" | "gun"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
 
 /** 音を鳴らすための出来事。1計算ごとに作り直す。v は強さ */
 export interface Cue { id: string; x: number; y: number; v: number }
@@ -105,7 +111,7 @@ const DOG_STEP = 40;
 /** 人の敵が1歩で進む距離 */
 const RAIDER_STEP = 56;
 
-export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, heal: false, swap: false };
+export const NO_INPUT: InputFrame = { x: 0, y: 0, fire: false, jumpHeld: false, jump: false, dodge: false, reload: false, use: false, useHeld: false, heal: false, swap: false, swapGun: false };
 
 export interface Player extends Box {
   prevX: number; prevY: number;
@@ -134,7 +140,9 @@ export interface Player extends Box {
   runTime: number; stateTime: number; landTime: number; flashTime: number;
   /** 銃を構えている残り時間。0なら下ろして持つ */
   readyTime: number;
-  /** 品を拾う動きの残り時間と、その品 */
+  /** 品に手を伸ばし続けた時間。離したり動いたりすると0に戻る */
+  pickHold: number;
+  /** 品を拾い上げる動きの残り時間と、その品 */
   pickTime: number; picked: { item: string; x: number; y: number } | null;
 }
 
@@ -145,8 +153,13 @@ export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit
 const LOCK_RANGE = 360;
 /** 射撃をやめてから、銃を下ろし始めて下ろし終わるまでの時間 */
 const READY_SEC = 0.6;
-/** 品を拾う動きの長さ */
+/** 品を拾う動きの長さ。つかむところから後は GRAB_SEC */
 export const PICK_SEC = 0.54;
+export const GRAB_SEC = 0.45;
+/** 品と昇降機などが重なっているとき、これより短く押せば昇降機などを使う */
+const TAP_SEC = 0.25;
+/** 探る音の間隔 */
+const SEARCH_SEC = 0.7;
 /** 噴射の炎が見える時間 */
 export const JET_SEC = 0.24;
 /** 燃え続ける時間と、傷を受ける間隔 */
@@ -166,6 +179,8 @@ export function turnUp(x: number, y: number, deg: number): [number, number] {
 
 export class World {
   readonly player: Player;
+  /** 今の性能。銃を持ち替えると中身が入れ替わる */
+  readonly tune: PlayerTuning;
   bullets: Bullet[] = [];
   sparks: Spark[] = [];
   time = 0;
@@ -196,8 +211,14 @@ export class World {
   cues: Cue[] = [];
   /** 今の一振りで当てた敵 */
   private readonly struck = new Set<Enemy>();
-  /** 前の計算で、下を押していたか */
-  private wasDown = false;
+  /** もう1丁の銃。持ち替えると、手の銃と入れ替わる */
+  other: { tune: PlayerTuning; ammo: number } | null = null;
+  /** 手を伸ばしている品 */
+  private reaching: Drop | null = null;
+  /** 拾えないと知らせたので、いちど離すまで何もしない */
+  private spent = false;
+  /** 拾うボタンを押してからの時間。離したか、長押しになったら null */
+  private tap: number | null = null;
   /** 近接ボタンを押したことを覚えておく残り時間。振り終わる直前の1回を無駄にしない */
   private swingWait = 0;
   private wasFire = false;
@@ -208,7 +229,8 @@ export class World {
   private readonly gravity: number;
   private readonly jumpSpeed: number;
 
-  constructor(readonly map: TileMap, readonly tune: PlayerTuning, private readonly defs: Record<string, EnemyDef> = {}, at?: WorldStart, private readonly loot?: LootData & { rng: Rng }) {
+  constructor(readonly map: TileMap, tune: PlayerTuning, private readonly defs: Record<string, EnemyDef> = {}, at?: WorldStart, private readonly loot?: LootData & { rng: Rng }) {
+    this.tune = { ...tune };
     this.gravity = (2 * tune.jumpHeight) / tune.jumpApexSec ** 2;
     this.jumpSpeed = (2 * tune.jumpHeight) / tune.jumpApexSec;
     const cell = map.room.spawn ?? [1, map.room.exits?.[0]?.at ?? map.rows - 2];
@@ -225,13 +247,18 @@ export class World {
       vx: 0, vy: 0, facing: 1, grounded: false, crouching: false, aim: 0, stamina: tune.staminaMax,
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
       dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0, boosted: false, jetTime: 0,
-      runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickTime: 0, picked: null,
+      runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickHold: 0, pickTime: 0, picked: null,
       hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reserve: tune.ammoMax - tune.magazine * (tune.shell ?? 1), reloadTime: 0, mode: "gun", swing: 0,
     };
     if (!this.canStand()) this.slide(1, 0); // 狭い所で中断したら、滑っている途中から続ける
     if (at?.hp && at.hp > 0) this.player.hp = Math.min(tune.hpMax, at.hp);
     if (at?.ammo !== undefined) this.player.ammo = Math.max(0, Math.min(tune.magazine, at.ammo));
     if (at?.reserve !== undefined) this.player.reserve = Math.max(0, at.reserve);
+    if (at?.second) {
+      const { tune: second, ammo = second.magazine } = at.second;
+      this.other = { tune: { ...second }, ammo: Math.max(0, Math.min(second.magazine, ammo)) };
+      if (at.reserve === undefined) this.setRounds(tune.ammoMax);
+    }
     if (at?.carry) Object.assign(this.player, at.carry);
     this.bag.push(...at?.bag ?? []);
     if (at?.drops) this.drops.push(...at.drops.map((d) => makeDrop(d.item, d.x, d.y)));
@@ -324,13 +351,9 @@ export class World {
     else this.updateMelee(input, dt);
     this.wasFire = input.fire;
     if (input.fire && p.mode === "gun" && this.alive) p.readyTime = READY_SEC;
-    // 拾う動きは見た目だけ。ほかのことを始めたら、すぐに打ち切る
+    // ほかのことを始めたら、拾う動きはすぐに打ち切る
     if (!this.still(input)) p.pickTime = 0;
     this.updateItems(input, dt);
-    if (p.pickTime === PICK_SEC) {
-      if (!this.still(input)) p.pickTime = 0;
-      else if (p.picked && Math.abs(p.picked.x - p.x) > 8) p.facing = p.picked.x > p.x ? 1 : -1; // 後ろの品は、向き直って拾う
-    }
     this.updateEnemies(dt);
     this.updateShots(dt);
     const exit = this.left || !this.alive ? null : this.map.exitAt(p.x, p.y);
@@ -513,7 +536,7 @@ export class World {
 
   /** 持っている弾の総数 */
   get rounds(): number {
-    return this.player.ammo * this.shell + this.player.reserve;
+    return this.player.ammo * this.shell + this.player.reserve + (this.other ? this.other.ammo * (this.other.tune.shell ?? 1) : 0);
   }
 
   /** 1発分に使う弾の数 */
@@ -526,19 +549,38 @@ export class World {
     const p = this.player;
     p.ammo = Math.min(p.ammo, Math.floor(total / this.shell));
     p.reserve = total - p.ammo * this.shell;
+    if (!this.other) return;
+    const shell = this.other.tune.shell ?? 1;
+    this.other.ammo = Math.min(this.other.ammo, Math.floor(p.reserve / shell));
+    p.reserve -= this.other.ammo * shell;
   }
 
-  /** 簡易拠点で銃を替えたとき。新しい銃は装填済みにする */
-  regun(tune: PlayerTuning): void {
-    const p = this.player, total = this.rounds, changed = tune.gunArt !== this.tune.gunArt;
+  /** 簡易拠点で銃を替えたとき。持っていた銃の弾はそのまま、新しい銃は装填済みにする */
+  regun(tune: PlayerTuning, second: PlayerTuning | null = null): void {
+    const p = this.player, total = this.rounds, id = (k: PlayerTuning): string => k.gunKey ?? k.gunArt ?? "";
+    const loaded = new Map([[id(this.tune), p.ammo]]);
+    if (this.other) loaded.set(id(this.other.tune), this.other.ammo);
+    const left = (k: PlayerTuning): number => Math.min(loaded.get(id(k)) ?? k.magazine, k.magazine);
+    if (id(tune) !== id(this.tune)) p.reloadTime = 0;
     Object.assign(this.tune, tune);
     p.hp = Math.min(p.hp, tune.hpMax);
-    if (changed) {
-      p.ammo = tune.magazine;
-      p.reloadTime = 0;
-    }
-    p.ammo = Math.min(p.ammo, tune.magazine);
+    p.ammo = left(tune);
+    this.other = second && { tune: { ...second }, ammo: left(second) };
     this.setRounds(total);
+  }
+
+  /** もう1丁と入れ替える。装填済みの弾は銃ごとに残る */
+  private drawOther(): void {
+    const p = this.player, { other } = this;
+    if (!other) return;
+    this.other = { tune: { ...this.tune }, ammo: p.ammo };
+    Object.assign(this.tune, other.tune);
+    p.ammo = other.ammo;
+    p.hp = Math.min(p.hp, this.tune.hpMax);
+    p.mode = "gun";
+    p.reloadTime = 0;
+    p.fireCooldown = Math.max(p.fireCooldown, 0.25); // 持ち替えで、撃つ間隔を縮められないようにする
+    this.events.push({ type: "gun", item: this.tune.gunKey ?? "" });
   }
 
   /** この部屋の箱の中身を、もう持っているか */
@@ -547,12 +589,18 @@ export class World {
     return !crate || (crate.skill ? this.skills.has(crate.skill) : this.blueprints.has(crate.blueprint ?? ""));
   }
 
-  /** 弾が尽きたまま撃とうとしたら、近接武器に持ち替える */
+  /** 弾が尽きたまま撃とうとしたら、まだ撃てるもう1丁に、それもなければ近接武器に持ち替える */
   private updateMode(input: InputFrame): void {
     const p = this.player;
-    if (!this.tune.melee || p.swing > 0 || !this.alive) return;
-    const empty = p.mode === "gun" && input.fire && this.rounds < this.shell;
-    if (!input.swap && !empty) return;
+    if (p.swing > 0 || !this.alive) return;
+    const empty = p.mode === "gun" && input.fire && p.ammo * this.shell + p.reserve < this.shell;
+    const spare = !!this.other && this.other.ammo * (this.other.tune.shell ?? 1) + p.reserve >= (this.other.tune.shell ?? 1);
+    if (this.other && ((input.swapGun && !this.dodging) || (empty && !input.swap && spare))) {
+      this.cue(empty ? "dry" : "swap");
+      this.drawOther();
+      return;
+    }
+    if (!this.tune.melee || (!input.swap && !empty)) return;
     this.cue(empty ? "dry" : "swap");
     p.mode = p.mode === "gun" ? "melee" : "gun";
     p.reloadTime = 0;
@@ -646,13 +694,12 @@ export class World {
     const p = this.player;
     this.healWait = Math.max(0, this.healWait - dt);
     for (const d of this.drops) fall(d, this.map, dt);
-    // 立ったまま下を新しく押したときだけ拾う。押し続けや、狙いを下げる操作では拾わない
-    const down = input.y > 0.6 && Math.abs(input.x) < 0.5;
-    const stoop = down && !this.wasDown && !input.fire && p.grounded && !this.dodging;
-    this.wasDown = down;
     this.near = null;
     this.spot = null;
-    if (!this.alive) return;
+    if (!this.alive) {
+      p.pickHold = 0;
+      return;
+    }
     const { gate, safe, crate, barrier } = this.map.room;
     const by = (at: [number, number] | undefined, reach: number): boolean => !!at && p.grounded && !p.sliding && Math.abs((at[0] + 0.5) * TILE - p.x) < reach && Math.abs(at[1] * TILE - p.y) < 1;
     if (by(gate, 60)) this.spot = "gate";
@@ -666,14 +713,46 @@ export class World {
       best = dx;
       this.near = d;
     }
-    if (input.use && this.near) this.pick(this.near);
-    else if (stoop && this.near) {
-      // しゃがむたびに荷物の画面が開かないよう、いっぱいのときは知らせるだけにする
-      if (this.bag.length < this.tune.bagSize || this.roundsOf(this.near.item)) this.pick(this.near);
-      else this.events.push({ type: "noRoom", item: this.near.item });
-    }
-    else if (input.use && this.spot && this.spot !== "locked") this.events.push({ type: this.spot, item: "" });
+    this.updateTap(input, dt);
+    this.updateHold(input, dt);
     if (input.heal) this.useItem(this.quickHeal());
+  }
+
+  /** 昇降機などは1回押すだけで使う。品が重なっているときは、長押し（拾う）にならずに離したら使う */
+  private updateTap(input: InputFrame, dt: number): void {
+    if (input.use) this.tap = 0;
+    if (this.tap === null) return;
+    if (!this.near || !input.useHeld) {
+      if (this.spot && this.spot !== "locked") this.events.push({ type: this.spot, item: "" });
+      this.tap = null;
+    } else if ((this.tap += dt) >= TAP_SEC) this.tap = null;
+  }
+
+  /** 品のそばで、拾うボタンか下を押し続けると拾う。押したままなら、次の品も続けて拾う */
+  private updateHold(input: InputFrame, dt: number): void {
+    const p = this.player, d = this.near;
+    const held = input.useHeld || (input.y > 0.6 && Math.abs(input.x) < 0.5);
+    if (!held) this.spent = false;
+    if (!held || !d || this.spent || !this.still(input)) {
+      p.pickHold = 0;
+      return;
+    }
+    if (this.reaching !== d) p.pickHold = 0;
+    this.reaching = d;
+    // 待たせてから断らないよう、持てないと分かっている品はすぐに知らせる。入れ替えの画面は、ボタンのときだけ開く
+    const rounds = this.roundsOf(d.item);
+    if (rounds ? this.rounds >= this.tune.ammoMax : !input.useHeld && this.bag.length >= this.tune.bagSize) {
+      this.events.push({ type: rounds ? "ammoMax" : "noRoom", item: d.item });
+      this.spent = true;
+      return;
+    }
+    if (Math.abs(d.x - p.x) > 8) p.facing = d.x > p.x ? 1 : -1; // 後ろの品は、向き直って拾う
+    const before = p.pickHold;
+    p.pickHold += dt;
+    if (Math.ceil(p.pickHold / SEARCH_SEC) > Math.ceil(before / SEARCH_SEC)) this.cue("search");
+    if (p.pickHold < this.tune.pickSec - 1e-9) return;
+    p.pickHold = 0;
+    this.pick(d);
   }
 
   private pick(d: Drop): void {
@@ -689,6 +768,7 @@ export class World {
     }
     if (this.bag.length >= this.tune.bagSize) {
       this.events.push({ type: "full", item: d.item });
+      this.spent = true;
       return;
     }
     this.bag.push(d.item);
@@ -702,7 +782,7 @@ export class World {
   private take(d: Drop): void {
     this.drops.splice(this.drops.indexOf(d), 1);
     if (this.near === d) this.near = null;
-    this.player.pickTime = PICK_SEC;
+    this.player.pickTime = GRAB_SEC;
     this.player.picked = { item: d.item, x: d.x, y: d.y };
     this.sparks.push({ x: d.x, y: d.y - 14, time: 0.35, kind: "pick" });
     this.events.push({ type: "pick", item: d.item });

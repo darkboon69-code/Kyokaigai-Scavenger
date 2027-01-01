@@ -51,6 +51,9 @@ export function roll(craft: CraftData, score: number, pity: number, rng: Rng): {
   return { result: { rarity, affixes }, pity: rarity >= 3 ? 0 : pity + (score >= craft.pity.score ? 1 : 0) };
 }
 
+/** 銃そのものではなく、体の動きや売値に効く特性 */
+export const BODY_AFFIXES = ["afx_hp", "afx_dodge", "afx_drop", "afx_value"];
+
 export const affixValue = (list: Affix[], id: string): number => list.find((a) => a.id === id)?.value ?? 0;
 
 /** 特性を主人公の性能に足す。売値だけは売るときに計算する */

@@ -35,12 +35,13 @@ button.warn { border-color: #b4533c; }
 #pad-heal span { margin-top: -5px; }
 .pad.off { opacity: .4; }
 #pad-use { border-color: var(--lamp); }
+.stick::after, #pad-use::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; background: conic-gradient(var(--lamp) var(--hold, 0%), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
 #pad-use .icon:last-child, #pad-use.gate .icon:first-child { display: none; }
 #pad-use.gate .icon:last-child { display: block; }
 .haul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 10px auto 0; max-width: 560px; }
 .haul .icon { width: 44px; height: 44px; }
 .near, .toast { position: absolute; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 4px; background: rgb(20 23 26 / .72); font-size: 13px; pointer-events: none; white-space: nowrap; }
-.near { bottom: max(10px, env(safe-area-inset-bottom)); border-left: 3px solid var(--lamp); }
+.near { bottom: max(10px, env(safe-area-inset-bottom)); border-left: 3px solid var(--lamp); text-align: center; white-space: pre; background: linear-gradient(90deg, rgb(242 180 90 / .5) var(--hold, 0%), transparent 0) rgb(20 23 26 / .72); }
 .toast { top: max(12px, env(safe-area-inset-top)); opacity: 0; transition: opacity .2s; }
 .toast.on { opacity: 1; }
 .boss { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(22vw, 260px); text-align: center; font-size: 13px; line-height: 1.5; text-shadow: 0 1px 2px #000; pointer-events: none; }

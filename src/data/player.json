@@ -43,6 +43,7 @@
   "weakRate": 1.6,
   "bagSize": 12,
   "pickReach": 46,
+  "pickSec": 3,
   "magazine": 12,
   "reloadSec": 1.2,
   "ammoMax": 50

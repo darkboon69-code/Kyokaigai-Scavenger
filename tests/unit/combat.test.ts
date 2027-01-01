@@ -236,7 +236,7 @@ describe("敵", () => {
       let input = NO_INPUT;
       for (let i = 0; i < 12_000; i++) {
         w.player.hp = tuning.hpMax;
-        if (i % 14 === 0) input = { x: Math.round(rnd() * 2 - 0.8), y: 0, fire: rnd() < 0.5, jumpHeld: true, jump: rnd() < 0.4, dodge: rnd() < 0.2, reload: false, use: false, heal: false, swap: rnd() < 0.1 };
+        if (i % 14 === 0) input = { x: Math.round(rnd() * 2 - 0.8), y: 0, fire: rnd() < 0.5, jumpHeld: true, jump: rnd() < 0.4, dodge: rnd() < 0.2, reload: false, use: false, useHeld: false, swapGun: false, heal: false, swap: rnd() < 0.1 };
         w.step(input, STEP);
         for (const e of w.enemies) if (w.map.overlaps(e) || !Number.isFinite(e.x + e.y) || e.y > w.map.height || e.y < 0) throw new Error(`${e.id} ${i}: ${e.x},${e.y}`);
       }

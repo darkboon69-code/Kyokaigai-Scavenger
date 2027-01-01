@@ -4,12 +4,12 @@ export type ButtonId = "jump" | "fire" | "dodge" | "reload" | "heal" | "use" | "
 export interface PadConfig {
   buttons: { id: ButtonId; right: number; bottom: number; size: number }[];
   hitMargin: number;
-  stick: { area: number; radius: number; dead: number };
+  stick: { area: number; radius: number; dead: number; /** 倒したとみなさない傾きと、長押しになる時間 */ flat: number; holdSec: number };
 }
 
 export interface PadArea { width: number; height: number; insetRight: number; insetBottom: number }
 
-interface Finger { role: "stick" | "buttons"; x0: number; y0: number; x: number; y: number; on: ButtonId | null; held: Set<ButtonId> }
+interface Finger { role: "stick" | "buttons"; x0: number; y0: number; x: number; y: number; on: ButtonId | null; held: Set<ButtonId>; /** 倒さずに触れている時間。1度でも倒すか、長押しになった後は null */ flat: number | null }
 
 export class PadModel {
   private readonly fingers = new Map<number, Finger>();
@@ -56,7 +56,7 @@ export class PadModel {
   down(pointer: number, x: number, y: number): void {
     const id = this.hit(x, y);
     const stick = !id && x < this.area.width * this.config.stick.area && ![...this.fingers.values()].some((f) => f.role === "stick");
-    const f: Finger = { role: stick ? "stick" : "buttons", x0: x, y0: y, x, y, on: null, held: new Set() };
+    const f: Finger = { role: stick ? "stick" : "buttons", x0: x, y0: y, x, y, on: null, held: new Set(), flat: stick ? 0 : null };
     this.fingers.set(pointer, f);
     this.maxFingers = Math.max(this.maxFingers, this.fingers.size);
     if (!stick) this.touch(f, id);
@@ -72,6 +72,7 @@ export class PadModel {
       // 半径を超えて引いたら、中心も指についてくる
       const d = Math.hypot(x - f.x0, y - f.y0);
       const r = this.config.stick.radius;
+      if (d > r * this.config.stick.flat) f.flat = null;
       if (d > r) {
         f.x0 += ((x - f.x0) * (d - r)) / d;
         f.y0 += ((y - f.y0) * (d - r)) / d;
@@ -98,8 +99,26 @@ export class PadModel {
     return this.pressed.delete(id);
   }
 
+  private get thumb(): Finger | undefined {
+    return [...this.fingers.values()].find((v) => v.role === "stick");
+  }
+
+  /** スティックを倒さずに長押ししたか。1回の長押しにつき1度だけ true */
+  holdFlat(dt: number): boolean {
+    const f = this.thumb;
+    if (!f || f.flat === null || (f.flat += dt) < this.config.stick.holdSec) return false;
+    f.flat = null;
+    return true;
+  }
+
+  /** 長押しの進み（0〜1）。触れただけでは出さない */
+  get flatRate(): number {
+    const sec = this.thumb?.flat ?? 0, from = 0.12;
+    return Math.max(0, (sec - from) / (this.config.stick.holdSec - from));
+  }
+
   stick(): { x: number; y: number; baseX: number; baseY: number; active: boolean } {
-    const f = [...this.fingers.values()].find((v) => v.role === "stick");
+    const f = this.thumb;
     if (!f) return { x: 0, y: 0, baseX: 0, baseY: 0, active: false };
     const { radius, dead } = this.config.stick;
     const dx = (f.x - f.x0) / radius;

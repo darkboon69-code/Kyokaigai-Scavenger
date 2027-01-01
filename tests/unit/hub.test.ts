@@ -56,6 +56,13 @@ describe("売買", () => {
     h.sell(h.spare());
     expect([h.count("itm_can"), h.count("use_bandage"), h.count("itm_screws")]).toEqual([0, 2, need]);
   });
+  it("拠点で使う食料と水は、まとめ売りに入らない。1個ずつなら売れる", () => {
+    const h = make();
+    for (const id of ["use_canfood", "use_water"]) { h.add(id, 3); expect(h.isSupply(id)).toBe(true); }
+    h.add("itm_can", 1);
+    expect([h.spare().map(([id]) => id), h.isSupply("itm_can")]).toEqual([["itm_can"], false]);
+    expect(h.sell([["use_water", 1]]).gain).toBe(35);
+  });
   it("所持金が足りなければ買えない", () => {
     const h = make({ credits: 50 });
     expect([h.buy("use_bandage"), h.buy("use_bandage"), h.save.credits, h.count("use_bandage")]).toEqual([true, false, 10, 1]);

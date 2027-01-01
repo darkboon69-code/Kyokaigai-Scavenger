@@ -60,6 +60,7 @@ export class HubScreen {
     this.picked = null;
     this.mats = [];
     this.say = null;
+    document.querySelector(".hub-scroll")?.scrollTo(0, 0); // 前の画面で送った位置を、次の画面に持ち込まない
     this.draw();
   }
 
@@ -163,6 +164,7 @@ export class HubScreen {
       cell.setAttribute("aria-pressed", String(this.picked === id));
       cell.append(itemIcon(id), el("i", { class: "count" }, String(this.hub.count(id))));
       if (hot.includes(id)) cell.append(el("i", { class: "mark hot" }, "高"));
+      else if (this.hub.isSupply(id)) cell.append(el("i", { class: "mark" }, "備"));
       else if (this.hub.needed(id) > 0) cell.append(el("i", { class: "mark" }, "材"));
       box.append(cell);
     }
@@ -203,10 +205,11 @@ export class HubScreen {
           el("b", {}, itemName(id)),
           el("div", {}, t("shop.price", { value: hub.price(id), n: hub.count(id) })),
           hub.hot().includes(id) && el("div", { class: "msg0" }, t("shop.hot")),
+          hub.isSupply(id) && el("div", { class: "dim", id: "sell-supply" }, t("shop.supply")),
           need > 0 && el("div", { class: "dim" }, t("shop.needed", { n: need })),
           el("div", { class: "row" },
             button(t("shop.one"), () => sell([[id, 1]]), "btn-sell-one", "main"),
-            hub.count(id) > 1 ? button(t("shop.all"), () => sell([[id, hub.count(id)]]), "btn-sell-all") : null))
+            hub.count(id) > 1 && !hub.isSupply(id) ? button(t("shop.all"), () => sell([[id, hub.count(id)]]), "btn-sell-all") : null))
           : el("p", { class: "dim" }, t("shop.hint")),
         el("div", { class: "row" }, all)));
     } else if (tab === "gear") main = this.gear();
@@ -332,6 +335,7 @@ export class HubScreen {
       const more = hub.owned().length > 1;
       if (more || plans.length) parts.push(el("div", { class: "sub", id: "guns" }, ...plans, ...(more ? gunLines(hub, () => this.commit()) : [])));
       parts.push(craftLine(hub, () => this.commit()));
+      if (more) parts.push(el("p", { class: "dim" }, t("gun.two")));
       parts.push(el("p", { class: "dim" }, t("fac.weaponNote"), !more && !plans.length ? `。${t("gun.hint")}` : ""));
     }
     if (id === "fac_pc") {

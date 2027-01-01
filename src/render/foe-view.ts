@@ -1,6 +1,7 @@
 import type { Texture } from "pixi.js";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import type { Enemy } from "../core/sim/enemy";
+import { aimRing, bang, foeBar } from "./scrawl";
 import { LOCK_SEC, aimPoint, aimTilt, raging, muzzleOf, weakRect } from "../core/sim/enemy";
 import type { World } from "../core/sim/world";
 import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, WHEELS, dogFrame, droneFrame, droneTilt, hasFoeArt, raiderFrame } from "./foe-pose";
@@ -53,9 +54,9 @@ export class FoeView {
         else this.drone(g, e, x, y, color, line, world);
         g.roundRect(w.x0 - e.x + x + 6, w.y0 - e.y + y + 6, w.x1 - w.x0 - 12, w.y1 - w.y0 - 12, 5).fill({ color: 0xe8b04c, alpha: 0.75 });
       }
-      if (e.hp < e.def.hp) g.rect(x - 24, y - top - 16, 48, 5).fill(0x1c1c1c).rect(x - 23, y - top - 15, (46 * e.hp) / e.def.hp, 3).fill(0xd0603f);
-      if (warn) g.rect(x - 2, y - top - 40, 5, 13).fill(0xffd27a).rect(x - 2, y - top - 24, 5, 4).fill(0xffd27a);
-      if (world.target === e) this.mark(g, x, y - top / 2, e.w / 2 + (art ? 18 : 6), top / 2 + 6);
+      if (e.hp < e.def.hp) foeBar(g, x, y - top - 16, e.hp / e.def.hp);
+      if (warn) bang(g, x, y - top - 43, 23);
+      if (world.target === e) aimRing(g, x, y - top / 2, e.w / 2 + (art ? 18 : 6), top / 2 + 6);
       if (art) continue;
 
       let label = this.labels.get(e);
@@ -149,11 +150,11 @@ export class FoeView {
     s.flash.visible = !!e && e.flash > 0;
     s.flash.alpha = open ? 0.34 : 0.14; // 硬い所に当たったときは、光り方も弱い
     if (!e) return;
-    if (warn) g.rect(x + facing * 130 - 4, y - 228, 8, 22).fill(0xffd27a).rect(x + facing * 130 - 4, y - 202, 8, 7).fill(0xffd27a);
+    if (warn) bang(g, x + facing * 130, y - 230, 36);
     if (world.target !== e) return;
     const at = aimPoint(e);
-    if (e.open) this.mark(g, x + at.x - e.x, at.y, 46, 46);
-    else this.mark(g, x, y - e.h / 2, e.w / 2 + 6, e.h / 2 + 10);
+    if (e.open) aimRing(g, x + at.x - e.x, at.y, 46, 46);
+    else aimRing(g, x, y - e.h / 2, e.w / 2 + 6, e.h / 2 + 10);
   }
 
   private place(p: Sprite, name: string): void {
@@ -197,11 +198,5 @@ export class FoeView {
     const sx = x + from.x - e.x, cy = y + from.y - e.y;
     const end = world.map.raycast(sx, cy, sx + e.aimX * 420, cy + e.aimY * 420) ?? { x: sx + e.aimX * 420, y: cy + e.aimY * 420 };
     g.moveTo(sx, cy).lineTo(end.x, end.y).stroke({ width: locked ? 3 : 1, color: 0xff6b4a, alpha: locked ? 0.9 : 0.55 });
-  }
-
-  /** 自動照準が選んだ標的の枠 */
-  private mark(g: Graphics, x: number, y: number, w: number, h: number): void {
-    for (const sx of [-1, 1]) for (const sy of [-1, 1])
-      g.moveTo(x + sx * w, y + sy * (h - 9)).lineTo(x + sx * w, y + sy * h).lineTo(x + sx * (w - 9), y + sy * h).stroke({ width: 2, color: 0xf2d9a0 });
   }
 }

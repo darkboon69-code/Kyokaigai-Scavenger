@@ -24,6 +24,15 @@ function place(room: RoomData, x: number, y: number): [number, number] {
   return [(mx + (mw * x) / w) * U, (my + (mh * y) / h) * U];
 }
 
+/** 手で引いた四角。角は少し行き過ぎ、辺はわずかに曲がる。同じ部屋はいつも同じ形になる */
+function sketch(x: number, y: number, w: number, h: number, seed: number): string {
+  let n = seed * 7919 + 17;
+  const j = (k: number): number => ((n = (n * 1103515245 + 12345) % 2147483648) / 1073741824 - 1) * k;
+  const at = (px: number, py: number): string => `${(px + j(0.7)).toFixed(1)} ${(py + j(0.7)).toFixed(1)}`;
+  const mid = (px: number, py: number): string => `${(px + j(1.1)).toFixed(1)} ${(py + j(1.1)).toFixed(1)}`;
+  return `M${at(x, y)}Q${mid(x + w / 2, y)} ${at(x + w, y)}Q${mid(x + w, y + h / 2)} ${at(x + w, y + h)}Q${mid(x + w / 2, y + h)} ${at(x, y + h)}Q${mid(x, y + h / 2)} ${at(x, y - 0.8)}`;
+}
+
 /** 歩いた部屋だけを描き、その先は「？」で示す */
 function draw(atlas: Atlas, save: SaveData, at: { room: string; x: number; y: number }, goals: string[]): SVGElement {
   const { rooms } = atlas.region;
@@ -34,11 +43,13 @@ function draw(atlas: Atlas, save: SaveData, at: { room: string; x: number; y: nu
   const left = Math.min(...boxes.map((m) => m[0])), top = Math.min(...boxes.map((m) => m[1]));
   const width = Math.max(24, ...boxes.map((m) => m[0] + m[2] - left)), height = Math.max(...boxes.map((m) => m[1] + m[3])) - top;
   const svg = node("svg", { viewBox: `${left * U - 2} ${top * U - 2} ${width * U + 4} ${height * U + 4}`, class: "map", role: "img", "aria-label": t("map.title") });
-  for (const r of rooms) {
+  for (const [i, r] of rooms.entries()) {
     if (!r.map || (!seen.has(r.id) && !next.has(r.id))) continue;
     const [x, y, w, h] = r.map;
     const known = seen.has(r.id), here = r.id === at.room;
-    svg.append(node("rect", { x: x * U + 1, y: y * U + 1, width: w * U - 2, height: h * U - 2, rx: 1.5, class: known ? (here ? "here" : "known") : "unknown", "data-room": r.id }));
+    const box = [x * U + 1, y * U + 1, w * U - 2, h * U - 2] as const;
+    svg.append(node("path", { d: sketch(...box, i + 1), class: known ? (here ? "here" : "known") : "unknown", "data-room": r.id }));
+    if (known) svg.append(node("path", { d: sketch(...box, i + 40), class: "line2" })); // なぞり直した線
     if (!known) svg.append(node("text", { x: (x + w / 2) * U, y: (y + h / 2) * U + 4, class: "q" }, "？"));
   }
   const mark = (room: RoomData, [c, row]: [number, number], label: string, kind: string): void => {
@@ -71,7 +82,7 @@ export function mapScreen(atlas: Atlas, save: SaveData, at: { room: string; x: n
   const box = el("div", { class: "map-box" });
   box.append(draw(atlas, save, at, goals));
   byId("screen").replaceChildren(el("div", { class: "panel map-panel" },
-    el("div", { class: "head" }, el("div", {}, el("h2", {}, t("map.title")), el("span", { class: "dim", id: "map-here" }, `${t(atlas.room(at.room).name as TextKey)}　${t("map.known", { n: known, max: atlas.region.rooms.length })}`)), button(t("common.close"), close, "btn-map-close", "main")),
+    el("div", { class: "head" }, el("div", {}, el("h2", {}, t("map.title")), el("span", { class: "dim", id: "map-here" }, `${t(atlas.room(at.room).name as TextKey)}　${t("map.known", { n: known, max: atlas.region.rooms.length })}`)), button(t("common.close"), close, "btn-map-close")),
     box,
     el("div", { class: "legend dim" }, legend("me", "", "map.me"), legend("gate", "昇", "map.gate"), legend("camp", "休", "map.camp"), legend("shut", "", "map.shut"), legend("unknown", "？", "map.unknown"), ...(goals.length ? [legend("goal", "依", "quest.mapTo")] : []))));
 }

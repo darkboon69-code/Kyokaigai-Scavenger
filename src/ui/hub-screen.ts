@@ -40,7 +40,7 @@ export async function loadHubArt(): Promise<void> {
 
 /** できることがある札に、赤い「!」を書き足す */
 function marked(b: HTMLButtonElement, on: boolean): HTMLButtonElement {
-  if (on) b.append(el("i", { class: "new" }, "!"));
+  if (on) b.append(el("i", { class: "new" }));
   return b;
 }
 

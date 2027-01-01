@@ -39,9 +39,7 @@ Perfectly flat solid pure green #00FF00 background. No green on the arms. No sha
 Aspect ratio 16:9, exactly 8 cells, 4 columns by 2 rows, same layout as the guide.
 ```
 
-## ゲームでの使い方（v0.19.6）
+## ゲームでの使い方
 
-- 拳銃で狙うときと撃つときの、手前の腕と両手に使う。1列目をまっすぐと下向き、2列目を上向き（20度より上）に使う。
-- 下の段の奥の腕は、ひじを深く折った形で「腕を折りたたんで見える」ため使わない。代わりに、伸ばした奥の腕（`PL-A0-ARM` の `far2`）を胸の前に重ねる。
-- 両腕を伸ばした絵は [`AIM.md`](AIM.md) で依頼中。届いたら差し替える。
-- 切り分けと寸法は `asset-recipe.json` の `grp`、手を届かせる計算は `src/render/arms.ts`。
+- v0.19.7から使っていない。手前の右手に指先が見えて手のひら側のようになり、奥の腕もひじを深く折った形だったため。原画は `assets-raw/PL-A0-GRP.png` に残す。
+- いまは、手の甲が見える `PL-A0-ARM` の `near1` と、伸ばした `far2` で構える（上を狙うときの手前の腕は `PL-A0-TWO`）。

@@ -48,9 +48,10 @@ def arms(pose, bg=(0, 0, 0, 0)):
     far = top[0] + FAR[0] * c - FAR[1] * s, top[1] + FAR[0] * s + FAR[1] * c
     low = on(6, 40)
     arm(far, low, DARK, math.dist(far, low) / 266)
+    draw([[(on(22, 44 - i * 17), on(52, 36 - i * 17), 11, 10, DARK[2])] for i in range(3)], DARK[3])  # 奥の手の指は、下と前から添える
     arm(top, hand, LIGHT, 1)
     draw([[(on(8, -24), on(64, -26), 12, 10, LIGHT[2])]], LIGHT[3])  # 人さし指は銃に沿わせる
-    draw([[(on(40 - i * 4, 2 + i * 21), on(6 - i * 4, 8 + i * 21), 12, 11, DARK[2])] for i in range(3)], DARK[3])  # 奥の手の指が、前から回り込む
+    draw([[(on(14, -2 + i * 17), on(26, -1 + i * 17), 10, 9, LIGHT[2])] for i in range(3)], LIGHT[3])  # 手の甲の側から見た、握った指の付け根。指先は見えない
     return im.resize((W, H), Image.LANCZOS), hand
 
 

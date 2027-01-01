@@ -51,6 +51,3 @@ export function tuckGun(reaches: Reach[], grip: Point, angle: number): Point {
     if (back >= 20 || fits(at)) return at;
   }
 }
-
-/** 両手で握りを包んで狙うときに使う絵の組 */
-export const claspSet = (angle: number): "GRP.up" | "GRP.aim" => (angle > 20 ? "GRP.up" : "GRP.aim");

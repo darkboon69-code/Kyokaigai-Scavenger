@@ -324,11 +324,6 @@ for (const [suit, sheets] of Object.entries(recipe.suits)) {
     near: cutArm(two, nearCell, two.at, two.hands.near, two.angle, `${suit}-TWO.near`, false, wrist(two)),
     far: cutArm(two, farCell, two.at, two.hands.far, two.angle, `${suit}-TWO.far`, true, (f, r) => r < two.fist && f > two.palm), // 手前にはこぶしだけを重ねる
   } };
-  // 拳銃の握りを両手で包む腕。手前の手の絵に、奥の手の指も描かれている
-  const { grp } = sheets, clasp = keyGreen(await load(`${suit}-GRP`));
-  for (const [set, p] of Object.entries(grp.sets)) rigs[suit][`GRP.${set}`] = {
-    near: cutArm(grp, cellOf(clasp, p.cell), grp.at, p.near, p.angle, `${suit}-GRP.${set}.near`, false, wrist(grp)),
-  };
   // 拳銃を片手で下げて持つ腕と、空いている奥の腕
   const low = keyGreen(await load(`${suit}-LOW`));
   for (const i of Object.keys(sheets.low.arms)) {
@@ -425,7 +420,7 @@ const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) 
 const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [id, {
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
   low: Object.values(s.low.arms).filter((a) => a.hand).map((a) => ({ hand: a.hand.map((v) => Math.round(v * s.low.scale * 10) / 10), angle: a.angle })),
-  arms: rigs[id], clasp: [s.grp.farOffset, s.grp.farDrop],
+  arms: rigs[id], clasp: s.clasp,
   farOffset: s.farOffset, runMs: Array(s.run.poses.length * 2).fill(s.run.ms),
 }]));
 await writeFile("assets/player.json", JSON.stringify({ size: [atlas.width, atlas.height], density: D, bags: bagPoses, joints, motions, picks, suits, weapons, frames: atlas.frames }) + "\n");

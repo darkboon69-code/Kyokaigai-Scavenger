@@ -12,7 +12,7 @@ import { TileMap } from "../../src/core/sim/tilemap";
 import { NO_INPUT, World, turnUp } from "../../src/core/sim/world";
 import { Rng } from "../../src/core/rng";
 import type { Reach } from "../../src/render/arms";
-import { claspSet, solveArm, tuckGun } from "../../src/render/arms";
+import { solveArm, tuckGun } from "../../src/render/arms";
 import { armSwing, carryArms, carrySway, pickFrame, raised, searchFrame, stride } from "../../src/render/carry";
 import { choosePose } from "../../src/render/pose";
 
@@ -58,17 +58,14 @@ describe("銃を下ろして持つ", () => {
     for (let deg = -80; deg <= 80; deg += 10) poses.push([...turnUp(g.aim[0] ?? 0, g.aim[1] ?? 0, deg), deg]);
     if ("low" in g && g.low) for (let s = 0; s < 1; s += 0.05) { const [x, y, t] = carrySway(s).map((v) => v * g.sway) as [number, number, number]; poses.push([(g.low[0] ?? 0) + x, (g.low[1] ?? 0) + y, g.lowAngle + t]); }
     for (const [gx, gy, deg] of poses) {
-      const clasped = "hold" in g && g.hold === "grip", front = g.support as [number, number], near = arms[clasped ? claspSet(deg) : "TWO"].near;
+      const clasped = "hold" in g && g.hold === "grip", front = g.support as [number, number], { near } = arms.TWO;
       const [x, y] = tuckGun([[near, [0, 0], [0, 0]], ...(clasped ? [] : [[arms.TWO.far, [farOffset, 0], front] as Reach])], [gx, gy], deg);
       if (Math.abs(deg) <= 30) expect(Math.hypot(x - gx, y - gy)).toBeLessThan(5); // ふだんの向きでは、ほとんど引かない
       expect([deg, solveArm(near, [0, 0], [x, y], deg).short < 1]).toEqual([deg, true]);
       const [sx, sy] = turnUp(...front, deg);
       if (!clasped) expect([deg, solveArm(arms.TWO.far, [farOffset, 0], [x + sx, y + sy], deg).short < 1]).toEqual([deg, true]);
-      else if (deg === 0) expect([x > 35, Math.hypot(x - (clasp[0] ?? 0), y - (clasp[1] ?? 0)) > 30]).toEqual([true, true]); // 両腕とも前へ伸びている
+      else if (deg === 0) expect([x > 35, Math.hypot(x - (clasp[0] ?? 0), y - (clasp[1] ?? 0)) > 26]).toEqual([true, true]); // 両腕とも前へ伸びている
     }
-  });
-  it("拳銃は、まっすぐ狙うときと上を狙うときで、両手の絵を替える", () => {
-    expect([claspSet(0), claspSet(-60), claspSet(45)]).toEqual(["GRP.aim", "GRP.aim", "GRP.up"]);
   });
   it("下ろした拳銃は片手で持ち、走ると手前の腕は手前の脚と逆に振れる", () => {
     const w = make();

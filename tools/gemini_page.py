@@ -23,7 +23,7 @@ IMG = {
 HEAD = "assets-raw/ST-00.png"  # 見出しの背景
 # ID: (名前, 確かめるところ)
 INFO = {
-    "PL-A0-AIM": ("両腕を伸ばしてハンドガンを撃つ腕", ["8コマとも、腕が2本はっきり見える（手前は明るく、その下の奥は暗い）", "2本とも、ほぼまっすぐ前へ伸びている（ひじを折りたたんでいない）", "両手が1つに重なり、人さし指が1本だけ伸びている", "下の4本は、上の4本より手が少し跳ね上がっている", "銃・火花・体・頭が描かれていない"]),
+    "PL-A0-AIM": ("両腕を伸ばしてハンドガンを撃つ腕", ["8コマとも、腕が2本はっきり見える（手前は明るく、その下の奥は暗い）", "2本とも、ほぼまっすぐ前へ伸びている（ひじを折りたたんでいない）", "手前の手は手の甲が見え、指先や手のひらが見えない", "人さし指が1本だけ伸び、奥の手が下から添えられている", "下の4本は、上の4本より手が少し跳ね上がっている", "銃・火花・体・頭が描かれていない"]),
     "PL-A0-GRP": ("ハンドガンを両手で握る腕", ["8コマとも、見本と同じ位置・曲がり方・太さ", "上の4本は、手の前側に、もう片方の手の指が3本重なっている", "上の4本は、人さし指が1本だけまっすぐ伸びている", "下の4本は、上より暗い色で、手を軽く丸めている", "銃や棒が描かれていない", "体や頭がなく、背景が緑一色"]),
     "IC-ITM-06": ("アクセサリー（16種）", ["4列4行で、16個ある", "順番が、認識票・手袋・弾倉ベルト・照準器…の並び", "文字が描かれていない（お守りと認識票に注意）", "となりの絵とくっついていない"]),
     "HB-ANL": ("解析機（4段階）", ["2列2行で、4つとも形がはっきり違う", "1つ目は、布をかぶった組み立て前の台", "青緑の光は、4つ目の容器と3つ目の小さなランプだけ", "足元の高さがそろい、机の脚のすき間も緑一色"]),
@@ -33,14 +33,14 @@ INFO = {
 }
 # 見本のほかに、自分で付ける画像
 ALSO = {}
-GROUPS = [("今回の依頼は1枚", "両腕を前へ伸ばし、両手でハンドガンを撃つ腕です。銃はゲームの中で重ねるので、描かれていなくて正解です。", "PL-A0-AIM"),
-          ("ハンドガンの腕（受け取り済み）", "ゲームに入りました。新しい腕が届くまで使います。", "PL-A0-GRP"),
+GROUPS = [("依頼できる絵（急ぎません）", "ゲームは今の素材で直しました。もっと良くしたいときに頼んでください。両腕を前へ伸ばし、両手でハンドガンを撃つ腕です。銃はゲームの中で重ねるので、描かれていなくて正解です。", "PL-A0-AIM"),
+          ("ハンドガンの腕（受け取り済み）", "受け取りました。手の甲が見える腕に替えたので、いまは使わずに保管しています。", "PL-A0-GRP"),
           ("アクセサリー（受け取り済み）", "ゲームに入りました。", "IC-ITM-06"),
           ("拠点の絵（受け取り済み）", "3枚ともゲームに入りました。", "HB-|IC-ITM-04"),
           ("主人公の腕（受け取り済み）", "拳銃を下ろして走る姿に使っています。", "PL-A0-TWO")]
 FIX = {
     "PL-A0-AIM": ("腕が折れているとき・1本に見えるとき", "同じチャットにそのまま送ります。",
-                  "Compare with the first attached image again. In every cell two separate arms must be visible: the bright near arm, and the darker far arm running parallel just below it, each with its own cuff and wrist. Straighten both arms so they stretch forward exactly as in the guide, with almost no bend at the elbow. Both hands stay clasped on one invisible pistol grip, with one straight index finger and three wrapped fingers of the far hand. Erase every gun, flash and body part. Keep the same pixel art style, colors, flat pure green #00FF00 background and the 4 by 2 layout."),
+                  "Compare with the first attached image again. In every cell two separate arms must be visible: the bright near arm, and the darker far arm running parallel just below it, each with its own cuff and wrist. Straighten both arms so they stretch forward exactly as in the guide, with almost no bend at the elbow. The near hand is a right hand seen from outside: show only the back of the hand, the knuckles and one straight index finger, no palm, no thumb, no bare fingertips of the other fingers. The darker far hand supports it from below and from the front. Erase every gun, flash and body part. Keep the same pixel art style, colors, flat pure green #00FF00 background and the 4 by 2 layout."),
     "PL-A0-GRP": ("指の数がおかしいとき・銃が描かれたとき", "同じチャットにそのまま送ります。",
                   "Compare with the first attached image again. Keep every shoulder, elbow, forearm and hand at exactly the position and angle shown there. In the top row, both hands are clasped on one pistol grip: the back of the near hand, one straight index finger, and exactly three fingers of the other hand wrapped tightly over its front, just below the index finger. No extra fingers, no second wrist, no second sleeve. In the bottom row the arm is clearly darker and the hand is half closed, cupping. Erase every gun, grip and bar. One arm per cell, exactly 8 cells. Keep the pixel art style and the flat green background the same."),
     "PL-A0-TWO": ("腕の形が見本と違うとき・銃が描かれたとき", "同じチャットにそのまま送ります。",
@@ -111,7 +111,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>いま頼むのは、いちばん上の1枚だけです。その下は受け取り済みで、描き直したくなったときのための控えです。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>いちばん上の1枚は、もっと良くしたいときだけ頼んでください。その下は受け取り済みで、描き直したくなったときのための控えです。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

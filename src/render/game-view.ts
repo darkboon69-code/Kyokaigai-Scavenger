@@ -18,7 +18,7 @@ import { itemCell } from "../ui/icons";
 import { LAYERS, MARGIN, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
 import type { ArmRig, Reach } from "./arms";
-import { claspSet, solveArm, tuckGun } from "./arms";
+import { solveArm, tuckGun } from "./arms";
 import type { ArmPose } from "./carry";
 import { armSwing, carryArms, carrySway, pickFrame, raised, searchFrame, stride } from "./carry";
 import { choosePose } from "./pose";
@@ -82,7 +82,7 @@ export class GameView {
   /** 補助スラスター。リュックの底に付ける */
   private readonly jet = new Sprite();
   private readonly parts = {
-    far: new Sprite(), farFore: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), chest: new Sprite(), scarf: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), farHand: new Sprite(),
+    far: new Sprite(), farFore: new Sprite(), body: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), mag: new Sprite(), gun: new Sprite(), chest: new Sprite(), scarf: new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY }), farHand: new Sprite(),
     near: new Sprite(), nearHand: new Sprite(), nearFore: new Sprite(),
   };
   /** 拾っている品 */
@@ -356,17 +356,19 @@ export class GameView {
     grip = [lerp(grip[0], shoulder[0] + 15, r.pull), lerp(grip[1], shoulder[1] + 5, r.pull)];
     angle = lerp(angle, 14, r.pull);
     // 装填中は、奥の手で銃の前側を支える
-    const set = clasp && !one && r.pull === 0 ? claspSet(angle) : "TWO", [cx, cy] = suit.clasp as Point;
-    const farRoot = bendPoint(j, set === "TWO" ? [suit.farOffset, j.shoulder] : [cx, j.shoulder + cy], lean), front: Point = set === "TWO" ? weapon.support : [0, 0];
-    if (!one || r.pull === 1) grip = tuckGun([[suit.arms[set].near, shoulder, [0, 0]], ...(set === "TWO" ? [[suit.arms.TWO.far, farRoot, front] as Reach] : [])], grip, angle);
+    const held = clasp && !one && r.pull === 0, [cx, cy] = suit.clasp as Point;
+    const farRoot = bendPoint(j, held ? [cx, j.shoulder + cy] : [suit.farOffset, j.shoulder], lean), front = weapon.support;
+    if (!one || r.pull === 1) grip = tuckGun([[suit.arms.TWO.near, shoulder, [0, 0]], ...(held ? [] : [[suit.arms.TWO.far, farRoot, front] as Reach])], grip, angle);
     if (weapon.mag) {
       const [wx, wy] = turnUp(...weapon.mag, angle);
       this.put(mag, `${SUIT}-MAG`, [grip[0] + wx, grip[1] + wy], angle);
     }
     mag.visible = !!weapon.mag && r.loaded;
     this.put(gun, art, grip, angle);
-    if (set !== "TWO") this.bend(this.parts.scarf, `${name}.scarf`, j, lean);
-    if (!one || r.pull > 0) this.holdGun(set, shoulder, farRoot, grip, [front[0] - r.pump * 9, front[1]], angle, r.arm === null);
+    if (held) {
+      this.bend(this.parts.scarf, `${name}.scarf`, j, lean);
+      this.clasp(shoulder, farRoot, grip, angle);
+    } else if (!one || r.pull > 0) this.holdGun(shoulder, farRoot, grip, [front[0] - r.pump * 9, front[1]], angle, r.arm === null);
     if (one && r.pull < 1) { // 片手持ち。奥の手が銃へ伸びるのは装填中だけ
       this.showArms(r.pull > 0, false);
       if (r.pull === 0) this.put(near, low.art, shoulder, low.deg);
@@ -416,15 +418,25 @@ export class GameView {
     farHand.visible = farFore.visible = far;
   }
 
-  /** 両手で銃を持つ。手前の手は握りを、奥の手は握りから見た front をつかむ。握りを包むときは、伸ばした奥の腕を胸の前に重ねる */
-  private holdGun(set: keyof (typeof atlas.suits)[typeof SUIT]["arms"], near: Point, far: Point, grip: Point, front: Point, angle: number, both = true): void {
-    const { arms } = atlas.suits[SUIT], s = this.parts, two = set === "TWO";
-    this.showArms(both, two);
-    s.far.visible = two;
-    s.chest.visible = s.scarf.visible = !two;
-    if (both) this.putArm(`${SUIT}-${set}.near`, arms[set].near, near, grip, angle, [s.near, s.nearFore, s.nearHand]);
-    if (two) this.putArm(`${SUIT}-TWO.far`, arms.TWO.far, far, this.from(grip, front, angle), angle, [s.far, s.farFore, s.farHand]);
-    else this.put(s.chest, `${SUIT}-ARM.far2`, far, (Math.atan2(far[1] - grip[1], grip[0] - far[0]) * 180) / Math.PI);
+  /** 両手で銃を持つ。手前の手は握りを、奥の手は握りから見た front をつかむ */
+  private holdGun(near: Point, far: Point, grip: Point, front: Point, angle: number, both = true): void {
+    const { arms } = atlas.suits[SUIT], s = this.parts;
+    this.showArms(both, true);
+    if (both) this.putArm(`${SUIT}-TWO.near`, arms.TWO.near, near, grip, angle, [s.near, s.nearFore, s.nearHand]);
+    this.putArm(`${SUIT}-TWO.far`, arms.TWO.far, far, this.from(grip, front, angle), angle, [s.far, s.farFore, s.farHand]);
+  }
+
+  /** 拳銃を両手で構える。手前は手の甲を見せて握り、伸ばした奥の腕は、胸の前を通って手を下から添える */
+  private clasp(near: Point, far: Point, grip: Point, angle: number): void {
+    const suit = atlas.suits[SUIT], s = this.parts, [hx, hy] = suit.hand.near1 as Point, up = angle > 20;
+    const toward = (root: Point): number => (Math.atan2(root[1] - grip[1], grip[0] - root[0]) * 180) / Math.PI;
+    this.showArms(up, false);
+    s.far.visible = false;
+    s.chest.visible = s.scarf.visible = true;
+    this.put(s.chest, `${SUIT}-ARM.far2`, far, toward(far) - 8.5);
+    // 上を狙うときは、銃がマスクに重ならないよう、ひじを少し曲げる
+    if (up) this.putArm(`${SUIT}-TWO.near`, suit.arms.TWO.near, near, grip, angle, [s.near, s.nearFore, s.nearHand]);
+    else this.put(s.near, `${SUIT}-ARM.near1`, this.from(grip, [-hx, -hy], toward(near)), toward(near));
   }
 
   /** 切り分けた腕1本を、肩 root から hold まで届かせる */
@@ -476,7 +488,7 @@ export class GameView {
     far.visible = near.visible = true;
     gun.visible = armed;
     mag.visible = armed && loaded && !!weapon.mag;
-    if (armed && !one) this.holdGun("TWO", [x, y], [x + suit.farOffset, y], grip, weapon.support, 0);
+    if (armed && !one) this.holdGun([x, y], [x + suit.farOffset, y], grip, weapon.support, 0);
     else {
       this.put(far, `${SUIT}-ARM.far2`, [x + suit.farOffset, y], 15);
       this.put(near, `${SUIT}-${armed ? "ARM.near1" : "RLD.3"}`, [x, y], armed ? 0 : -40);

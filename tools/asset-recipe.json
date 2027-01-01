@@ -106,10 +106,7 @@
       "low": { "at": [168, 91], "scale": 0.2036, "arms": {
         "0": { "hand": [64, 148], "angle": -40 }, "1": { "hand": [87, 126], "angle": -25 }, "2": { "hand": [-15, 137], "angle": -60 }, "4": {}, "5": {}, "6": {}
       } },
-      "grp": { "scale": 0.2036, "upper": 89.6, "fore": 99.4, "wrist": 0.74, "cuff": 0.8, "r": [40, 36], "at": [91, 175], "farOffset": 6, "farDrop": 9, "sets": {
-        "aim": { "cell": 0, "angle": 0, "near": [170.8, 23.8] },
-        "up": { "cell": 1, "angle": 40, "near": [165.2, -43.4] }
-      } },
+      "clasp": [10, 10],
       "pick": { "originX": 143.8, "unit": 0.934375, "fist": 17, "cells": [
         { "gun": [248, 284], "item": [211, 305] },
         { "gun": [265, 314], "item": [228, 355] },
@@ -153,7 +150,7 @@
     }
   },
   "weapons": {
-    "W-HG-1": { "scale": 0.051, "grip": [235, 400], "muzzle": [1250, 248], "hold": "grip", "aim": [37, 2.5], "support": [20, 0.5], "sway": 1, "mag": [21, 2], "kick": 2.5, "flash": "muzzle" },
+    "W-HG-1": { "scale": 0.051, "grip": [235, 400], "muzzle": [1250, 248], "hold": "grip", "aim": [35.6, 1.4], "support": [20, 0.5], "sway": 1, "mag": [21, 2], "kick": 2.5, "flash": "muzzle" },
     "W-SG-1": { "scale": 0.065, "grip": [160, 425], "muzzle": [1238, 288], "aim": [18, 2], "low": [5, 21], "lowAngle": -26, "support": [31, -2.4], "sway": 0.6, "kick": 6, "flash": "blast" }
   }
 }

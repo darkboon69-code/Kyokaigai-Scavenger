@@ -27,9 +27,9 @@ INFO = {
 }
 # 見本のほかに、自分で付ける画像
 ALSO = {}
-GROUPS = [("今回の追加は1枚", "新しく入れたアクセサリーの絵です。今は下書きの絵で動いています。", "IC-ITM-06"),
-          ("拠点の絵は3枚", "1枚ごとに新しいチャットで頼みます。今ゲームに入っているのは下書きの絵です。届いたら差し替えます。", "HB-|IC-ITM-04"),
-          ("主人公の腕は1枚", "上の段が銃を握る腕、下の段が銃の前側をつかむ腕です。体と銃はゲームの中で重ねるので、描かれていなくて正解です。", "PL-A0")]
+GROUPS = [("アクセサリー（受け取り済み）", "ゲームに入りました。", "IC-ITM-06"),
+          ("拠点の絵（受け取り済み）", "3枚ともゲームに入りました。", "HB-|IC-ITM-04"),
+          ("主人公の腕（受け取り済み）", "拳銃を下ろして走る姿に使っています。", "PL-A0")]
 FIX = {
     "PL-A0-TWO": ("腕の形が見本と違うとき・銃が描かれたとき", "同じチャットにそのまま送ります。",
                   "Compare with the first attached image again. Keep every shoulder, elbow, forearm and hand at exactly the position and angle shown there. The four columns are slightly different poses, do not make them identical. Erase every gun and bar. In the top row the hand stays closed as if gripping an invisible pistol grip, index finger straight, pointing forward and down. In the bottom row the arm is clearly darker and the hand is a closed fist, no open hand. One arm per cell, exactly 8 cells. Keep the pixel art style and the flat green background the same."),
@@ -71,7 +71,7 @@ body = ""
 for title, note, pat in GROUPS:
     now = title == GROUPS[0][0]
     ids = [i for i in jobs if re.match(pat, i)]
-    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], now and n == 0) for n, i in enumerate(ids))}</div></section>'
+    body += f'<section class="{"now" if now else ""}"><div><h2>{title}</h2>{f"<p>{note}</p>" if note else ""}{"".join(card(i, *jobs[i], False) for n, i in enumerate(ids))}</div></section>'
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
@@ -99,7 +99,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>アクセサリー、解析機、調理コンロ、未鑑定品、両手持ちの腕の5枚です。1枚ごとに新しいチャットで頼みます。画像を付け、文を貼って送るだけです。背景の緑は消さず、スクリーンショットではなく保存した画像を送ってください。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>いま頼む絵はありません。5枚すべて受け取り、ゲームに入れました。下は、描き直したくなったときのための控えです。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

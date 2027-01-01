@@ -11,7 +11,7 @@ import type { RoomData } from "../../src/core/sim/tilemap";
 import { TileMap } from "../../src/core/sim/tilemap";
 import { NO_INPUT, World } from "../../src/core/sim/world";
 import { Rng } from "../../src/core/rng";
-import { armSwing, carryArms, pickFrame, raised, searchFrame } from "../../src/render/carry";
+import { carryPose, longTurn, pickFrame, raised, searchFrame, stride } from "../../src/render/carry";
 import { choosePose } from "../../src/render/pose";
 
 const DT = 1 / 60, ms = atlas.suits["PL-A0"].runMs;
@@ -36,20 +36,26 @@ describe("銃を下ろして持つ", () => {
     run(w, 20);
     expect(raised(w.player.readyTime)).toBe(0);
   });
-  it("走ると、手前の腕は手前の脚と逆に振れる", () => {
-    const w = make();
-    const seen = new Set<number>();
+  it("走ると、両手で持ったまま沈む、引き寄せる、浮くをくり返す", () => {
+    const w = make(), { poses } = atlas.suits["PL-A0"].two;
+    expect([stride(w, ms), carryPose(null, poses)]).toEqual([null, { cell: 0, turn: 0, hold: -36 }]);
+    const cells: number[] = [], holds: number[] = [];
     for (let i = 0; i < 90; i++) {
       run(w, 1, { x: 1 });
-      const s = armSwing(w, ms);
-      if (s !== null) { const a = carryArms(s, false); seen.add(a.near.cell); seen.add(a.far.cell); expect(Math.abs(a.near.turn)).toBeLessThan(20); expect(Math.abs(a.far.turn)).toBeLessThan(26); }
+      const s = stride(w, ms);
+      if (s === null) continue;
+      const a = carryPose(s, poses);
+      if (cells.at(-1) !== a.cell) cells.push(a.cell);
+      holds.push(a.hold);
+      expect(Math.abs(a.turn)).toBeLessThan(10); // 絵の差は小さく、回してつなげる
+      expect(Math.abs(longTurn(s, poses))).toBeLessThan(10);
     }
-    expect([...seen].sort()).toEqual([0, 1, 2, 4, 5, 6]);
-    w.player.runTime = 1e-6;
-    expect(armSwing(w, ms)).toBeCloseTo(-1); // 手前の足が前に出るコマでは、腕は後ろ
+    expect(new Set(cells)).toEqual(new Set([1, 2, 3]));
+    for (const [i, c] of cells.entries()) if (i > 0) expect(c).toBe(((cells[i - 1] ?? 0) % 3) + 1);
+    for (const [i, h] of holds.entries()) if (i > 0) expect(Math.abs(h - (holds[i - 1] ?? 0))).toBeLessThan(5); // 銃が跳ねない（計算上の最大は1コマ4.8度）
   });
   it("使う絵がすべて画像にある", () => {
-    for (let i = 0; i < 8; i++) expect(Object.keys(atlas.frames)).toContain(`PL-A0-LOW.${i}`);
+    for (const n of ["LOW.near", "LOW.far", ...[0, 1, 2, 3].flatMap((i) => [`TWO.${i}`, `TWO.${i}.far`, `TWO.${i}.fist`])]) expect(Object.keys(atlas.frames)).toContain(`PL-A0-${n}`);
     for (let i = 0; i < 6; i++) for (const s of ["", ".bag", ".fist"]) expect(Object.keys(atlas.frames)).toContain(`PL-A0-PCK.${i}${s}`);
   });
 });

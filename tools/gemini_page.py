@@ -18,7 +18,7 @@ INFO = {
 }
 # 見本のほかに、自分で付ける画像
 ALSO = {"BO-R1-B": "続けて、できあがった1枚目（走る姿）も付けます。"}
-GROUPS = [("まず1枚目", "気に入った絵ができてから、2枚目へ進みます。", "BO-R1-A"), ("次に2枚目", "1枚目の絵を見本に使います。", "BO-R1-B")]
+GROUPS = [("受け取り済み", "2枚ともゲームに組み込みました。作り直したいときだけ使います。", "BO-R1")]
 FIX = {
     "BO-R1-A": ("位置がずれたとき・怪物のようになったとき", "同じチャットにそのまま送ります。",
                 "Compare with the first attached image again. Keep both wheels, the roof line, the bumper and the rear end exactly where that layout shows them, strict side view, cab on the right. The wheels must be perfect circles. It is an ordinary real garbage truck: remove anything that looks like a face, teeth or a mouth. Remove every person, smoke, shadow and letter. Keep the pixel art style and the flat green background the same, also in the gaps under the truck."),

@@ -1,4 +1,4 @@
-"""回収車の見本を2枚作る。絵ができるまでは、ゲームの下書きにも使う。使い方: python3 tools/truck_guide.py（要 pillow。リポジトリ直下で実行）"""
+"""回収車の見本を2枚作る。使い方: python3 tools/truck_guide.py（要 pillow。リポジトリ直下で実行）"""
 import random
 from PIL import Image, ImageChops, ImageDraw
 

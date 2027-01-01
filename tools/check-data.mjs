@@ -75,7 +75,7 @@ for (const [f, r] of roomFiles) {
 
 const eco = json("src/data/economy.json");
 const hubFrames = json("assets/hub.json").frames;
-const costs = [...Object.values(eco.facilities).flatMap((f) => f.next), ...eco.weapon.next, ...Object.values(json("src/data/guns.json")).flatMap((g) => g.build ?? [])];
+const costs = [...eco.accessories.next, ...Object.values(eco.facilities).flatMap((f) => f.next), ...eco.weapon.next, ...Object.values(json("src/data/guns.json")).flatMap((g) => g.build ?? [])];
 for (const c of costs) for (const [id, n] of Object.entries(c.items)) {
   need(items[id] && Object.values(loot.tables).some((t) => id in t), `economy.json: 材料 ${id} が手に入りません`);
   need(n > 0 && c.credits > 0, `economy.json: ${id} の費用が正しくありません`);
@@ -112,6 +112,11 @@ for (const [id, list] of Object.entries(eco.lab)) {
   need(list.every((f) => items[f.item] && f.n > 0 && f.w > 0), `economy.json: ${id} の中身が正しくありません`);
 }
 for (const [id, d] of Object.entries(items)) need(d.kind !== "unknown" || id in eco.lab, `economy.json: ${id} の中身がありません`);
+for (const [id, d] of Object.entries(eco.accessories.defs)) {
+  need(items[id]?.kind === "accessory" && `acc.${d.stat}` in texts && d.values.length === 3, `economy.json: アクセサリー ${id} の品か文言がありません`);
+  need(Object.values(loot.tables).some((t) => id in t) && Object.values(eco.lab).some((l) => l.some((f) => f.item === id)), `economy.json: アクセサリー ${id} の手に入る場所がありません`);
+}
+for (const [id, d] of Object.entries(items)) need(d.kind !== "accessory" || id in eco.accessories.defs, `economy.json: アクセサリー ${id} の効き目がありません`);
 need(eco.recipes.length >= eco.facilities.fac_stove.effect.at(-1), "economy.json: コンロの段階より料理が少ないです");
 for (const r of eco.recipes) {
   need(`recipe.${r.id}` in texts && items[r.icon], `economy.json: 料理 ${r.id} の文言か絵がありません`);

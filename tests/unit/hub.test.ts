@@ -4,6 +4,8 @@ import items from "../../src/data/items.json";
 import melee from "../../src/data/melee.json";
 import loot from "../../src/data/loot.json";
 import tuning from "../../src/data/player.json";
+import type { AccData } from "../../src/core/accessory";
+import { withLevels } from "../../src/core/accessory";
 import type { Economy } from "../../src/core/hub";
 import { FACILITIES, Hub } from "../../src/core/hub";
 import { Rng } from "../../src/core/rng";
@@ -12,7 +14,7 @@ import type { ItemDef } from "../../src/core/sim/loot";
 import type { MeleeDef } from "../../src/core/sim/world";
 import { rollTable } from "../../src/core/sim/loot";
 
-const defs = items as unknown as Record<string, ItemDef>;
+const defs = withLevels(items as unknown as Record<string, ItemDef>, economy.accessories as unknown as AccData);
 const make = (edit: Partial<ReturnType<typeof newSave>> = {}): Hub => new Hub({ ...newSave(1), ...edit }, economy as unknown as Economy, defs, melee as unknown as Record<string, MeleeDef>);
 
 describe("売買", () => {

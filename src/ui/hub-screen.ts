@@ -5,9 +5,9 @@ import type { Boost, FacilityId, Finding, Hub, Need, Pay, Plan, Recipe } from ".
 import { FACILITIES } from "../core/hub";
 import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap } from "../platform/assets";
-import { itemName } from "./bag-screen";
+import { accText, itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
-import { ammoLine, costLine, craftLine, FRAMES, gunLines, gunPower, loadSheet, picture, sheet } from "./hub-parts";
+import { accLines, ammoLine, costLine, craftLine, FRAMES, gunLines, gunPower, loadSheet, picture, sheet } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
@@ -34,7 +34,7 @@ export async function loadHubArt(): Promise<void> {
 }
 
 type ShopTab = "sell" | "buy" | "gear" | "repay";
-type Panel = "room" | ShopTab | "store" | "go" | "forge" | FacilityId;
+type Panel = "room" | ShopTab | "store" | "wear" | "go" | "forge" | FacilityId;
 type Face = 0 | 1 | 2 | 3; // 普通、笑顔、不機嫌、心配
 
 export interface HubActions {
@@ -155,6 +155,7 @@ export class HubScreen {
       root.append(el("div", { class: "hub-bar" },
         button(t("hub.shop"), () => this.open("sell"), "btn-shop"),
         button(t("hub.store"), () => this.open("store"), "btn-store"),
+        button(`${t("hub.wear")}${this.hub.worn().length < this.hub.accSlots && this.stored().some((id) => this.hub.isAccessory(id)) ? "　▲" : ""}`, () => this.open("wear"), "btn-wear"),
         button(t("menu.toTitle"), this.act.toTitle, "btn-title"),
         button(t("hub.go"), () => this.open("go"), "btn-go", "main")));
     } else {
@@ -170,6 +171,7 @@ export class HubScreen {
   private body(panel: Panel): HTMLElement {
     if (panel === "sell" || panel === "buy" || panel === "gear" || panel === "repay") return this.shop(panel);
     if (panel === "store") return this.store();
+    if (panel === "wear") return this.wear();
     if (panel === "go") return this.go();
     if (panel === "forge") return this.hub.gun?.pending ? this.compare(this.hub.gun, this.hub.gun.pending) : this.forge();
     return this.facility(panel as FacilityId);
@@ -232,6 +234,7 @@ export class HubScreen {
           el("div", {}, t("shop.price", { value: hub.price(id), n: hub.count(id) })),
           hub.hot().includes(id) && el("div", { class: "msg0" }, t("shop.hot")),
           hub.isSupply(id) && el("div", { class: "dim", id: "sell-supply" }, t("shop.supply")),
+          accText(id) && el("div", { class: "msg0" }, accText(id)),
           hub.isUnknown(id) && el("div", { class: "dim" }, t("shop.unknown")),
           need > 0 && el("div", { class: "dim" }, t("shop.needed", { n: need })),
           el("div", { class: "row" },
@@ -251,7 +254,7 @@ export class HubScreen {
         const heal = ITEMS[item]?.use?.amount;
         return el("div", { class: "line" }, itemIcon(item),
           el("div", { class: "grow" }, el("b", {}, itemName(item)),
-            el("div", { class: "dim" }, `${heal ? t("bag.heal", { n: heal }) : t(SHOP_NOTE[item] ?? "shop.water")}・${t("shop.have", { n: hub.count(item) })}`)), b);
+            el("div", { class: "dim" }, `${heal ? t("bag.heal", { n: heal }) : accText(item) || t(SHOP_NOTE[item] ?? "shop.water")}・${t("shop.have", { n: hub.count(item) })}`)), b);
       }));
     }
     return el("div", { class: "panel hub-panel shop" },
@@ -301,6 +304,9 @@ export class HubScreen {
     const bag = hub.eco.bags[equipment.bag], shown = Math.min(hub.eco.bags.length, equipment.bag + 1), size = (n: number): number => hub.bagSize(this.base.bagSize, n);
     const bagBuy = bag ? button(`${bag.price}C`, () => { if (hub.buyBag()) this.bought(t(`bagpack.${equipment.bag}` as TextKey)); }, "buy-bag", "main") : el("span", { class: "now" }, t("gear.max"));
     if (bag) (bagBuy as HTMLButtonElement).disabled = credits < bag.price;
+    const slot = hub.slotPrice;
+    const slotBuy = slot === null ? el("span", { class: "now" }, t("gear.max")) : button(`${slot}C`, () => { if (hub.buySlot()) this.bought(t("slot.name")); }, "buy-slot", "main");
+    if (slot !== null) (slotBuy as HTMLButtonElement).disabled = credits < slot;
     return el("div", { class: "hub-scroll wide" },
       el("div", { class: "line" }, picture(`BAG.${shown}`, "arms bagpack"), el("div", { class: "grow" },
         el("b", { id: "bagpack-name" }, t(`bagpack.${shown}` as TextKey)),
@@ -308,6 +314,9 @@ export class HubScreen {
       el("div", { class: "line" }, el("div", { class: "grow" },
         el("b", {}, t(`pouch.${Math.min(3, equipment.pouch + (next ? 1 : 0))}` as TextKey)),
         el("div", { class: "dim" }, next ? t("pouch.effect", { a: hub.ammoMax(), b: hub.ammoMax(equipment.pouch + 1) }) : t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() }))), pouch),
+      el("div", { class: "line" }, el("div", { class: "grow" },
+        el("b", {}, t("slot.name")),
+        el("div", { class: "dim" }, slot === null ? t("slot.have", { n: hub.accSlots }) : t("slot.effect", { a: hub.accSlots, b: hub.accSlots + 1 }))), slotBuy),
       ...Object.entries(hub.melees).map(([id, m]) => {
         const owned = melees.includes(id), name = t(`melee.${id}` as TextKey);
         const act = equipment.melee === id ? el("span", { class: "now" }, t("gear.now"))
@@ -336,10 +345,18 @@ export class HubScreen {
     }
     const heal = id ? ITEMS[id]?.use?.amount : 0;
     return this.frame(t("store.title"), el("div", { class: "cols" }, this.grid(this.stored()), el("div", { class: "side" },
-      id ? el("div", {}, el("b", {}, itemName(id)), el("span", { class: "dim" }, `　${heal ? t("bag.heal", { n: heal }) : t("bag.value", { value: hub.price(id) })}`)) : el("p", { class: "dim" }, t("store.hint")),
+      id ? el("div", {}, el("b", {}, itemName(id)), el("span", { class: "dim" }, `　${accText(id) ? accText(id) : heal ? t("bag.heal", { n: heal }) : t("bag.value", { value: hub.price(id) })}`)) : el("p", { class: "dim" }, t("store.hint")),
       actions,
       el("div", { class: "found0" }, t("store.packed", { n: pack.length, max })),
       pack.length ? packed : el("p", { class: "dim" }, t("store.noPack")))));
+  }
+
+  /** アクセサリーの付け替えと強化 */
+  private wear(): HTMLElement {
+    const { hub } = this, lines = accLines(hub, () => this.commit(), Infinity, true);
+    return this.frame(t("wear.title", { n: hub.worn().length, max: hub.accSlots }),
+      el("div", { class: "hub-scroll wide" }, ...lines, ...(lines.length ? [] : [el("p", {}, t("wear.empty"))]),
+        el("p", { class: "dim" }, t("wear.note"), hub.slotPrice !== null && t("wear.more"))));
   }
 
   private facility(id: FacilityId): HTMLElement {

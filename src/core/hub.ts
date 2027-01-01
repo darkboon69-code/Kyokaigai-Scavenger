@@ -1,3 +1,5 @@
+import type { AccData } from "./accessory";
+import { accBase, accNext, applyAccessories } from "./accessory";
 import type { CraftData } from "./craft";
 import { affixValue, applyAffixes, BODY_AFFIXES, roll } from "./craft";
 import { Rng } from "./rng";
@@ -40,6 +42,7 @@ export interface Economy {
   lab: Record<string, Finding[]>;
   /** コンロの段階が上がると、上から順に作れるようになる */
   recipes: Recipe[];
+  accessories: AccData;
 }
 
 /** 銃の種類。blueprint があるものは、設計図を見つけて作業台で組み立てる */
@@ -98,7 +101,7 @@ export class Hub {
 
   /** 次の設備と武器の強化に使う数 */
   needed(id: string): number {
-    const costs = [...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost(), ...this.plans().map((g) => this.guns[g]?.build ?? null)];
+    const costs = [...this.worn().map((a) => this.enhanceCost(a)), ...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost(), ...this.plans().map((g) => this.guns[g]?.build ?? null)];
     return costs.reduce((n, c) => n + (c?.items[id] ?? 0), 0);
   }
 
@@ -200,6 +203,83 @@ export class Hub {
       this.save.melees.push(id);
     }
     this.save.equipment.melee = id;
+    return true;
+  }
+
+  // ---- アクセサリー ----
+
+  get accSlots(): number {
+    return Math.max(1, Math.min(this.eco.accessories.slots.length + 1, this.save.accessorySlots));
+  }
+
+  isAccessory(id: string): boolean {
+    return accBase(id) in this.eco.accessories.defs;
+  }
+
+  /** 着けている品。着けた順 */
+  worn(): string[] {
+    return this.save.equipment.accessories.filter((id): id is string => id !== null && this.isAccessory(id)).slice(0, this.accSlots);
+  }
+
+  private dress(list: string[]): void {
+    this.save.equipment.accessories = [0, 1, 2].map((i) => list[i] ?? null);
+  }
+
+  /** これを着けると外れる品。同じ種類は重ねられず、枠が埋まっていれば先に着けた物から外れる */
+  displaced(id: string): string | null {
+    const worn = this.worn();
+    return worn.find((w) => accBase(w) === accBase(id)) ?? (worn.length >= this.accSlots ? worn[0] ?? null : null);
+  }
+
+  /** 外した品をしまえるか。give は代わりに着ける品。拠点の倉庫は無制限 */
+  canStow(_give: string | null, _size: number): boolean {
+    return true;
+  }
+
+  /** 着ける。外れた品は倉庫（簡易拠点では荷物）に戻る */
+  wear(id: string, size = Infinity): boolean {
+    const off = this.displaced(id);
+    if (!this.isAccessory(id) || this.count(id) < 1 || (off && !this.canStow(id, size))) return false;
+    this.add(id, -1);
+    if (off) this.add(off, 1);
+    this.dress([...this.worn().filter((w) => w !== off), id]);
+    return true;
+  }
+
+  takeOff(id: string, size = Infinity): boolean {
+    if (!this.worn().includes(id) || !this.canStow(null, size)) return false;
+    this.add(id, 1);
+    this.dress(this.worn().filter((w) => w !== id));
+    return true;
+  }
+
+  enhanceCost(id: string): Cost | null {
+    return accNext(id) ? this.eco.accessories.next[Number(accNext(id)?.slice(-1)) - 1] ?? null : null;
+  }
+
+  /** 1段階強くする。着けている物は、着けたまま強くなる */
+  enhance(id: string): boolean {
+    const cost = this.enhanceCost(id), next = accNext(id), worn = this.worn();
+    if (!next || !this.isAccessory(id) || !(worn.includes(id) || this.count(id) > 0) || !this.affordable(cost)) return false;
+    this.spend(cost);
+    if (worn.includes(id)) this.dress(worn.map((w) => (w === id ? next : w)));
+    else {
+      this.add(id, -1);
+      this.add(next, 1);
+    }
+    return true;
+  }
+
+  /** 次の枠の値段。最大なら null */
+  get slotPrice(): number | null {
+    return this.eco.accessories.slots[this.accSlots - 1] ?? null;
+  }
+
+  buySlot(): boolean {
+    const price = this.slotPrice;
+    if (price === null || this.save.credits < price) return false;
+    this.save.credits -= price;
+    this.save.accessorySlots = this.accSlots + 1;
     return true;
   }
 
@@ -469,7 +549,7 @@ export class Hub {
     // 強化の伸びは、どの銃でも同じ割合。近接は、いちばん強化した銃に合わせる
     const lift = (n: number): number => 1 + (n * weapon.powerPerLevel) / raw.power;
     const best = Math.max(this.weaponLevel, ...this.owned().map(([k]) => save.gear[k]?.level ?? 0));
-    const base = applyAffixes({ ...raw, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * lift(best) }, this.affixes(key));
+    const base = applyAccessories(applyAffixes({ ...raw, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * lift(best) }, this.affixes(key)), this.eco.accessories, this.worn());
     const meal = this.eco.recipes.find((r) => r.id === state?.meal)?.boost ?? {}, strong = 1 + (meal.power ?? 0);
     const hp = base.hpMax + this.effect("fac_bed") + (meal.hp ?? 0);
     return {

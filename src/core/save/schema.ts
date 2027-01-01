@@ -23,7 +23,7 @@ export interface SaveData {
   debt: number;
   supplies: { food: number; water: number };
   arrears: { power: boolean };
-  equipment: { /** 手に持つ銃 */ weapon: string; /** もう1丁の銃。なければ空 */ weapon2: string; armor: string; accessories: (string | null)[]; melee: string; /** 弾帯の段階。0は無し */ pouch: number; /** リュックの段階。0は最初のもの */ bag: number };
+  equipment: { /** 手に持つ銃 */ weapon: string; /** もう1丁の銃。なければ空 */ weapon2: string; armor: string; /** 着けているアクセサリーの品ID */ accessories: (string | null)[]; melee: string; /** 弾帯の段階。0は無し */ pouch: number; /** リュックの段階。0は最初のもの */ bag: number };
   /** 持っている弾の総数。出撃中は装填済みの分も含む */
   ammo: number;
   /** 買った近接武器 */
@@ -101,6 +101,7 @@ export function isSaveData(v: unknown): v is SaveData {
   const eq = v.equipment;
   if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
   if (eq.weapon2 !== "" && (eq.weapon2 === eq.weapon || !((eq.weapon2 as string) in v.gear))) return false;
+  if (!(eq.accessories as unknown[]).every((id) => id === null || typeof id === "string")) return false;
   if (!Number.isInteger(v.ammo) || (v.ammo as number) < 0 || !(v.melees as unknown[]).includes((eq as { melee: string }).melee)) return false;
   const texts = (list: unknown): boolean => Array.isArray(list) && list.every((id) => typeof id === "string");
   if (!texts(v.skills) || !texts(v.blueprints) || !Object.values((v.world as SaveData["world"]).camps).every((c) => sameShape(c, { slots: 0, items: [] }) && texts(c.items))) return false;

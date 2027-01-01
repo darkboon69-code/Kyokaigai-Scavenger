@@ -46,6 +46,11 @@ export class Camp extends Hub {
     for (; n > 0; n--) this.bag.push(id);
   }
 
+  /** 外した品は荷物に入る。着ける品を荷物から出すなら、その分だけ空く */
+  override canStow(give: string | null, size: number): boolean {
+    return this.bag.length + 1 - (give && this.bag.includes(give) ? 1 : 0) <= size;
+  }
+
   /** 荷物から保管箱へ */
   put(index: number): boolean {
     return this.box.length < this.slots && this.move(this.bag, this.box, index);

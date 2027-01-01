@@ -1,10 +1,14 @@
 import atlas from "../../assets/icons.json";
+import economy from "../data/economy.json";
 import items from "../data/items.json";
+import type { AccData } from "../core/accessory";
+import { withLevels } from "../core/accessory";
 import type { ItemDef } from "../core/sim/loot";
 import { loadBitmap } from "../platform/assets";
 import { el } from "./dom";
 
-export const ITEMS = items as unknown as Record<string, ItemDef>;
+export const ACC = economy.accessories as unknown as AccData;
+export const ITEMS = withLevels(items as unknown as Record<string, ItemDef>, ACC);
 export const UI = { fire: 0, jump: 1, dodge: 2, reload: 3, heal: 4, use: 5, bag: 6, map: 7, pause: 8, exit: 15 } as const;
 const SHEETS = atlas.sheets as Record<string, number>;
 

@@ -1,7 +1,7 @@
 import type { Camp } from "../core/camp";
 import { itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
-import { ammoLine, craftLine, gunLines, picture } from "./hub-parts";
+import { accLines, ammoLine, craftLine, gunLines, picture } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
@@ -98,7 +98,7 @@ export class CampScreen {
 
   private gear(): HTMLElement {
     const { save, melees } = this.camp;
-    return el("div", { class: "hub-scroll wide" }, ...gunLines(this.camp, () => this.commit("")), ...save.melees.filter((id) => melees[id]).map((id) => {
+    return el("div", { class: "hub-scroll wide" }, ...accLines(this.camp, () => this.commit(""), this.act.bagSize()), ...gunLines(this.camp, () => this.commit("")), ...save.melees.filter((id) => melees[id]).map((id) => {
       const act = save.equipment.melee === id ? el("span", { class: "now" }, t("gear.now"))
         : button(t("gear.equip"), () => { this.camp.takeMelee(id); this.commit(""); }, `gear-${id}`, "main");
       return el("div", { class: "line" }, picture(melees[id]?.art ?? "", "arms"),

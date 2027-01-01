@@ -1,4 +1,4 @@
-"""LAB-STOVE.md と TWOHAND.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""ACCESSORY.md と LAB-STOVE.md と TWOHAND.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import re
 import shutil
@@ -9,6 +9,7 @@ from PIL import Image
 OUT = Path("out/gemini-page")
 IMG = {
     "ST-00": ("assets-raw/ST-00.png", "絵柄の見本"),
+    "IC-ITM-01": ("assets-raw/IC-ITM-01.jpg", "今のアイコンの絵"),
     "HB-ANL-DRAFT": ("assets-raw/draft/HB-ANL.png", "解析機の下書き"),
     "HB-STV-DRAFT": ("assets-raw/draft/HB-STV.png", "コンロの下書き"),
     "HB-BNC": ("assets-raw/HB-BNC.jpg", "今の作業台の絵"),
@@ -18,6 +19,7 @@ IMG = {
 HEAD = "assets-raw/ST-00.png"  # 見出しの背景
 # ID: (名前, 確かめるところ)
 INFO = {
+    "IC-ITM-06": ("アクセサリー（16種）", ["4列4行で、16個ある", "順番が、認識票・手袋・弾倉ベルト・照準器…の並び", "文字が描かれていない（お守りと認識票に注意）", "となりの絵とくっついていない"]),
     "HB-ANL": ("解析機（4段階）", ["2列2行で、4つとも形がはっきり違う", "1つ目は、布をかぶった組み立て前の台", "青緑の光は、4つ目の容器と3つ目の小さなランプだけ", "足元の高さがそろい、机の脚のすき間も緑一色"]),
     "HB-STV": ("調理コンロ（4段階）", ["2列2行で、4つとも形がはっきり違う", "1つ目だけ、小さな台に乗ったカセットコンロ", "湯気や煙が描かれていない", "足元の高さがそろい、机の脚のすき間も緑一色"]),
     "IC-ITM-04": ("未鑑定品とアーティファクト（16種）", ["4列4行で、16個ある", "1〜3番目が、布の包み・テープの箱・金属ケース", "文字が描かれていない", "となりの絵とくっついていない"]),
@@ -25,7 +27,8 @@ INFO = {
 }
 # 見本のほかに、自分で付ける画像
 ALSO = {}
-GROUPS = [("拠点の絵は3枚", "1枚ごとに新しいチャットで頼みます。今ゲームに入っているのは下書きの絵です。届いたら差し替えます。", "HB-|IC-"),
+GROUPS = [("今回の追加は1枚", "新しく入れたアクセサリーの絵です。今は下書きの絵で動いています。", "IC-ITM-06"),
+          ("拠点の絵は3枚", "1枚ごとに新しいチャットで頼みます。今ゲームに入っているのは下書きの絵です。届いたら差し替えます。", "HB-|IC-ITM-04"),
           ("主人公の腕は1枚", "上の段が銃を握る腕、下の段が銃の前側をつかむ腕です。体と銃はゲームの中で重ねるので、描かれていなくて正解です。", "PL-A0")]
 FIX = {
     "PL-A0-TWO": ("腕の形が見本と違うとき・銃が描かれたとき", "同じチャットにそのまま送ります。",
@@ -58,7 +61,7 @@ def card(id_, refs, ratio, text, first_open):
 
 
 jobs = {}
-for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", "\n\n".join(Path(f"docs/gemini/{f}.md").read_text() for f in ("LAB-STOVE", "TWOHAND")), re.S | re.M):
+for m in re.finditer(r"^### \d+\. (\S+?)(?:　[^\n]*)?\n\n添付：([^\n]*?)　／　比率：(\S+)\n\n```text\n(.*?)\n```", "\n\n".join(Path(f"docs/gemini/{f}.md").read_text() for f in ("ACCESSORY", "LAB-STOVE", "TWOHAND")), re.S | re.M):
     if m[1] in INFO:
         jobs[m[1]] = ([k for k in IMG if f"`{k}`" in m[2]], m[3], m[4])
 assert set(jobs) == set(INFO), set(INFO) ^ set(jobs)
@@ -72,7 +75,7 @@ for title, note, pat in GROUPS:
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲームの拠点に置く解析機と調理コンロ、未鑑定品のアイコン、主人公が銃を両手で持つ腕の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が4枚分、手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲームの拠点に置く解析機と調理コンロ、未鑑定品とアクセサリーのアイコン、主人公が銃を両手で持つ腕の素材をGeminiに頼むためのページ。添付する見本画像の保存、依頼文のコピー、比率、できた絵の確かめ方が5枚分、手順で並び、送った印を付けられる。廃墟の街の絵を見出しに使った、プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -96,7 +99,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>解析機、調理コンロ、未鑑定品の3枚と、前回の両手持ちの腕1枚です。1枚ごとに新しいチャットで頼みます。画像を付け、文を貼って送るだけです。背景の緑は消さず、スクリーンショットではなく保存した画像を送ってください。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>アクセサリー、解析機、調理コンロ、未鑑定品、両手持ちの腕の5枚です。1枚ごとに新しいチャットで頼みます。画像を付け、文を貼って送るだけです。背景の緑は消さず、スクリーンショットではなく保存した画像を送ってください。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

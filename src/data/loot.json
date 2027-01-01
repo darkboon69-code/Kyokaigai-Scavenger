@@ -36,7 +36,16 @@
    "rel_plush": 6,
    "art_unknown_0": 10,
    "art_unknown_1": 5,
-   "art_unknown_2": 1
+   "art_unknown_2": 1,
+   "acc_dogtag": 0.4,
+   "acc_gloves": 0.4,
+   "acc_belt": 0.4,
+   "acc_scope": 0.4,
+   "acc_boots": 0.4,
+   "acc_charm": 0.4,
+   "acc_ring": 0.4,
+   "acc_wallet": 0.4,
+   "acc_plate": 0.4
   },
   "r1_dog": {
    "use_canfood": 3,
@@ -51,7 +60,16 @@
    "itm_can": 3,
    "use_water": 2,
    "itm_purse": 2,
-   "art_unknown_0": 2
+   "art_unknown_0": 2,
+   "acc_dogtag": 0.2,
+   "acc_gloves": 0.2,
+   "acc_belt": 0.2,
+   "acc_scope": 0.2,
+   "acc_boots": 0.2,
+   "acc_charm": 0.2,
+   "acc_ring": 0.2,
+   "acc_wallet": 0.2,
+   "acc_plate": 0.2
   },
   "r1_drone": {
    "itm_battery": 6,

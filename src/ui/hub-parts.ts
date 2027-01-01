@@ -1,9 +1,10 @@
 import atlas from "../../assets/hub.json";
 import type { Cost, Hub } from "../core/hub";
 import { loadBitmap } from "../platform/assets";
-import { itemName } from "./bag-screen";
+import { accNext } from "../core/accessory";
+import { accText, itemName } from "./bag-screen";
 import { button, el } from "./dom";
-import { itemIcon } from "./icons";
+import { ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
 
@@ -73,4 +74,22 @@ export function gunLines(hub: Hub, done: () => void): HTMLElement[] {
     return el("div", { class: "line" }, picture(hub.guns[id]?.art ?? "", "arms"),
       el("div", { class: "grow" }, el("b", {}, `${t(`gun.${id}` as TextKey)}${level ? ` +${level}` : ""}${weapon2 === key ? `（${t("gun.second")}）` : ""}`), el("div", { class: "dim" }, t(`gun.${id}.note` as TextKey, { n: hub.guns[id]?.tune.shell ?? 1 }))), act);
   });
+}
+
+/** 着けている物と持っている物の一覧。size は、外した品をしまえる数。forge があれば強化もできる */
+export function accLines(hub: Hub, done: () => void, size = Infinity, forge = false): HTMLElement[] {
+  const line = (id: string, on: boolean): HTMLElement => {
+    const off = on ? null : hub.displaced(id), next = accNext(id), cost = forge ? hub.enhanceCost(id) : null;
+    const go = button(t(on ? "acc.off" : off ? "acc.swap" : "acc.wear"), () => { if (on ? hub.takeOff(id, size) : hub.wear(id, size)) done(); }, `btn-${on ? "off" : "wear"}-${id}`, on ? "" : "main");
+    go.disabled = (on || off !== null) && !hub.canStow(on ? null : id, size);
+    const up = cost && button(t("acc.up"), () => { if (hub.enhance(id)) done(); }, `btn-enhance-${on ? "on-" : ""}${id}`);
+    if (up) up.disabled = !hub.affordable(cost);
+    return el("div", { class: "line acc-line" }, itemIcon(id),
+      el("div", { class: "grow" }, el("b", {}, itemName(id)), !on && hub.count(id) > 1 && ` ×${hub.count(id)}`, on && el("span", { class: "worn" }, t("gear.now")),
+        el("div", {}, accText(id), cost && next && el("span", { class: "dim" }, `　→ ${accText(next)}`), off && el("span", { class: "dim" }, `　${t("acc.displace", { name: itemName(off) })}`)),
+        cost && el("div", { class: "costs small" }, el("span", { class: hub.save.credits < cost.credits ? "short" : "" }, `${cost.credits}C`),
+          ...Object.entries(cost.items).map(([k, n]) => el("span", { class: hub.count(k) < n ? "short" : "" }, itemIcon(k), `${itemName(k)} ${hub.count(k)}/${n}`)))),
+      up, go);
+  };
+  return [...hub.worn().map((id) => line(id, true)), ...Object.keys(ITEMS).filter((id) => hub.isAccessory(id) && hub.count(id) > 0).map((id) => line(id, false))];
 }

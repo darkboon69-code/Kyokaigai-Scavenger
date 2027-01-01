@@ -339,6 +339,54 @@ test("キットがなければ設営できない。倒れても、預けた品�
   expect(await state(page)).toMatchObject({ mode: "hub", stored: {}, skills: ["slide"], camps: { r1_safe_a: { items: ["rel_watch"] } } });
 });
 
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`手袋を買って着け、強化すると早く拾える。簡易拠点でも替えられる（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => { d.credits = 1700; d.storage.stacks = { itm_cloth: 2, itm_screws: 2, acc_ring: 1 }; });
+    await page.locator("#btn-start").click();
+    await expect(page.locator("#btn-wear")).toContainText("▲"); // 印が付いても、下のボタンは重ならず収まる
+    const [title, go] = [await page.locator("#btn-title").boundingBox(), await page.locator("#btn-go").boundingBox()];
+    expect((title?.x ?? 0) + (title?.width ?? 0)).toBeLessThan(go?.x ?? 0);
+    await expect(page.locator("#btn-go")).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#btn-shop").click();
+    await page.locator("#tab-buy").click();
+    await page.locator("#buy-acc_gloves").click();
+    await page.locator("#tab-gear").click();
+    await page.locator("#buy-slot").click();
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-wear").click();
+    await expect(page.locator("#btn-wear-acc_gloves")).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#btn-wear-acc_gloves").click();
+    await page.locator("#btn-enhance-on-acc_gloves").click();
+    await page.locator("#btn-wear-acc_ring").click();
+    await page.locator("#btn-back").click();
+    await depart(page);
+    const kept = { credits: 150, accessories: ["acc_gloves_1", "acc_ring", null], accessorySlots: 2, pickSec: 1.8, stored: {} };
+    expect(await state(page)).toMatchObject(kept);
+    await page.reload(); // 出撃中に閉じても、着けたまま
+    await start(page);
+    expect(await state(page)).toMatchObject(kept);
+
+    await seed(page, (d) => {
+      d.equipment.accessories = ["acc_gloves_2", null, null]; d.world.camps.r1_safe_a = { slots: 8, items: [] };
+      d.run = { ...atCamp(688, ["acc_plate"])!, rooms: { r1_office: { dead: [], drops: [{ item: "rel_camera", x: 900, y: 384 }] } } };
+    });
+    await start(page);
+    await page.keyboard.press("e");
+    await page.locator("#camp-gear").click();
+    await page.locator("#btn-wear-acc_plate").click();
+    await page.locator("#btn-wear-acc_gloves_2").click();
+    await page.locator("#btn-camp-close").click();
+    expect(await state(page)).toMatchObject({ accessories: ["acc_gloves_2", null, null], bag: ["acc_plate"], pickSec: 1.2 });
+    await page.keyboard.down("d");
+    await expect.poll(async () => (await state(page)).near, { timeout: 10_000, intervals: [30] }).toBe("rel_camera");
+    await page.keyboard.up("d");
+    await page.keyboard.down("e");
+    await expect.poll(async () => (await state(page)).bag.length, { timeout: 10_000 }).toBe(2);
+    await page.keyboard.up("e");
+  });
+}
+
 const run = (room: string, x: number, y = 384, more: Partial<NonNullable<SaveData["run"]>> = {}): SaveData["run"] => ({ ...atCamp(x, [], 100)!, room, y, ...more });
 
 test("隣の部屋へ歩いて移り、倒した敵と置いた品は、戻っても開き直しても変わらない", async ({ page }) => {
@@ -559,7 +607,7 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     });
     await page.locator("#btn-start").click();
     const seen = async (...ids: string[]): Promise<void> => { for (const id of ids) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 }); };
-    await seen("hub-fac_bed", "hub-fac_bench", "hub-fac_pc", "hub-fac_locker", "hub-fac_stove", "hub-fac_lab", "btn-shop", "btn-store", "btn-go", "btn-title");
+    await seen("hub-fac_bed", "hub-fac_bench", "hub-fac_pc", "hub-fac_locker", "hub-fac_stove", "hub-fac_lab", "btn-shop", "btn-wear", "btn-store", "btn-go", "btn-title");
     for (const id of ["fac_bed", "fac_bench", "fac_pc", "fac_locker", "fac_stove", "fac_lab"]) {
       await page.locator(`#hub-${id}`).click(); // 札どうしが重なっていると、別の画面が開く
       await seen("btn-upgrade", "btn-back");

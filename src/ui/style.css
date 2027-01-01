@@ -134,7 +134,7 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .short { color: #ffab93; }
 .sub { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
 .hub-scroll > p { margin: 0 0 2px; }
-@media (max-width: 700px) { .sis { width: 104px; } .hub-bar button { padding-inline: 12px; font-size: 14px; } }
+@media (max-width: 700px) { .sis { width: 104px; } .hub-bar button { padding-inline: 11px; font-size: 14px; white-space: nowrap; } .hub-bar .main { padding-inline: 20px; } }
 .slots.many { grid-template-columns: repeat(6, 50px); }
 .slots.many .slot { width: 50px; height: 50px; }
 .slots.many .slot .icon { width: 42px; height: 42px; }
@@ -167,6 +167,11 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .volume b { width: 4em; }
 .volume input { flex: 1; height: 40px; accent-color: var(--lamp); touch-action: pan-x; }
 .volume .num { width: 2.4em; text-align: right; font-variant-numeric: tabular-nums; }
+
+.worn { margin-left: 8px; padding: 0 7px; border: 1px solid var(--lamp); border-radius: 4px; color: var(--lamp); font-size: 12px; }
+.acc-line { line-height: 1.45; }
+.acc-line button { flex: none; }
+@media (max-width: 700px) { .acc-line button { padding-inline: 10px; font-size: 14px; } .acc-line .costs { gap: 2px 8px; font-size: 12px; } }
 
 /* 解析と料理 */
 .told { display: flex; align-items: center; gap: 14px; min-height: 56px; }

@@ -1,11 +1,20 @@
 import type { Drop } from "../core/sim/loot";
 import type { World } from "../core/sim/world";
 import { button, byId, el } from "./dom";
-import { ITEMS, itemIcon } from "./icons";
+import { accBase, accEffect, accLevel } from "../core/accessory";
+import { ACC, ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
 
-export const itemName = (id: string): string => (ITEMS[id] ? t(`item.${id}` as TextKey) : t("bag.unknown"));
+export const itemName = (id: string): string => (ITEMS[id] ? `${t(`item.${accBase(id)}` as TextKey)}${accLevel(id) ? ` +${accLevel(id)}` : ""}` : t("bag.unknown"));
+/** アクセサリーの効き目。ほかの品なら空 */
+export function accText(id: string): string {
+  const e = accEffect(ACC, id);
+  if (!e) return "";
+  // 防御は、受けるダメージが減る割合にして見せる
+  const n = e.stat === "pick" ? e.value.toFixed(1) : e.stat === "hp" ? e.value : Math.round((e.stat === "guard" ? e.value / (100 + e.value) : e.value) * 100);
+  return t(`acc.${e.stat}`, { n });
+}
 export const isAmmo = (id: string): boolean => ITEMS[id]?.kind === "ammo";
 export const itemValue = (id: string): number => ITEMS[id]?.value ?? 0;
 export const totalValue = (bag: string[]): number => bag.reduce((n, id) => n + itemValue(id), 0);
@@ -25,6 +34,7 @@ export class BagScreen {
         el("b", { id: "bag-name" }, itemName(id)),
         el("div", { class: "dim" }, d ? t(`kind.${d.kind}` as TextKey) : ""),
         el("div", {}, t("bag.value", { value: itemValue(id) })),
+        accText(id) && el("div", { class: "msg0" }, accText(id)),
         heal > 0 && el("div", {}, t("bag.heal", { n: heal }))));
   }
 

@@ -2,7 +2,7 @@ import type { Economy, GunDef } from "./hub";
 import { Hub } from "./hub";
 import type { SaveData } from "./save/schema";
 import type { ItemDef } from "./sim/loot";
-import type { MeleeDef } from "./sim/world";
+import type { MeleeDef, Rounds } from "./sim/world";
 
 export const CAMP_KIT = "use_campkit";
 
@@ -20,7 +20,7 @@ export class Camp extends Hub {
   readonly slots: number;
   private readonly box: string[];
 
-  constructor(save: SaveData, id: string, readonly bag: string[], eco: Economy, items: Record<string, ItemDef>, melees: Record<string, MeleeDef>, baseAmmo: number, guns: Record<string, GunDef> = {}) {
+  constructor(save: SaveData, id: string, readonly bag: string[], eco: Economy, items: Record<string, ItemDef>, melees: Record<string, MeleeDef>, baseAmmo: Rounds, guns: Record<string, GunDef> = {}) {
     super(save, eco, items, melees, baseAmmo, guns);
     const camp = save.world.camps[id];
     if (!camp) throw new Error(`簡易拠点がありません: ${id}`);

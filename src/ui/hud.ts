@@ -20,7 +20,7 @@ function blade(): SVGSVGElement {
   return svg;
 }
 
-export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; boss: { name: string; hp: number } | null; bag: number; bagSize: number; heals: number; /** 2丁持っているとき、手の銃ともう1丁 */ guns: { now: string; next: string; ammo: number } | null; /** 拾う長押しの進み（0〜1） */ hold: number; near: Drop | null; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
+export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; boss: { name: string; hp: number } | null; bag: number; bagSize: number; heals: number; /** 2丁持っているとき、手の銃ともう1丁 */ guns: { now: string; next: string; ammo: number; rounds: number } | null; /** 拾う長押しの進み（0〜1） */ hold: number; near: Drop | null; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -153,7 +153,7 @@ export class Hud {
     if (swap) swap.textContent = t(s0.melee ? "pad.toGun" : "pad.toMelee");
     for (const [id, node] of this.nodes) node.classList.toggle("on", this.pad.isHeld(id));
     this.guns.hidden = !s0.guns;
-    if (s0.guns) this.guns.textContent = t("hud.guns", s0.guns);
+    if (s0.guns) this.guns.textContent = t("hud.guns", { ...s0.guns, reserve: s0.guns.rounds - s0.guns.ammo });
     this.base.style.setProperty("--hold", `${s0.guns ? Math.round(Math.min(1, this.pad.flatRate) * 100) : 0}%`);
     const s = this.pad.stick();
     this.base.hidden = this.knob.hidden = !s.active;

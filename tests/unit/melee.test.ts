@@ -14,7 +14,7 @@ const DOG = "EN-R1-01";
 const FLAT = [...Array.from({ length: 12 }, () => ".".repeat(50)), "#".repeat(50)];
 const dps = (m: MeleeDef): number => (tuning.power * m.ratio) / m.sec;
 
-function make(id: string, enemies: [string, number, number][] = [], at: { ammo?: number; reserve?: number } = {}, solid = FLAT): World {
+function make(id: string, enemies: [string, number, number][] = [], at: { ammo?: number; rounds?: Record<string, number> } = {}, solid = FLAT): World {
   const map = new TileMap({ id: "t", name: "t", spawn: [20, 12], solid, enemies: enemies.map(([e, x, y]) => ({ id: e, at: [x, y] })) });
   const w = new World(map, { ...tuning, melee: melees[id] as MeleeDef }, defs, { x: 656, y: 384, ...at });
   for (const e of w.enemies) e.def = { ...e.def, sight: 0, walk: 0, speed: 0, near: 0, hp: 1e6 };
@@ -28,10 +28,10 @@ const run = (w: World, frames: number, input: Partial<InputFrame> = {}): void =>
 
 describe("弾薬", () => {
   it("撃った数だけ減り、撃ち切ると装填できない", () => {
-    const w = make("mel_pipe", [], { ammo: 12, reserve: 5 });
+    const w = make("mel_pipe", [], { ammo: 12, rounds: { hg: 17 } });
     delete (w.tune as { melee?: MeleeDef }).melee;
     run(w, 900, { fire: true });
-    expect([w.shots, w.player.ammo, w.player.reserve, w.player.reloadTime]).toEqual([17, 0, 0, 0]);
+    expect([w.shots, w.player.ammo, w.reserve, w.player.reloadTime]).toEqual([17, 0, 0, 0]);
   });
   it("途中で装填しても、総数は変わらない", () => {
     const w = make("mel_pipe");
@@ -44,7 +44,7 @@ describe("弾薬", () => {
     expect([w.player.ammo, w.rounds]).toEqual([12, left]);
   });
   it("弾が尽きて撃とうとすると、近接に持ち替わる", () => {
-    const w = make("mel_pipe", [], { ammo: 1, reserve: 0 });
+    const w = make("mel_pipe", [], { ammo: 1, rounds: { hg: 1 } });
     run(w, 60, { fire: true });
     expect([w.player.mode, w.events.map((e) => e.type)]).toEqual(["melee", ["empty"]]);
     expect(w.player.swing).toBeGreaterThan(0);

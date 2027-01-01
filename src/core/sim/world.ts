@@ -31,8 +31,8 @@ export interface PlayerTuning {
   power: number; weakRate: number; magazine: number; reloadSec: number;
   /** 銃の絵と、装備の番号 */
   gunArt?: string; gunKey?: string;
-  /** 1回の発射で出る弾の数、広がる角度の幅（度）、1発分に使う弾の数 */
-  pellets?: number; spread?: number; shell?: number;
+  /** 1回の発射で出る弾の数、広がる角度の幅（度） */
+  pellets?: number; spread?: number;
   /** 銃口から staggerRange までの間に当たった1粒がためるよろめき（1でよろめく） */
   stagger?: number; staggerRange?: number;
   /** 装填の動きと、発射の音 */
@@ -40,13 +40,18 @@ export interface PlayerTuning {
   /** 近接武器と炎上の元になる威力。銃を替えても変わらない。なければ power */
   basePower?: number;
   bagSize: number; /** リュックの段階。見た目に使う */ bagLevel?: number; pickReach: number; /** 品を拾うのに、ボタンを押し続ける時間 */ pickSec: number;
-  /** 持てる弾の上限。装填済みの分も数える */
-  ammoMax: number;
+  /** 使う弾の種類（economy.json の ammo の見出し） */
+  cal: string;
+  /** 弾の種類ごとの、持てる上限。装填済みの分も数える */
+  ammoMax: Rounds;
   /** 武器の特性：弾が突き抜ける敵の数、燃える強さ（攻撃力に対する1秒あたりの割合）、敵が品を落とす率の上乗せ */
   pierce?: number; burn?: number; dropRate?: number;
   /** 持っている近接武器。なければ切り替えられない */
   melee?: MeleeDef;
 }
+
+/** 弾の種類ごとの数。ない種類は0 */
+export type Rounds = Record<string, number>;
 
 /** 近接武器の性能。時間の割合 from〜to の間だけ当たる */
 export interface MeleeDef {
@@ -87,7 +92,7 @@ export interface InputFrame {
 }
 
 /** 前回の続き。無いものは初期値から始める */
-export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; reserve?: number; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[]; blueprints?: string[];
+export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; /** 弾の種類ごとの総数。装填済みの分も含む */ rounds?: Rounds; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[]; blueprints?: string[];
   /** この部屋でもう倒した敵の番号 */
   dead?: number[];
   /** 倒したことのあるボス */
@@ -132,7 +137,7 @@ export interface Player extends Box {
   /** 空中でもう跳んだか。噴射の見た目の残り時間 */
   boosted: boolean; jetTime: number;
   /** 装填済みの弾と、残りの弾 */
-  ammo: number; reserve: number; reloadTime: number;
+  ammo: number; reloadTime: number;
   mode: "gun" | "melee";
   /** 振っている残り時間 */
   swing: number;
@@ -213,6 +218,8 @@ export class World {
   private readonly struck = new Set<Enemy>();
   /** もう1丁の銃。持ち替えると、手の銃と入れ替わる */
   other: { tune: PlayerTuning; ammo: number } | null = null;
+  /** 装填していない弾。銃の種類ごとに分かれ、同じ種類の銃なら分け合う */
+  private stock: Rounds = {};
   /** 手を伸ばしている品 */
   private reaching: Drop | null = null;
   /** 拾えないと知らせたので、いちど離すまで何もしない */
@@ -248,17 +255,16 @@ export class World {
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
       dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0, boosted: false, jetTime: 0,
       runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickHold: 0, pickTime: 0, picked: null,
-      hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reserve: tune.ammoMax - tune.magazine * (tune.shell ?? 1), reloadTime: 0, mode: "gun", swing: 0,
+      hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reloadTime: 0, mode: "gun", swing: 0,
     };
     if (!this.canStand()) this.slide(1, 0); // 狭い所で中断したら、滑っている途中から続ける
     if (at?.hp && at.hp > 0) this.player.hp = Math.min(tune.hpMax, at.hp);
     if (at?.ammo !== undefined) this.player.ammo = Math.max(0, Math.min(tune.magazine, at.ammo));
-    if (at?.reserve !== undefined) this.player.reserve = Math.max(0, at.reserve);
     if (at?.second) {
       const { tune: second, ammo = second.magazine } = at.second;
       this.other = { tune: { ...second }, ammo: Math.max(0, Math.min(second.magazine, ammo)) };
-      if (at.reserve === undefined) this.setRounds(tune.ammoMax);
     }
+    this.setRounds(at?.rounds ?? tune.ammoMax);
     if (at?.carry) Object.assign(this.player, at.carry);
     this.bag.push(...at?.bag ?? []);
     if (at?.drops) this.drops.push(...at.drops.map((d) => makeDrop(d.item, d.x, d.y)));
@@ -266,11 +272,18 @@ export class World {
     this.spawnEnemies();
   }
 
+  /** 持っていない銃の弾は、手の銃の弾に替えて落とす */
+  private usable(id: string): string {
+    const items = this.loot?.items ?? {}, cal = items[id]?.cal;
+    if (!cal || [this.tune.cal, this.other?.tune.cal].includes(cal)) return id;
+    return Object.keys(items).find((k) => items[k]?.cal === this.tune.cal) ?? id;
+  }
+
   private scatter(table: string, x: number, y: number, vy = 0): void {
     if (!this.loot) return;
     const t = this.loot.tables[table];
     if (!t) throw new Error(`抽選表がありません: ${table}`);
-    this.drops.push(makeDrop(rollTable(t, this.loot.rng), x, y, vy));
+    this.drops.push(makeDrop(this.usable(rollTable(t, this.loot.rng)), x, y, vy));
   }
 
   private spawnEnemies(): void {
@@ -534,30 +547,38 @@ export class World {
     else p.aim = approach(p.aim, want, (k.aimMaxDeg / k.aimReturnSec) * dt);
   }
 
-  /** 持っている弾の総数 */
-  get rounds(): number {
-    return this.player.ammo * this.shell + this.player.reserve + (this.other ? this.other.ammo * (this.other.tune.shell ?? 1) : 0);
+  /** 持っている弾の総数を種類ごとに。装填済みの分も含む */
+  get ammo(): Rounds {
+    const all = { ...this.stock };
+    for (const [cal, n] of [[this.tune.cal, this.player.ammo], [this.other?.tune.cal ?? this.tune.cal, this.other?.ammo ?? 0]] as const) all[cal] = (all[cal] ?? 0) + n;
+    return all;
   }
 
-  /** 1発分に使う弾の数 */
-  get shell(): number {
-    return this.tune.shell ?? 1;
+  /** 手の銃で使える弾の総数。同じ種類の銃がもう1丁あれば、その装填分も含む */
+  get rounds(): number {
+    return this.ammo[this.tune.cal] ?? 0;
+  }
+
+  /** 手の銃に込められる、残りの弾 */
+  get reserve(): number {
+    return this.stock[this.tune.cal] ?? 0;
   }
 
   /** 弾の総数を合わせる。簡易拠点で買ったり作ったりした弾は、残りの弾に加わる */
-  setRounds(total: number): void {
-    const p = this.player;
-    p.ammo = Math.min(p.ammo, Math.floor(total / this.shell));
-    p.reserve = total - p.ammo * this.shell;
-    if (!this.other) return;
-    const shell = this.other.tune.shell ?? 1;
-    this.other.ammo = Math.min(this.other.ammo, Math.floor(p.reserve / shell));
-    p.reserve -= this.other.ammo * shell;
+  setRounds(total: Rounds): void {
+    this.stock = { ...total };
+    const load = (cal: string, n: number): number => {
+      const have = this.stock[cal] ?? 0, put = Math.min(n, have);
+      this.stock[cal] = have - put;
+      return put;
+    };
+    this.player.ammo = load(this.tune.cal, this.player.ammo);
+    if (this.other) this.other.ammo = load(this.other.tune.cal, this.other.ammo);
   }
 
   /** 簡易拠点で銃を替えたとき。持っていた銃の弾はそのまま、新しい銃は装填済みにする */
   regun(tune: PlayerTuning, second: PlayerTuning | null = null): void {
-    const p = this.player, total = this.rounds, id = (k: PlayerTuning): string => k.gunKey ?? k.gunArt ?? "";
+    const p = this.player, total = this.ammo, id = (k: PlayerTuning): string => k.gunKey ?? k.gunArt ?? "";
     const loaded = new Map([[id(this.tune), p.ammo]]);
     if (this.other) loaded.set(id(this.other.tune), this.other.ammo);
     const left = (k: PlayerTuning): number => Math.min(loaded.get(id(k)) ?? k.magazine, k.magazine);
@@ -593,8 +614,8 @@ export class World {
   private updateMode(input: InputFrame): void {
     const p = this.player;
     if (p.swing > 0 || !this.alive) return;
-    const empty = p.mode === "gun" && input.fire && p.ammo * this.shell + p.reserve < this.shell;
-    const spare = !!this.other && this.other.ammo * (this.other.tune.shell ?? 1) + p.reserve >= (this.other.tune.shell ?? 1);
+    const empty = p.mode === "gun" && input.fire && this.rounds <= 0;
+    const spare = !!this.other && this.other.ammo + (this.stock[this.other.tune.cal] ?? 0) > 0;
     if (this.other && ((input.swapGun && !this.dodging) || (empty && !input.swap && spare))) {
       this.cue(empty ? "dry" : "swap");
       this.drawOther();
@@ -741,7 +762,7 @@ export class World {
     this.reaching = d;
     // 待たせてから断らないよう、持てないと分かっている品はすぐに知らせる。入れ替えの画面は、ボタンのときだけ開く
     const rounds = this.roundsOf(d.item);
-    if (rounds ? this.rounds >= this.tune.ammoMax : !input.useHeld && this.bag.length >= this.tune.bagSize) {
+    if (rounds ? this.roomFor(d.item) <= 0 : !input.useHeld && this.bag.length >= this.tune.bagSize) {
       this.events.push({ type: rounds ? "ammoMax" : "noRoom", item: d.item });
       this.spent = true;
       return;
@@ -758,10 +779,10 @@ export class World {
   private pick(d: Drop): void {
     const rounds = this.roundsOf(d.item);
     if (rounds) { // 弾は荷物の枠を使わず、持てる分だけ手持ちに足す
-      const room = this.tune.ammoMax - this.rounds;
+      const room = this.roomFor(d.item), cal = this.calOf(d.item);
       if (room <= 0) this.events.push({ type: "ammoMax", item: d.item });
       else {
-        this.player.reserve += Math.min(room, rounds);
+        this.stock[cal] = (this.stock[cal] ?? 0) + Math.min(room, rounds);
         this.take(d);
       }
       return;
@@ -777,6 +798,16 @@ export class World {
 
   private roundsOf(id: string): number {
     return this.loot?.items[id]?.rounds ?? 0;
+  }
+
+  private calOf(id: string): string {
+    return this.loot?.items[id]?.cal ?? this.tune.cal;
+  }
+
+  /** その弾を、あと何発持てるか */
+  private roomFor(id: string): number {
+    const cal = this.calOf(id);
+    return (this.tune.ammoMax[cal] ?? 0) - (this.ammo[cal] ?? 0);
   }
 
   private take(d: Drop): void {
@@ -835,10 +866,10 @@ export class World {
       p.reloadTime -= dt;
       if (p.reloadTime > 1e-9) return;
       p.reloadTime = 0;
-      const n = Math.min(k.magazine - p.ammo, Math.floor(p.reserve / this.shell));
+      const n = Math.min(k.magazine - p.ammo, this.reserve);
       p.ammo += n;
-      p.reserve -= n * this.shell;
-    } else if (this.alive && p.mode === "gun" && p.reserve >= this.shell && (p.ammo <= 0 || (input.reload && p.ammo < k.magazine))) p.reloadTime = k.reloadSec;
+      this.stock[k.cal] = this.reserve - n;
+    } else if (this.alive && p.mode === "gun" && this.reserve > 0 && (p.ammo <= 0 || (input.reload && p.ammo < k.magazine))) p.reloadTime = k.reloadSec;
   }
 
   /** 線分に最初に当たる敵へ傷を与える。弱点は体の内側にあるので、通り道が弱点を通れば弱点とみなす。 */

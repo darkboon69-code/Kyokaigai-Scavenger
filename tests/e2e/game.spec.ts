@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: number; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
+interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -237,7 +237,7 @@ test("所持金ゼロの家賃の日でも、無料の食事で出撃できる",
 });
 
 test("弾は減ったまま残り、店と作業台で補充できる。弾帯で上限が増える", async ({ page }) => {
-  await seed(page, (d) => { d.ammo = 14; d.credits = 1000; d.storage.stacks = { itm_can: 1, itm_lighter: 1 }; });
+  await seed(page, (d) => { d.ammo = { hg: 14, sg: 0 }; d.credits = 1000; d.storage.stacks = { itm_can: 1, itm_lighter: 1 }; });
   await start(page);
   expect(await state(page)).toMatchObject({ ammo: 12, reserve: 2 });
   await page.keyboard.down("j");
@@ -248,23 +248,23 @@ test("弾は減ったまま残り、店と作業台で補充できる。弾帯�
   await expect(page.locator("#btn-resume")).toBeVisible();
   await page.reload(); // 開き直しても、弾は戻らない
   await start(page);
-  expect(await state(page)).toMatchObject({ ammo: 0, reserve: 0, rounds: 0 });
+  expect(await state(page)).toMatchObject({ ammo: 0, reserve: 0, rounds: { hg: 0 } });
 
-  await seed(page, (d) => { d.ammo = 0; d.credits = 1000; d.storage.stacks = { itm_can: 1, itm_lighter: 1 }; });
+  await seed(page, (d) => { d.ammo = { hg: 0, sg: 0 }; d.credits = 1000; d.storage.stacks = { itm_can: 1, itm_lighter: 1 }; });
   await page.locator("#btn-start").click();
   await page.locator("#hub-fac_bench").click();
-  await page.locator("#btn-craft-ammo").click();
-  expect(await state(page)).toMatchObject({ rounds: 20, stored: {} });
+  await page.locator("#btn-craft-ammo-hg").click();
+  expect(await state(page)).toMatchObject({ rounds: { hg: 20 }, stored: {} });
   await page.locator("#btn-back").click();
   await page.locator("#btn-shop").click();
   await page.locator("#tab-gear").click();
   await page.locator("#buy-pouch").click();
   await page.locator("#gear-mel_knife").click();
   await page.locator("#tab-buy").click();
-  await page.locator("#buy-ammo").click();
-  await expect(page.locator("#ammo-have")).toHaveText("30/75発");
-  await page.locator("#buy-ammo-max").click();
-  expect(await state(page)).toMatchObject({ rounds: 75, credits: 1000 - 250 - 180 - 20 - 90, melee: "mel_knife" });
+  await page.locator("#buy-ammo-hg").click();
+  await expect(page.locator("#ammo-have-hg")).toHaveText("30/75発");
+  await page.locator("#buy-ammo-max-hg").click();
+  expect(await state(page)).toMatchObject({ rounds: { hg: 75 }, credits: 1000 - 250 - 180 - 20 - 90, melee: "mel_knife" });
   await page.locator("#btn-back").click();
   await depart(page);
   expect(await state(page)).toMatchObject({ ammo: 12, reserve: 63 });
@@ -279,7 +279,7 @@ test("近接に切り替えて、弾を使わずに敵を倒せる", async ({ pa
   await expect(page.locator("#pad-fire")).toHaveClass(/melee/);
   await page.keyboard.down("j");
   await expect.poll(async () => (await state(page)).kills, { timeout: 25_000 }).toBeGreaterThan(0);
-  expect(await state(page)).toMatchObject({ rounds: 50, shots: 0, weapon: "melee" });
+  expect(await state(page)).toMatchObject({ rounds: { hg: 50 }, shots: 0, weapon: "melee" });
 });
 
 const atCamp = (x: number, bag: string[], hp = 40): SaveData["run"] => ({ room: "r1_office", x, y: 384, hp, ammo: 5, ammo2: 0, bag, rooms: {}, hungry: false, thirsty: false, meal: "", rested: false });
@@ -288,7 +288,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
   test(`簡易拠点を設営し、休み、預け、弾をそろえる（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await seed(page, (d) => {
-      d.ammo = 10; d.credits = 500; d.melees = ["mel_pipe", "mel_knife"];
+      d.ammo = { hg: 10, sg: 0 }; d.credits = 500; d.melees = ["mel_pipe", "mel_knife"];
       d.run = atCamp(688, ["itm_can", "itm_lighter", "rel_camera", "use_campkit", ...Array.from({ length: 8 }, () => "itm_cloth")]);
     });
     const seen = async (...ids: string[]): Promise<void> => { for (const id of ids) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 }); };
@@ -304,13 +304,13 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await page.locator("#cbag-2").click();
     await expect(page.locator("#camp-note")).toHaveText("フィルムカメラを預けた");
     await page.locator("#camp-ammo").click();
-    await seen("buy-ammo", "buy-ammo-max", "btn-craft-ammo");
-    await page.locator("#btn-craft-ammo").click();
-    await page.locator("#buy-ammo").click();
+    await seen("buy-ammo-hg", "buy-ammo-max-hg", "btn-craft-ammo-hg");
+    await page.locator("#btn-craft-ammo-hg").click();
+    await page.locator("#buy-ammo-hg").click();
     await page.locator("#camp-gear").click();
     await page.locator("#gear-mel_knife").click();
     await page.locator("#btn-camp-close").click();
-    const after = { mode: "play", hp: 100, ammo: 5, reserve: 35, rounds: 40, credits: 480, melee: "mel_knife", bag: Array.from({ length: 8 }, () => "itm_cloth"), camps: { r1_safe_a: { slots: 8, items: ["rel_camera"] } } };
+    const after = { mode: "play", hp: 100, ammo: 5, reserve: 35, rounds: { hg: 40 }, credits: 480, melee: "mel_knife", bag: Array.from({ length: 8 }, () => "itm_cloth"), camps: { r1_safe_a: { slots: 8, items: ["rel_camera"] } } };
     expect(await state(page)).toMatchObject(after);
     await page.reload(); // 閉じて開き直しても、二重に休めず、品も弾も変わらない
     await start(page);
@@ -520,11 +520,11 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await page.setViewportSize({ width, height });
     await seed(page, (d) => {
       d.gear.g3 = { def: "wpn_sg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null };
-      d.equipment.weapon2 = "g3"; d.run = { ...run("r1_start", 500)!, ammo: 12, ammo2: 3 };
+      d.equipment.weapon2 = "g3"; d.ammo = { hg: 50, sg: 15 }; d.run = { ...run("r1_start", 500)!, ammo: 12, ammo2: 3 };
     });
     await start(page);
-    expect(await state(page)).toMatchObject({ gunArt: "W-HG-1", gun2: "W-SG-1", ammo: 12, ammo2: 3, reserve: 29 });
-    await expect(page.locator("#hud-guns")).toHaveText("廃材拳銃 ⇄ 水道管散弾銃 3");
+    expect(await state(page)).toMatchObject({ gunArt: "W-HG-1", gun2: "W-SG-1", ammo: 12, ammo2: 3, reserve: 38 });
+    await expect(page.locator("#hud-guns")).toHaveText("廃材拳銃 ⇄ 水道管散弾銃 3/12");
     await touch(page, "pointerdown", 1, 150, 200); // 倒した指では替わらない
     await touch(page, "pointermove", 1, 190, 200);
     await touch(page, "pointermove", 1, 150, 200);
@@ -536,7 +536,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await expect(page.locator("#hud-toast")).toHaveText("水道管散弾銃に持ち替えた");
     await page.waitForTimeout(900); // 押し続けても、行ったり来たりしない
     await touch(page, "pointerup", 1, 150, 200);
-    const now = { gunArt: "W-SG-1", gun2: "W-HG-1", ammo: 3, ammo2: 12, reserve: 29, gun: { def: "wpn_sg_1" } };
+    const now = { gunArt: "W-SG-1", gun2: "W-HG-1", ammo: 3, ammo2: 12, reserve: 12, rounds: { hg: 50, sg: 15 }, gun: { def: "wpn_sg_1" } };
     expect(await state(page)).toMatchObject(now);
     await page.keyboard.press("Escape");
     await expect(page.locator("#btn-resume")).toBeVisible();
@@ -572,18 +572,25 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await expect(page.locator("#guns")).toContainText("廃材拳銃（2丁目）");
     await expect(page.locator("#btn-build-wpn_sg_1")).toHaveCount(0);
     expect((await state(page)).gun?.def).toBe("wpn_sg_1");
+    await expect(page.locator("#btn-craft-ammo-sg")).toHaveCount(1);
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-shop").click();
+    await page.locator("#tab-buy").click();
+    await page.locator("#buy-ammo-sg").click();
+    await expect(page.locator("#ammo-have-sg")).toHaveText("10/15発");
+    for (const id of ["buy-ammo-hg", "buy-ammo-sg", "buy-ammo-max-sg"]) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 });
     await page.locator("#btn-back").click();
     await depart(page);
     await page.keyboard.press("j");
     await expect.poll(async () => (await state(page)).shots).toBe(1);
     const now = await state(page);
-    expect([now.ammo, now.reserve, now.gunArt]).toEqual([4, 23, "W-SG-1"]); // 残りの12発は、2丁目の拳銃に入っている
-    await expect(page.locator("#pad-reload")).toHaveText("4/7");
+    expect([now.ammo, now.reserve, now.gunArt]).toEqual([4, 5, "W-SG-1"]); // 組み立てで5発もらい、5発買った
+    await expect(page.locator("#pad-reload")).toHaveText("4/5");
     await page.keyboard.press("r");
     await expect.poll(async () => (await state(page)).ammo, { timeout: 8000 }).toBe(5);
     expect((await state(page)).sound.played["shell.in"]).toBeGreaterThan(0);
     await seed(page, (d) => {
-      edit(d); d.gear.g3 = { def: "wpn_sg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null }; d.equipment.weapon = "g3";
+      edit(d); d.gear.g3 = { def: "wpn_sg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null }; d.equipment.weapon = "g3"; d.ammo = { hg: 50, sg: 15 };
       d.world.camps = { r1_safe_a: { slots: 12, items: [] } }; d.run = atCamp(688, [], 100);
     });
     await start(page);
@@ -592,7 +599,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await page.locator("#gear-wpn_hg_1").click();
     await page.locator("#btn-camp-close").click();
     const back = await state(page);
-    expect([back.gunArt, back.ammo, back.reserve]).toEqual(["W-HG-1", 12, 23]);
+    expect([back.gunArt, back.ammo, back.reserve]).toEqual(["W-HG-1", 12, 38]);
     expect([back.gun2, back.ammo2]).toEqual(["W-SG-1", 5]);
   });
 }
@@ -613,7 +620,7 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
       await seen("btn-upgrade", "btn-back");
       if (id === "fac_bench") {
         await seen("btn-weapon");
-        if (height > 340) await seen("btn-craft-ammo");
+        if (height > 340) await seen("btn-craft-ammo-hg");
       }
       await page.locator("#btn-back").click();
     }
@@ -628,7 +635,7 @@ for (const [width, height] of [[956, 353], [844, 390], [640, 360], [568, 320]] a
     await page.locator("#btn-sell-spare").click();
     expect((await state(page)).stored.use_canfood).toBe(12);
     await page.locator("#tab-buy").click();
-    await seen("buy-ammo", "buy-ammo-max", "btn-back");
+    await seen("buy-ammo-hg", "buy-ammo-max-hg", "btn-back");
     await page.locator("#tab-gear").click();
     await seen("buy-bag", "btn-back");
     await page.locator("#buy-pouch").scrollIntoViewIfNeeded();

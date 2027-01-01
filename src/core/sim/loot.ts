@@ -8,8 +8,8 @@ export interface ItemDef {
   value: number;
   /** seconds は、次に使えるまでの時間 */
   use?: { effect: "heal"; amount: number; seconds: number };
-  /** 弾の数。拾うと荷物に入らず、手持ちの弾になる */
-  rounds?: number;
+  /** 弾の種類と数。拾うと荷物に入らず、手持ちの弾になる */
+  cal?: string; rounds?: number;
   icon: { sheet: string; index: number };
 }
 

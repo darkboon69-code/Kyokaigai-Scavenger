@@ -2,7 +2,8 @@
  "spots": { "r1": 0.35, "r1_relic": 0.3 },
  "tables": {
   "ammo": {
-   "amm_rounds": 1
+   "amm_rounds": 1,
+   "amm_shells": 1
   },
   "r1": {
    "itm_can": 16,
@@ -54,7 +55,8 @@
    "itm_purse": 2
   },
   "r1_raider": {
-   "amm_rounds": 10,
+   "amm_rounds": 6,
+   "amm_shells": 4,
    "use_bandage": 4,
    "itm_lighter": 3,
    "itm_can": 3,

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import economy from "../../src/data/economy.json";
 import items from "../../src/data/items.json";
+import guns from "../../src/data/guns.json";
 import melee from "../../src/data/melee.json";
 import loot from "../../src/data/loot.json";
 import tuning from "../../src/data/player.json";
 import type { AccData } from "../../src/core/accessory";
 import { withLevels } from "../../src/core/accessory";
-import type { Economy } from "../../src/core/hub";
+import type { Economy, GunDef } from "../../src/core/hub";
 import { FACILITIES, Hub } from "../../src/core/hub";
 import { Rng } from "../../src/core/rng";
 import { newSave } from "../../src/core/save/schema";
@@ -15,7 +16,7 @@ import type { MeleeDef } from "../../src/core/sim/world";
 import { rollTable } from "../../src/core/sim/loot";
 
 const defs = withLevels(items as unknown as Record<string, ItemDef>, economy.accessories as unknown as AccData);
-const make = (edit: Partial<ReturnType<typeof newSave>> = {}): Hub => new Hub({ ...newSave(1), ...edit }, economy as unknown as Economy, defs, melee as unknown as Record<string, MeleeDef>);
+const make = (edit: Partial<ReturnType<typeof newSave>> = {}): Hub => new Hub({ ...newSave(1), ...edit }, economy as unknown as Economy, defs, melee as unknown as Record<string, MeleeDef>, tuning.ammoMax, guns as unknown as Record<string, GunDef>);
 
 describe("売買", () => {
   it("売ると品が減り、所持金が増える。持っていない品は売れない", () => {
@@ -74,17 +75,17 @@ describe("売買", () => {
 describe("弾薬と近接武器", () => {
   it("最初は50発。上限と所持金の範囲でだけ買える", () => {
     const h = make({ credits: 25 });
-    expect([h.save.ammo, h.ammoMax(), h.buyAmmo(10)]).toEqual([50, 50, 0]);
-    h.save.ammo = 5;
-    expect([h.buyAmmo(10), h.save.ammo, h.save.credits]).toEqual([10, 15, 5]);
-    expect([h.buyAmmo(10), h.save.ammo, h.save.credits]).toEqual([2, 17, 1]);
+    expect([h.save.ammo.hg, h.ammoMax("hg"), h.buyAmmo("hg", 10)]).toEqual([50, 50, 0]);
+    h.save.ammo.hg = 5;
+    expect([h.buyAmmo("hg", 10), h.save.ammo.hg, h.save.credits]).toEqual([10, 15, 5]);
+    expect([h.buyAmmo("hg", 10), h.save.ammo.hg, h.save.credits]).toEqual([2, 17, 1]);
     h.save.credits = 1000;
-    expect([h.buyAmmo(999), h.save.ammo]).toEqual([33, 50]);
+    expect([h.buyAmmo("hg", 999), h.save.ammo.hg]).toEqual([33, 50]);
   });
   it("材料から作れる。あふれるときは材料を使わない", () => {
-    const h = make({ ammo: 20 });
-    for (const [id, n] of Object.entries(economy.ammo.items)) h.add(id, n * 2);
-    expect([h.craftAmmo(), h.save.ammo, h.craftAmmo(), h.save.ammo, h.count("itm_can")]).toEqual([true, 40, false, 40, 1]);
+    const h = make({ ammo: { hg: 20 } });
+    for (const [id, n] of Object.entries(economy.ammo.hg.items)) h.add(id, n * 2);
+    expect([h.craftAmmo("hg"), h.save.ammo.hg, h.craftAmmo("hg"), h.save.ammo.hg, h.count("itm_can")]).toEqual([true, 40, false, 40, 1]);
   });
   it("リュックは5段階まで買え、持てる数と見た目の段階が増える", () => {
     const h = make({ credits: 9500 });
@@ -95,8 +96,8 @@ describe("弾薬と近接武器", () => {
   });
   it("弾帯を買うと、上限が増える", () => {
     const h = make({ credits: 10_000 });
-    const seen = [h.ammoMax()];
-    while (h.buyPouch()) seen.push(h.ammoMax());
+    const seen = [h.ammoMax("hg")];
+    while (h.buyPouch()) seen.push(h.ammoMax("hg"));
     expect(seen).toEqual([50, 75, 100, 150]);
   });
   it("近接武器は1度買えば、持ち替えは無料", () => {
@@ -105,9 +106,22 @@ describe("弾薬と近接武器", () => {
     expect([h.takeMelee("mel_pipe"), h.takeMelee("mel_knife"), h.save.credits]).toEqual([true, true, 320]);
     expect(h.tune(tuning, null).melee?.art).toBe("W-KN-1");
   });
-  it("弾を作る材料は、買うより安く済む", () => {
-    const cost = Object.entries(economy.ammo.items).reduce((n, [id, c]) => n + (defs[id]?.value ?? 0) * c, 0);
-    expect(cost).toBeLessThan(make().ammoPrice(economy.ammo.yield));
+  it.each(["hg", "sg"] as const)("%sの弾を作る材料は、買うより安く済む", (cal) => {
+    const { items: parts, yield: n } = economy.ammo[cal];
+    const cost = Object.entries(parts).reduce((sum, [id, c]) => sum + (defs[id]?.value ?? 0) * c, 0);
+    expect(cost).toBeLessThan(make().ammoPrice(cal, n));
+  });
+  it("弾は種類ごとに買い、作り、上限も別に数える。使う銃のない弾は店に並ばない", () => {
+    const h = make({ credits: 1000, ammo: { hg: 50, sg: 0 } });
+    expect(h.cals()).toEqual(["hg"]);
+    h.save.gear.g3 = { def: "wpn_sg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null };
+    expect(h.cals()).toEqual(["hg", "sg"]);
+    expect([h.buyAmmo("sg", 5), h.save.ammo, h.save.credits]).toEqual([5, { hg: 50, sg: 5 }, 970]);
+    h.add("itm_can", 2);
+    h.add("itm_screws", 2);
+    expect([h.craftAmmo("sg"), h.craftAmmo("sg"), h.save.ammo, h.count("itm_screws")]).toEqual([true, false, { hg: 50, sg: 13 }, 1]);
+    expect([h.buyAmmo("sg", 99), h.buyAmmo("hg", 10), h.save.ammo]).toEqual([2, 0, { hg: 50, sg: 15 }]);
+    expect([0, 1, 2, 3].map((n) => h.ammoMax("sg", n))).toEqual([15, 23, 30, 45]);
   });
 });
 

@@ -5,7 +5,7 @@ import { affixValue, applyAffixes, BODY_AFFIXES, roll } from "./craft";
 import { Rng } from "./rng";
 import type { Affix, GearItem, SaveData } from "./save/schema";
 import type { ItemDef } from "./sim/loot";
-import type { MeleeDef, PlayerTuning } from "./sim/world";
+import type { MeleeDef, PlayerTuning, Rounds } from "./sim/world";
 
 export interface Cost { credits: number; items: Record<string, number> }
 export type FacilityId = "fac_bench" | "fac_bed" | "fac_pc" | "fac_locker" | "fac_stove" | "fac_lab";
@@ -25,10 +25,10 @@ export interface Economy {
   /** 無線で分かる「今日高く売れる品」の倍率 */
   hotRate: number;
   shop: { item: string; price: number }[];
-  /** 弾の1箱の数と値段、作るときの数と材料 */
-  ammo: { pack: number; price: number; yield: number; items: Record<string, number> };
+  /** 弾の種類ごとの、拾う品、1箱の数と値段、作るときの数と材料 */
+  ammo: Record<string, { item: string; pack: number; price: number; yield: number; items: Record<string, number> }>;
   /** 弾帯。上の段階を買うと、前の物と入れ替わる */
-  pouches: { price: number; add: number }[];
+  pouches: { price: number; add: Rounds }[];
   bags: { price: number; add: number }[];
   /** 簡易倉庫に入る数 */
   camp: { slots: number };
@@ -50,7 +50,7 @@ export interface GunDef {
   art: string;
   blueprint?: string;
   build?: Cost;
-  tune: Pick<PlayerTuning, "power" | "fireRate" | "magazine" | "reloadSec" | "bulletRange" | "muzzleReach" | "muzzleRise"> & Partial<PlayerTuning>;
+  tune: Pick<PlayerTuning, "cal" | "power" | "fireRate" | "magazine" | "reloadSec" | "bulletRange" | "muzzleReach" | "muzzleRise"> & Partial<PlayerTuning>;
 }
 
 export const FACILITIES: FacilityId[] = ["fac_bench", "fac_bed", "fac_pc", "fac_locker", "fac_stove", "fac_lab"];
@@ -62,7 +62,7 @@ export interface Plan { lines: Line[]; rent: number; rentLent: boolean; total: n
 
 /** 拠点での売買・設備・支払い。セーブの中身を直接書き換える。 */
 export class Hub {
-  constructor(readonly save: SaveData, readonly eco: Economy, readonly items: Record<string, ItemDef>, readonly melees: Record<string, MeleeDef>, private readonly baseAmmo = 50, readonly guns: Record<string, GunDef> = {}) {}
+  constructor(readonly save: SaveData, readonly eco: Economy, readonly items: Record<string, ItemDef>, readonly melees: Record<string, MeleeDef>, private readonly baseAmmo: Rounds = {}, readonly guns: Record<string, GunDef> = {}) {}
 
   count(id: string): number {
     return this.save.storage.stacks[id] ?? 0;
@@ -145,35 +145,52 @@ export class Hub {
 
   // ---- 弾薬と近接武器（簡易拠点でも同じ処理を使う） ----
 
-  ammoMax(pouch = this.save.equipment.pouch): number {
-    return this.baseAmmo + (this.eco.pouches[pouch - 1]?.add ?? 0);
+  /** 持っている銃で使う弾の種類 */
+  cals(): string[] {
+    const used = this.owned().map(([, id]) => this.guns[id]?.tune.cal);
+    return Object.keys(this.eco.ammo).filter((cal) => used.includes(cal));
   }
 
-  get ammoRoom(): number {
-    return Math.max(0, this.ammoMax() - this.save.ammo);
+  rounds(cal: string): number {
+    return this.save.ammo[cal] ?? 0;
+  }
+
+  ammoMax(cal: string, pouch = this.save.equipment.pouch): number {
+    return (this.baseAmmo[cal] ?? 0) + (this.eco.pouches[pouch - 1]?.add[cal] ?? 0);
+  }
+
+  ammoRoom(cal: string): number {
+    return Math.max(0, this.ammoMax(cal) - this.rounds(cal));
+  }
+
+  private ammoOf(cal: string): Economy["ammo"][string] {
+    const a = this.eco.ammo[cal];
+    if (!a) throw new Error(`弾の種類がありません: ${cal}`);
+    return a;
   }
 
   /** n発の値段。端数は切り上げ */
-  ammoPrice(n: number): number {
-    return Math.ceil((n * this.eco.ammo.price) / this.eco.ammo.pack);
+  ammoPrice(cal: string, n: number): number {
+    const { price, pack } = this.ammoOf(cal);
+    return Math.ceil((n * price) / pack);
   }
 
   /** 上限と所持金の範囲で買い、買えた数を返す */
-  buyAmmo(want: number): number {
-    const { price, pack } = this.eco.ammo;
-    const n = Math.min(want, this.ammoRoom, Math.floor((this.save.credits * pack) / price));
+  buyAmmo(cal: string, want: number): number {
+    const { price, pack } = this.ammoOf(cal);
+    const n = Math.min(want, this.ammoRoom(cal), Math.floor((this.save.credits * pack) / price));
     if (n <= 0) return 0;
-    this.save.credits -= this.ammoPrice(n);
-    this.save.ammo += n;
+    this.save.credits -= this.ammoPrice(cal, n);
+    this.save.ammo[cal] = this.rounds(cal) + n;
     return n;
   }
 
   /** 作った弾があふれるときは作らない */
-  craftAmmo(): boolean {
-    const { items, yield: n } = this.eco.ammo;
-    if (this.ammoRoom < n || !this.affordable({ credits: 0, items })) return false;
+  craftAmmo(cal: string): boolean {
+    const { items, yield: n } = this.ammoOf(cal);
+    if (this.ammoRoom(cal) < n || !this.affordable({ credits: 0, items })) return false;
     this.spend({ credits: 0, items });
-    this.save.ammo += n;
+    this.save.ammo[cal] = this.rounds(cal) + n;
     return true;
   }
 
@@ -339,6 +356,9 @@ export class Hub {
     let n = 1;
     while (`g${n}` in this.save.gear) n++;
     this.save.gear[`g${n}`] = { def: id, level: 0, rarity: 0, affixes: [], pity: 0, pending: null };
+    // 組み上がったらすぐ撃てるよう、1回の装填分の弾を付ける
+    const { cal, magazine } = (this.guns[id] as GunDef).tune;
+    this.save.ammo[cal] = this.rounds(cal) + Math.min(magazine, this.ammoRoom(cal));
     return this.takeGun(`g${n}`);
   }
 
@@ -560,7 +580,7 @@ export class Hub {
       staminaMax: Math.round((base.staminaMax + (meal.stamina ?? 0)) * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
       bagSize: this.bagSize(base.bagSize),
       bagLevel: this.save.equipment.bag,
-      ammoMax: this.ammoMax(),
+      ammoMax: Object.fromEntries(Object.keys(this.eco.ammo).map((cal) => [cal, this.ammoMax(cal)])),
       ...(this.melees[this.save.equipment.melee] ? { melee: this.melees[this.save.equipment.melee] } : {}),
     };
   }

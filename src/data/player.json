@@ -46,5 +46,6 @@
   "pickSec": 3,
   "magazine": 12,
   "reloadSec": 1.2,
-  "ammoMax": 50
+  "cal": "hg",
+  "ammoMax": { "hg": 50, "sg": 15 }
 }

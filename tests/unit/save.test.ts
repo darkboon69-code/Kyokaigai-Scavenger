@@ -48,14 +48,14 @@ describe("セーブの形式", () => {
     expect(r.ok && r.data.storage.stacks.itm_future).toBe(3);
   });
   it("1版の中断データは、出撃を終えて拠点に戻す", () => {
-    const data = { ...newSave(1), run: { room: "a", x: 1, y: 2 } };
+    const data = { ...newSave(1), ammo: 50, run: { room: "a", x: 1, y: 2 } };
     const env = { format: "kyokaigai-save", version: 1, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));
     expect(r.ok && r.data.run).toBeNull();
   });
   it("6版で出撃中だった荷物は、失わずに倉庫へ入れる", () => {
     const base = newSave(1);
-    const data = { ...base, storage: { ...base.storage, stacks: { itm_can: 1 } }, run: { room: "test_p0", x: 1, y: 2, hp: 50, ammo: 3, ammo2: 0, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false, meal: "", rested: false } };
+    const data = { ...base, ammo: 50, storage: { ...base.storage, stacks: { itm_can: 1 } }, run: { room: "test_p0", x: 1, y: 2, hp: 50, ammo: 3, ammo2: 0, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false, meal: "", rested: false } };
     const env = { format: "kyokaigai-save", version: 6, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));
     expect(r.ok && [r.data.run, r.data.storage.stacks]).toEqual([null, { itm_can: 2, itm_copper: 1 }]);
@@ -70,15 +70,24 @@ describe("セーブの形式", () => {
   });
   it("9版のデータは、設備が増えても遊んだ分が残る", () => {
     const { meal: _m, lab: _l, ...old } = newSave(1), { fac_stove: _s, fac_lab: _a, ...facilities } = { ...old.facilities, fac_stove: 0, fac_lab: 0, fac_bed: 2 };
-    const data = { ...old, facilities, credits: 777, run: { room: "r1_start", x: 1, y: 2, hp: 50, ammo: 3, ammo2: 0, bag: ["itm_can"], rooms: {}, hungry: true, thirsty: false, rested: false } };
+    const data = { ...old, ammo: 50, facilities, credits: 777, run: { room: "r1_start", x: 1, y: 2, hp: 50, ammo: 3, ammo2: 0, bag: ["itm_can"], rooms: {}, hungry: true, thirsty: false, rested: false } };
     const r = decode(JSON.stringify({ format: "kyokaigai-save", version: 9, ...meta, checksum: checksum(JSON.stringify(data)), data }));
     expect(r.ok && [r.data.credits, r.data.facilities.fac_bed, r.data.facilities.fac_lab, r.data.run?.bag, r.data.run?.meal]).toEqual([777, 2, 0, ["itm_can"], ""]);
+  });
+  it("10版の共通の弾は拳銃弾になり、散弾銃を持っていれば散弾も付く", () => {
+    const sg = { def: "wpn_sg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null };
+    const up = (gear: object): unknown => {
+      const base = newSave(1), data = { ...base, ammo: 120, gear: { ...base.gear, ...gear } };
+      const r = decode(JSON.stringify({ format: "kyokaigai-save", version: 10, ...meta, checksum: checksum(JSON.stringify(data)), data }));
+      return r.ok && r.data.ammo;
+    };
+    expect([up({}), up({ g3: sg })]).toEqual([{ hg: 120, sg: 0 }, { hg: 120, sg: 15 }]);
   });
   it("8版のデータは、組み立ててあった銃を2丁目に入れる", () => {
     const base = newSave(1), { weapon2: _w, ...equipment } = base.equipment;
     const gun = { def: "wpn_sg_1", level: 1, rarity: 0, affixes: [], pity: 0, pending: null };
     const up = (gear: object): unknown => {
-      const data = { ...base, equipment, gear: { ...base.gear, ...gear } };
+      const data = { ...base, ammo: 50, equipment, gear: { ...base.gear, ...gear } };
       const r = decode(JSON.stringify({ format: "kyokaigai-save", version: 8, ...meta, checksum: checksum(JSON.stringify(data)), data }));
       return r.ok && r.data.equipment.weapon2;
     };

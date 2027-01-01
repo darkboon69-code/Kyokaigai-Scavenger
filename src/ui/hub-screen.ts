@@ -7,7 +7,7 @@ import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap } from "../platform/assets";
 import { accText, itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
-import { accLines, ammoLine, costLine, craftLine, FRAMES, gunLines, gunPower, loadSheet, picture, sheet } from "./hub-parts";
+import { accLines, ammoAll, ammoLines, ammoName, costLine, craftLines, FRAMES, gunLines, gunNote, gunPower, loadSheet, picture, sheet } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
@@ -245,7 +245,7 @@ export class HubScreen {
     } else if (tab === "gear") main = this.gear();
     else if (tab === "repay") main = this.repay();
     else {
-      main = el("div", { class: "hub-scroll wide" }, ammoLine(hub, () => this.bought(t("ammo.name"))), ...hub.eco.shop.map(({ item, price }) => {
+      main = el("div", { class: "hub-scroll wide" }, ...ammoLines(hub, (name) => this.bought(name)), ...hub.eco.shop.map(({ item, price }) => {
         const b = button(`${price}C`, () => {
           if (hub.buy(item)) this.say = { face: 1, text: t("sis.bought", { name: itemName(item) }) };
           this.commit();
@@ -313,7 +313,7 @@ export class HubScreen {
         el("div", { class: "dim" }, bag ? t("bagpack.effect", { a: size(equipment.bag), b: size(shown), n: shown, max: hub.eco.bags.length }) : t("bagpack.have", { n: size(equipment.bag) }))), bagBuy),
       el("div", { class: "line" }, el("div", { class: "grow" },
         el("b", {}, t(`pouch.${Math.min(3, equipment.pouch + (next ? 1 : 0))}` as TextKey)),
-        el("div", { class: "dim" }, next ? t("pouch.effect", { a: hub.ammoMax(), b: hub.ammoMax(equipment.pouch + 1) }) : t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() }))), pouch),
+        el("div", { class: "dim" }, next ? hub.cals().map((cal) => t("pouch.effect", { name: ammoName(cal), a: hub.ammoMax(cal), b: hub.ammoMax(cal, equipment.pouch + 1) })).join("・") : ammoAll(hub))), pouch),
       el("div", { class: "line" }, el("div", { class: "grow" },
         el("b", {}, t("slot.name")),
         el("div", { class: "dim" }, slot === null ? t("slot.have", { n: hub.accSlots }) : t("slot.effect", { a: hub.accSlots, b: hub.accSlots + 1 }))), slotBuy),
@@ -374,11 +374,11 @@ export class HubScreen {
         el("b", {}, t("fac.weapon", { name: this.gunName(), n: hub.weaponLevel, power: gunPower(tune.power, tune.pellets) }), "　", this.badge(hub.gun.rarity)),
         el("div", { class: "buy" }, line, forge)));
       const plans = hub.plans().map((gun) => el("div", { class: "line gun-plan" }, picture(hub.guns[gun]?.art ?? "", "arms"), el("div", { class: "grow" },
-        el("b", {}, t(`gun.${gun}` as TextKey)), el("div", { class: "dim" }, t(`gun.${gun}.note` as TextKey, { n: hub.guns[gun]?.tune.shell ?? 1 })),
+        el("b", {}, t(`gun.${gun}` as TextKey)), el("div", { class: "dim" }, gunNote(hub, gun)),
         costLine(hub, hub.guns[gun]?.build ?? null, t("gun.assemble"), `btn-build-${gun}`, () => { hub.assemble(gun); this.commit(); }, null))));
       const more = hub.owned().length > 1;
       if (more || plans.length) parts.push(el("div", { class: "sub", id: "guns" }, ...plans, ...(more ? gunLines(hub, () => this.commit()) : [])));
-      parts.push(craftLine(hub, () => this.commit()));
+      parts.push(...craftLines(hub, () => this.commit()));
       if (more) parts.push(el("p", { class: "dim" }, t("gun.two")));
       parts.push(el("p", { class: "dim" }, t("fac.weaponNote"), !more && !plans.length ? `。${t("gun.hint")}` : ""));
     }
@@ -552,7 +552,7 @@ export class HubScreen {
         el("div", { class: "grow" },
           plan.rent > 0 && el("div", { id: "go-rent", class: "warnText" }, `${t("need.rent")}　${plan.rentLent ? t("go.lent", { n: plan.rent }) : `${plan.rent}C`}`),
           el("div", { id: "go-total" }, t("go.total", { n: plan.total, left: hub.save.credits - plan.total })),
-          el("div", { class: "dim" }, t("go.body", { hp: tune.hpMax, stamina: tune.staminaMax, n: hub.save.pack.length, max: tune.bagSize, ammo: hub.save.ammo, ammoMax: hub.ammoMax() }))),
+          el("div", { class: "dim" }, t("go.body", { hp: tune.hpMax, stamina: tune.staminaMax, n: hub.save.pack.length, max: tune.bagSize, ammo: ammoAll(hub) }))),
         button(t("go.depart"), () => this.act.depart(plan, from?.id ?? ""), "btn-depart", "main")));
     if (pick) {
       pick.setAttribute("role", "group");

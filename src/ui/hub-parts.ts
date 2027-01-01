@@ -28,15 +28,24 @@ export function picture(name: string, kind: string): HTMLCanvasElement {
   return c;
 }
 
-/** 弾を買う行 */
-export function ammoLine(hub: Hub, done: () => void): HTMLElement {
-  const buttons = [hub.eco.ammo.pack, hub.ammoRoom].map((want, i) => {
-    const n = Math.min(want, hub.ammoRoom);
-    const b = button(i ? t("ammo.fill", { n: hub.ammoPrice(n) }) : t("ammo.pack", { n: want, value: hub.ammoPrice(want) }), () => { if (hub.buyAmmo(want)) done(); }, i ? "buy-ammo-max" : "buy-ammo", i ? "" : "main");
-    b.disabled = n <= 0 || hub.save.credits < hub.ammoPrice(1);
-    return b;
+/** 弾の名前。「散弾」など */
+export const ammoName = (cal = ""): string => t(`ammo.${cal}` as TextKey);
+const ammoHave = (hub: Hub, cal: string): string => t("ammo.have", { n: hub.rounds(cal), max: hub.ammoMax(cal) });
+/** 持っている弾の一覧。「拳銃弾 50/50発・散弾 5/15発」 */
+export const ammoAll = (hub: Hub, sep = "・"): string => hub.cals().map((cal) => `${ammoName(cal)} ${ammoHave(hub, cal)}`).join(sep);
+
+/** 弾を買う行。持っている銃の種類ごとに1行 */
+export function ammoLines(hub: Hub, done: (name: string) => void): HTMLElement[] {
+  return hub.cals().map((cal) => {
+    const room = hub.ammoRoom(cal);
+    const buttons = [hub.eco.ammo[cal]?.pack ?? 0, room].map((want, i) => {
+      const n = Math.min(want, room);
+      const b = button(i ? t("ammo.fill", { n: hub.ammoPrice(cal, n) }) : t("ammo.pack", { n: want, value: hub.ammoPrice(cal, want) }), () => { if (hub.buyAmmo(cal, want)) done(ammoName(cal)); }, `buy-ammo-${i ? "max-" : ""}${cal}`, i ? "" : "main");
+      b.disabled = n <= 0 || hub.save.credits < hub.ammoPrice(cal, 1);
+      return b;
+    });
+    return el("div", { class: "line" }, itemIcon(hub.eco.ammo[cal]?.item ?? ""), el("div", { class: "grow" }, el("b", {}, ammoName(cal)), el("div", { class: "dim", id: `ammo-have-${cal}` }, ammoHave(hub, cal))), ...buttons);
   });
-  return el("div", { class: "line" }, el("div", { class: "grow" }, el("b", {}, t("ammo.name")), el("div", { class: "dim", id: "ammo-have" }, t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() }))), ...buttons);
 }
 
 /** 費用の一覧と、実行のボタン */
@@ -51,12 +60,17 @@ export function costLine(hub: Hub, cost: Cost | null, label: string, id: string,
     blocked && el("span", { class: "dim" }, blocked), go);
 }
 
-/** 弾を作る行 */
-export function craftLine(hub: Hub, done: () => void): HTMLElement {
-  const { yield: n, items } = hub.eco.ammo;
-  return el("div", { class: "sub" }, el("b", {}, `${t("ammo.name")}　${t("ammo.have", { n: hub.save.ammo, max: hub.ammoMax() })}`),
-    costLine(hub, { credits: 0, items }, t("ammo.craft", { n }), "btn-craft-ammo", () => { hub.craftAmmo(); done(); }, hub.ammoRoom < n ? t("ammo.full", { n: hub.ammoRoom }) : null));
+/** 弾を作る行。持っている銃の種類ごとに1行 */
+export function craftLines(hub: Hub, done: () => void): HTMLElement[] {
+  return hub.cals().map((cal) => {
+    const { yield: n, items } = hub.eco.ammo[cal] ?? { yield: 0, items: {} }, room = hub.ammoRoom(cal);
+    return el("div", { class: "sub" }, el("b", {}, `${ammoName(cal)}　${ammoHave(hub, cal)}`),
+      costLine(hub, { credits: 0, items }, t("ammo.craft", { n }), `btn-craft-ammo-${cal}`, () => { hub.craftAmmo(cal); done(); }, room < n ? t("ammo.full", { n: room }) : null));
+  });
 }
+
+/** 銃の特徴と、使う弾 */
+export const gunNote = (hub: Hub, id: string): string => `${t(`gun.${id}.note` as TextKey)}・${ammoName(hub.guns[id]?.tune.cal)}`;
 
 /** 銃の威力。散弾は「1粒×粒の数」で書く */
 export function gunPower(power: number, pellets = 1): string {
@@ -72,7 +86,7 @@ export function gunLines(hub: Hub, done: () => void): HTMLElement[] {
       : button(t(weapon2 === key ? "gun.swap" : "gear.equip"), () => { if (hub.takeGun(key)) done(); }, `gear-${id}`, "main");
     const level = hub.save.gear[key]?.level ?? 0;
     return el("div", { class: "line" }, picture(hub.guns[id]?.art ?? "", "arms"),
-      el("div", { class: "grow" }, el("b", {}, `${t(`gun.${id}` as TextKey)}${level ? ` +${level}` : ""}${weapon2 === key ? `（${t("gun.second")}）` : ""}`), el("div", { class: "dim" }, t(`gun.${id}.note` as TextKey, { n: hub.guns[id]?.tune.shell ?? 1 }))), act);
+      el("div", { class: "grow" }, el("b", {}, `${t(`gun.${id}` as TextKey)}${level ? ` +${level}` : ""}${weapon2 === key ? `（${t("gun.second")}）` : ""}`), el("div", { class: "dim" }, gunNote(hub, id))), act);
   });
 }
 

@@ -1,5 +1,5 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export interface Affix { id: string; value: number }
 /** 再構築の結果。等級と特性 */
@@ -24,8 +24,8 @@ export interface SaveData {
   supplies: { food: number; water: number };
   arrears: { power: boolean };
   equipment: { /** 手に持つ銃 */ weapon: string; /** もう1丁の銃。なければ空 */ weapon2: string; armor: string; /** 着けているアクセサリーの品ID */ accessories: (string | null)[]; melee: string; /** 弾帯の段階。0は無し */ pouch: number; /** リュックの段階。0は最初のもの */ bag: number };
-  /** 持っている弾の総数。出撃中は装填済みの分も含む */
-  ammo: number;
+  /** 弾の種類ごとの総数。出撃中は装填済みの分も含む。ない種類は0 */
+  ammo: Record<string, number>;
   /** 買った近接武器 */
   melees: string[];
   gear: Record<string, GearItem>;
@@ -61,7 +61,7 @@ export function newSave(seed: number): SaveData {
     supplies: { food: 1, water: 1 },
     arrears: { power: false },
     equipment: { weapon: "g1", weapon2: "", armor: "g2", accessories: [null, null, null], melee: "mel_pipe", pouch: 0, bag: 0 },
-    ammo: 50, melees: ["mel_pipe"],
+    ammo: { hg: 50, sg: 0 }, melees: ["mel_pipe"],
     gear: {
       g1: { def: "wpn_hg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null },
       g2: { def: "arm_0", level: 0, rarity: 0, affixes: [], pity: 0, pending: null },
@@ -102,7 +102,7 @@ export function isSaveData(v: unknown): v is SaveData {
   if (!isObj(eq) || !((eq.weapon as string) in v.gear) || !((eq.armor as string) in v.gear)) return false;
   if (eq.weapon2 !== "" && (eq.weapon2 === eq.weapon || !((eq.weapon2 as string) in v.gear))) return false;
   if (!(eq.accessories as unknown[]).every((id) => id === null || typeof id === "string")) return false;
-  if (!Number.isInteger(v.ammo) || (v.ammo as number) < 0 || !(v.melees as unknown[]).includes((eq as { melee: string }).melee)) return false;
+  if (!Object.values(v.ammo as object).every((n) => Number.isInteger(n) && n >= 0) || !(v.melees as unknown[]).includes((eq as { melee: string }).melee)) return false;
   const texts = (list: unknown): boolean => Array.isArray(list) && list.every((id) => typeof id === "string");
   if (!texts(v.skills) || !texts(v.blueprints) || !Object.values((v.world as SaveData["world"]).camps).every((c) => sameShape(c, { slots: 0, items: [] }) && texts(c.items))) return false;
   if (!(v.pack as unknown[]).every((id) => typeof id === "string")) return false;

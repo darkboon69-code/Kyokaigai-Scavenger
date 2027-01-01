@@ -153,6 +153,6 @@ describe("特性の効き目", () => {
   it("装弾数は、撃てる数と装填に反映される", () => {
     const w = world([{ id: "afx_mag", value: 4 }]);
     expect(w.player.ammo).toBe(tuning.magazine + 4);
-    expect(w.rounds).toBe(tuning.ammoMax);
+    expect(w.rounds).toBe(tuning.ammoMax.hg);
   });
 });

@@ -67,6 +67,11 @@ export const MIGRATIONS: Record<number, Migration> = {
     const data = d as { facilities: object; run: object | null };
     return { ...data, meal: "", lab: { day: 0, used: 0 }, facilities: { ...data.facilities, fac_stove: 0, fac_lab: 0 }, run: data.run ? { ...data.run, meal: "" } : null };
   },
+  // 11版：弾を銃の種類ごとに分けた。共通だった弾は拳銃弾にし、散弾銃を持っていれば散弾15発を渡す
+  10: (d) => {
+    const data = d as { ammo: number; gear: Record<string, { def: string }> };
+    return { ...data, ammo: { hg: data.ammo, sg: Object.values(data.gear).some((g) => g.def === "wpn_sg_1") ? 15 : 0 } };
+  },
 };
 
 /** FNV-1a（32bit）。破損の検出だけが目的 */

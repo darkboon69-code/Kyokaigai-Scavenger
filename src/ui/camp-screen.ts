@@ -1,7 +1,7 @@
 import type { Camp } from "../core/camp";
 import { itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
-import { accLines, ammoLine, craftLine, gunLines, picture } from "./hub-parts";
+import { accLines, ammoLines, craftLines, gunLines, picture } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
@@ -92,7 +92,7 @@ export class CampScreen {
 
   private ammo(): HTMLElement {
     return el("div", { class: "hub-scroll wide" },
-      ammoLine(this.camp, () => this.commit("")), craftLine(this.camp, () => this.commit("")),
+      ...ammoLines(this.camp, () => this.commit("")), ...craftLines(this.camp, () => this.commit("")),
       el("p", { class: "dim" }, t("camp.ammoNote")));
   }
 

@@ -5,14 +5,16 @@ import { STEP } from "../../src/core/loop";
 import type { SaveData } from "../../src/core/save/schema";
 import { isSaveData, newSave } from "../../src/core/save/schema";
 import type { EnemyDef } from "../../src/core/sim/enemy";
-import type { ItemDef } from "../../src/core/sim/loot";
+import type { ItemDef, LootData } from "../../src/core/sim/loot";
+import { Rng } from "../../src/core/rng";
 import { TileMap } from "../../src/core/sim/tilemap";
-import type { InputFrame, MeleeDef, PlayerTuning } from "../../src/core/sim/world";
+import type { InputFrame, MeleeDef, PlayerTuning, Rounds } from "../../src/core/sim/world";
 import { NO_INPUT, World } from "../../src/core/sim/world";
 import economy from "../../src/data/economy.json";
 import enemies from "../../src/data/enemies.json";
 import guns from "../../src/data/guns.json";
 import items from "../../src/data/items.json";
+import tables from "../../src/data/loot.json";
 import melee from "../../src/data/melee.json";
 import tuning from "../../src/data/player.json";
 import { reloadPose } from "../../src/render/reload";
@@ -22,7 +24,7 @@ const BP = "key_bp_sg", SG = "wpn_sg_1";
 const hubOf = (edit: (d: SaveData) => void = () => undefined): Hub => {
   const save = newSave(3);
   edit(save);
-  return new Hub(save, economy as unknown as Economy, items as unknown as Record<string, ItemDef>, melee as unknown as Record<string, MeleeDef>, 50, GUNS);
+  return new Hub(save, economy as unknown as Economy, items as unknown as Record<string, ItemDef>, melee as unknown as Record<string, MeleeDef>, tuning.ammoMax, GUNS);
 };
 const rich = (d: SaveData): void => { d.credits = 1000; d.blueprints = [BP]; d.storage.stacks = { itm_faucet: 2, itm_screws: 2, itm_cord: 1 }; };
 const armed = (edit: (d: SaveData) => void = () => undefined): Hub => hubOf((d) => { rich(d); d.gear.g3 = { def: SG, level: 0, rarity: 0, affixes: [], pity: 0, pending: null }; d.equipment.weapon = "g3"; edit(d); });
@@ -46,7 +48,9 @@ describe("銃の組み立て", () => {
   it("素材と所持金を使って作り、そのまま装備する。2丁目は作れない", () => {
     const hub = hubOf(rich);
     expect(hub.needed("itm_faucet")).toBe(3); // 銃に2つ、コンロの強化に1つ
+    hub.save.ammo = { hg: 30, sg: 0 };
     expect(hub.assemble(SG)).toBe(true);
+    expect(hub.save.ammo).toEqual({ hg: 30, sg: 5 }); // 1回の装填分が付く
     expect([hub.save.credits, hub.count("itm_faucet"), hub.gun?.def, hub.owned().length]).toEqual([600, 0, SG, 2]);
     expect([hub.assemble(SG), hub.needed("itm_faucet")]).toEqual([false, 1]);
     expect(isSaveData(hub.save)).toBe(true);
@@ -72,7 +76,7 @@ describe("銃の組み立て", () => {
 
 describe("銃を2丁持つ", () => {
   const two = (edit: (d: SaveData) => void = () => undefined): Hub => armed((d) => { d.equipment.weapon2 = "g1"; edit(d); });
-  const world = (hub: Hub, total = 50): World => {
+  const world = (hub: Hub, total: Rounds = { hg: 50, sg: 15 }): World => {
     const second = hub.tuneSecond(tuning, null);
     if (!second) throw new Error("2丁目がない");
     const w = new World(new TileMap({ id: "t", name: "t", spawn: [5, 12], solid: FLAT }), hub.tune(tuning, null), {}, { x: 176, y: 384, second: { tune: second } });
@@ -96,16 +100,17 @@ describe("銃を2丁持つ", () => {
     hub.takeGun("g4");
     expect([hub.save.equipment.weapon, hub.save.equipment.weapon2]).toEqual(["g4", "g1"]);
   });
-  it("出撃中に持ち替えられ、装填済みの弾は銃ごとに残る。総数は変わらない", () => {
+  it("出撃中に持ち替えられ、装填済みの弾は銃ごとに残る。残りの弾は種類ごと", () => {
     const w = world(two());
-    expect([w.player.ammo, w.other?.ammo, w.player.reserve]).toEqual([5, 12, 23]);
+    expect([w.player.ammo, w.other?.ammo, w.reserve]).toEqual([5, 12, 10]);
     run(w, 1, { fire: true });
     run(w, 1, { swapGun: true });
-    expect([w.tune.gunArt, w.tune.pellets, w.player.ammo, w.other?.ammo, w.rounds]).toEqual(["W-HG-1", 1, 12, 4, 47]);
+    expect([w.tune.gunArt, w.tune.pellets, w.player.ammo, w.other?.ammo, w.rounds]).toEqual(["W-HG-1", 1, 12, 4, 50]);
     expect(w.player.fireCooldown).toBeGreaterThan(0.5); // 持ち替えて、撃つ間隔を縮めることはできない
     expect(w.events.map((e) => e.type)).toEqual(["gun"]);
     run(w, 1, { swapGun: true });
-    expect([w.tune.gunArt, w.tune.pellets, w.player.ammo, w.rounds]).toEqual(["W-SG-1", 8, 4, 47]);
+    expect([w.tune.gunArt, w.tune.pellets, w.player.ammo, w.rounds]).toEqual(["W-SG-1", 8, 4, 14]);
+    expect(w.ammo).toEqual({ hg: 50, sg: 14 });
   });
   it("装填中に持ち替えると装填は取り消し、近接からは銃に戻る", () => {
     const w = world(two());
@@ -119,11 +124,42 @@ describe("銃を2丁持つ", () => {
     expect([w.player.mode, w.tune.gunArt]).toEqual(["gun", "W-SG-1"]);
   });
   it("片方を撃ち尽くすともう1丁に替わり、どちらも尽きたら近接になる", () => {
-    const w = world(two(), 17); // 散弾5発（15）と、端数の2
-    expect([w.player.ammo, w.other?.ammo, w.player.reserve]).toEqual([5, 2, 0]);
+    const w = world(two(), { hg: 2, sg: 5 });
+    expect([w.player.ammo, w.other?.ammo, w.reserve]).toEqual([5, 2, 0]);
     run(w, 420, { fire: true });
     expect([w.shots, w.rounds, w.player.mode]).toEqual([7, 0, "melee"]);
     expect(w.events.map((e) => e.type)).toEqual(["gun", "empty"]);
+  });
+  it("同じ種類の銃が2丁なら、残りの弾を分け合う", () => {
+    const hub = two((d) => { d.gear.g3 = { def: "wpn_hg_1", level: 0, rarity: 0, affixes: [], pity: 0, pending: null }; });
+    const w = world(hub, { hg: 30, sg: 15 });
+    expect([w.player.ammo, w.other?.ammo, w.reserve, w.rounds]).toEqual([12, 12, 6, 30]);
+    run(w, 1, { swapGun: true });
+    expect([w.reserve, w.ammo]).toEqual([6, { hg: 30, sg: 15 }]);
+  });
+  it("拾った弾は、手にない銃の分にも加わる。種類ごとの上限まで", () => {
+    const loot = { items, tables: {}, foes: {}, rng: new Rng(1) } as unknown as LootData & { rng: Rng };
+    const second = hubOf().tune(tuning, null), sg = armed().tune(tuning, null);
+    const pick = (rounds: Rounds, item: string): unknown => {
+      const w = new World(new TileMap({ id: "t", name: "t", spawn: [5, 12], solid: FLAT }), sg, {}, { x: 176, y: 384, rounds, second: { tune: second }, drops: [{ item, x: 176, y: 384 }] }, loot);
+      const seen: string[] = [];
+      for (let i = 0; i < 190; i++) { w.step({ ...NO_INPUT, useHeld: true }, STEP); seen.push(...w.events.map((e) => e.type)); }
+      return [w.ammo, w.drops.length, seen[0]];
+    };
+    expect(pick({ hg: 20, sg: 10 }, "amm_rounds")).toEqual([{ hg: 26, sg: 10 }, 0, "pick"]);
+    expect(pick({ hg: 20, sg: 14 }, "amm_shells")).toEqual([{ hg: 20, sg: 15 }, 0, "pick"]);
+    expect(pick({ hg: 20, sg: 15 }, "amm_shells")).toEqual([{ hg: 20, sg: 15 }, 1, "ammoMax"]);
+  });
+  it("落ちている弾は、持っている銃の種類だけになる", () => {
+    const drops = (tune: PlayerTuning, second?: PlayerTuning): Set<string> => new Set(Array.from({ length: 30 }, (_, i) => {
+      const room = { id: "t", name: "t", spawn: [5, 12] as [number, number], solid: FLAT, loot: [{ at: [9, 12] as [number, number], table: "ammo", rate: 1 }] };
+      const w = new World(new TileMap(room), tune, {}, { x: 176, y: 384, ...(second ? { second: { tune: second } } : {}) }, { ...tables, items, rng: new Rng(i + 1) } as unknown as LootData & { rng: Rng });
+      return w.drops[0]?.item ?? "";
+    }));
+    const hg = hubOf().tune(tuning, null), sg = armed().tune(tuning, null);
+    expect(drops(hg)).toEqual(new Set(["amm_rounds"]));
+    expect(drops(sg)).toEqual(new Set(["amm_shells"]));
+    expect(drops(sg, hg)).toEqual(new Set(["amm_rounds", "amm_shells"]));
   });
   it("1丁だけなら、長押ししても何も起きない", () => {
     const w = make(hubOf().tune(tuning, null));
@@ -139,10 +175,10 @@ describe("銃を2丁持つ", () => {
 
 describe("散弾", () => {
   const tune = (): PlayerTuning => armed().tune(tuning, null);
-  it("1回で8粒が広がり、弾を3つ使う", () => {
+  it("1回で8粒が広がり、散弾を1発使う。拳銃弾は減らない", () => {
     const w = make(tune());
     run(w, 1, { fire: true });
-    expect([w.shots, w.bullets.length, w.player.ammo, w.rounds]).toEqual([1, 8, 4, 47]);
+    expect([w.shots, w.bullets.length, w.player.ammo, w.ammo]).toEqual([1, 8, 4, { hg: 50, sg: 14 }]);
     const deg = w.bullets.map((b) => (Math.atan2(b.vy, b.vx) * 180) / Math.PI);
     expect(Math.max(...deg) - Math.min(...deg)).toBeCloseTo(16);
     run(w, 40);
@@ -171,27 +207,27 @@ describe("散弾", () => {
     expect(lost(w)).toBeGreaterThan(0);
     expect(w.enemies[0]?.state).not.toBe("recover");
   });
-  it("端数の弾は残り、1発分に足りなければ近接に替わる", () => {
+  it("拳銃弾が残っていても散弾としては撃てず、近接に替わる", () => {
     const w = make(tune());
     w.player.ammo = 1;
-    w.setRounds(5);
-    expect([w.player.ammo, w.player.reserve]).toEqual([1, 2]);
+    w.setRounds({ hg: 40, sg: 1 });
+    expect([w.player.ammo, w.reserve]).toEqual([1, 0]);
     run(w, 120, { fire: true });
-    expect([w.shots, w.rounds, w.player.mode]).toEqual([1, 2, "melee"]);
+    expect([w.shots, w.ammo, w.player.mode]).toEqual([1, { hg: 40, sg: 0 }, "melee"]);
   });
   it("装填しても、弾の総数は変わらない", () => {
     const w = make(tune());
     run(w, 1, { fire: true });
     run(w, 1, { reload: true });
     run(w, 125);
-    expect([w.player.ammo, w.rounds]).toEqual([5, 47]);
+    expect([w.player.ammo, w.rounds]).toEqual([5, 14]);
   });
-  it("持ち替えると装填済みになり、弾の総数は変わらない", () => {
+  it("持ち替えると装填済みになり、それぞれの弾の総数は変わらない", () => {
     const hub = armed(), w = make(hub.tune(tuning, null));
     run(w, 1, { fire: true });
     hub.takeGun("g1");
     w.regun(hub.tune(tuning, null));
-    expect([w.player.ammo, w.rounds, w.tune.pellets, w.tune.bulletRange]).toEqual([12, 47, 1, 360]);
+    expect([w.player.ammo, w.ammo, w.tune.pellets, w.tune.bulletRange]).toEqual([12, { hg: 50, sg: 14 }, 1, 360]);
   });
   it("時間あたりの威力は、近くで全部当てたとき拳銃より少し高い", () => {
     const dps = (k: PlayerTuning): number => (k.power * (k.pellets ?? 1) * k.magazine) / (k.magazine / k.fireRate + k.reloadSec);

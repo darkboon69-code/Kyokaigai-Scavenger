@@ -86,20 +86,20 @@ describe("敵対スカベンジャー", () => {
 });
 
 describe("落ちている弾", () => {
-  const world = (reserve: number, bag: string[] = []): World => {
-    const w = new World(new TileMap(room(FLAT)), { ...tuning, bagSize: 1 }, defs as unknown as Record<string, EnemyDef>, { x: 200, y: 384, ammo: 12, reserve, bag },
+  const world = (hg: number, bag: string[] = []): World => {
+    const w = new World(new TileMap(room(FLAT)), { ...tuning, bagSize: 1 }, defs as unknown as Record<string, EnemyDef>, { x: 200, y: 384, ammo: 12, rounds: { hg }, bag },
       { items, tables: {}, foes: {}, rng: new Rng(1) } as unknown as LootData & { rng: Rng });
     w.drops.push(makeDrop("amm_rounds", 200, 384));
     for (let i = 0; i < 190; i++) w.step({ ...NO_INPUT, useHeld: true }, DT);
     return w;
   };
   it("荷物がいっぱいでも拾え、枠を使わずに弾が増える", () => {
-    const w = world(10, ["itm_can"]);
+    const w = world(22, ["itm_can"]);
     expect([w.rounds, w.bag.length, w.drops.length]).toEqual([28, 1, 0]);
   });
   it("上限を超えては持てず、満タンなら拾わずに残る", () => {
-    expect(world(tuning.ammoMax - 12 - 2).rounds).toBe(tuning.ammoMax);
-    const full = world(tuning.ammoMax - 12);
-    expect([full.rounds, full.drops.length]).toEqual([tuning.ammoMax, 1]);
+    expect(world(tuning.ammoMax.hg - 2).rounds).toBe(tuning.ammoMax.hg);
+    const full = world(tuning.ammoMax.hg);
+    expect([full.rounds, full.drops.length]).toEqual([tuning.ammoMax.hg, 1]);
   });
 });

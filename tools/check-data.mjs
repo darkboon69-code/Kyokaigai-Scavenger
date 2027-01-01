@@ -93,6 +93,7 @@ for (const [id, m] of Object.entries(json("src/data/melee.json"))) {
 }
 for (const [id, g] of Object.entries(json("src/data/guns.json"))) {
   need(json("assets/player.json").weapons[g.art] && hubFrames[g.art] && ids.has(g.art), `guns.json: ${g.art} の絵か注文がありません`);
+  need(g.tune.cal in eco.ammo, `guns.json: ${id} の弾の種類がありません`);
   need(`gun.${id}` in texts && `gun.${id}.note` in texts, `guns.json: 文言 gun.${id} がありません`);
   need(!g.blueprint || roomFiles.some(([, r]) => r.crate?.blueprint === g.blueprint), `guns.json: 設計図 ${g.blueprint} がどの箱にもありません`);
 }
@@ -105,8 +106,13 @@ for (const [id, a] of Object.entries(craft.affixes)) {
 for (let q = 1; q <= 4; q++) need(Object.values(craft.affixes).filter((a) => a.ranges[q - 1]).length >= q, `economy.json: 等級 ${q} の特性が足りません`);
 for (const [i] of eco.bags.entries()) need(`BAG.${i + 1}` in JSON.parse(readFileSync('assets/hub.json', 'utf8')).frames && `BAG.${i + 1}` in JSON.parse(readFileSync('assets/player.json', 'utf8')).frames, `リュック ${i + 1} の絵がありません`);
 eco.bags.forEach((b, i) => need(`bagpack.${i + 1}` in texts && b.price > (eco.bags[i - 1]?.price ?? 0) && b.add > (eco.bags[i - 1]?.add ?? 0), `economy.json: リュック ${i + 1} が正しくありません`));
-eco.pouches.forEach((p, i) => need(`pouch.${i + 1}` in texts && p.add > (eco.pouches[i - 1]?.add ?? 0), `economy.json: 弾帯 ${i + 1} が正しくありません`));
-for (const id of Object.keys(eco.ammo.items)) need(id in items, `economy.json: 弾の材料 ${id} がありません`);
+eco.pouches.forEach((p, i) => need(`pouch.${i + 1}` in texts && Object.keys(eco.ammo).every((cal) => p.add[cal] > (eco.pouches[i - 1]?.add[cal] ?? 0)), `economy.json: 弾帯 ${i + 1} が正しくありません`));
+for (const [cal, a] of Object.entries(eco.ammo)) {
+  need(`ammo.${cal}` in texts && json("src/data/player.json").ammoMax[cal] >= a.yield && a.pack > 0 && a.price > 0, `economy.json: 弾 ${cal} の文言か上限が正しくありません`);
+  need(items[a.item]?.kind === "ammo" && items[a.item].cal === cal && Object.values(loot.tables).some((t) => a.item in t), `economy.json: 弾 ${cal} の拾う品か、手に入る場所がありません`);
+  for (const id of Object.keys(a.items)) need(id in items, `economy.json: 弾の材料 ${id} がありません`);
+}
+for (const [id, d] of Object.entries(items)) need(d.kind !== "ammo" || (d.cal in eco.ammo && d.rounds > 0), `items.json: ${id} の弾の種類か数が正しくありません`);
 for (const [id, list] of Object.entries(eco.lab)) {
   need(items[id]?.kind === "unknown" && Object.values(loot.tables).some((t) => id in t), `economy.json: 未鑑定品 ${id} の定義か、手に入る場所がありません`);
   need(list.every((f) => items[f.item] && f.n > 0 && f.w > 0), `economy.json: ${id} の中身が正しくありません`);

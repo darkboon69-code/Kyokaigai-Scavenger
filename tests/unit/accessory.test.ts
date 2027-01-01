@@ -76,7 +76,7 @@ describe("簡易拠点での付け替え", () => {
   const camp = (bag: string[]): Camp => {
     const save = newSave(1);
     buildCamp(save, "s", ["use_campkit"], 8);
-    return new Camp(save, "s", bag, eco, defs, {}, 50);
+    return new Camp(save, "s", bag, eco, defs, {}, { hg: 50 });
   };
   it("荷物から着けると、外した品は荷物に入る", () => {
     const c = camp(["itm_can", "acc_ring", "acc_plate"]);

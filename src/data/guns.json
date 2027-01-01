@@ -1,12 +1,12 @@
 {
   "wpn_hg_1": {
     "art": "W-HG-1",
-    "tune": { "power": 12, "pellets": 1, "spread": 0, "stagger": 0, "staggerRange": 0, "shell": 1, "fireRate": 4, "magazine": 12, "reloadSec": 1.2, "bulletRange": 360, "muzzleReach": 87, "muzzleRise": 6, "reloadStyle": "mag", "report": "shot" }
+    "tune": { "power": 12, "pellets": 1, "spread": 0, "stagger": 0, "staggerRange": 0, "cal": "hg", "fireRate": 4, "magazine": 12, "reloadSec": 1.2, "bulletRange": 360, "muzzleReach": 87, "muzzleRise": 6, "reloadStyle": "mag", "report": "shot" }
   },
   "wpn_sg_1": {
     "art": "W-SG-1",
     "blueprint": "key_bp_sg",
     "build": { "credits": 400, "items": { "itm_faucet": 2, "itm_screws": 2, "itm_cord": 1 } },
-    "tune": { "power": 6, "pellets": 8, "spread": 16, "stagger": 0.2, "staggerRange": 110, "shell": 3, "fireRate": 1.1, "magazine": 5, "reloadSec": 2.0, "bulletRange": 160, "muzzleReach": 105, "muzzleRise": 6, "reloadStyle": "shell", "report": "shot.wide" }
+    "tune": { "power": 6, "pellets": 8, "spread": 16, "stagger": 0.2, "staggerRange": 110, "cal": "sg", "fireRate": 1.1, "magazine": 5, "reloadSec": 2.0, "bulletRange": 160, "muzzleReach": 105, "muzzleRise": 6, "reloadStyle": "shell", "report": "shot.wide" }
   }
 }

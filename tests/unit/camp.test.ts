@@ -13,7 +13,7 @@ const ID = "r1_safe_a";
 const make = (bag: string[], box: string[] = [], edit: Partial<SaveData> = {}): Camp => {
   const save = { ...newSave(1), ...edit };
   save.world.camps[ID] = { slots: 8, items: box };
-  return new Camp(save, ID, bag, economy as unknown as Economy, items as unknown as Record<string, ItemDef>, melee as unknown as Record<string, MeleeDef>, 50);
+  return new Camp(save, ID, bag, economy as unknown as Economy, items as unknown as Record<string, ItemDef>, melee as unknown as Record<string, MeleeDef>, { hg: 50 });
 };
 
 describe("簡易拠点", () => {
@@ -39,18 +39,18 @@ describe("簡易拠点", () => {
     expect(c.save.world.camps[ID]?.items).toHaveLength(7);
   });
   it("弾は拠点と同じ値段と上限で買える", () => {
-    const c = make([], [], { ammo: 15, credits: 100 });
-    expect(c.buyAmmo(10)).toBe(10);
-    expect([c.save.ammo, c.save.credits]).toEqual([25, 80]);
-    expect(c.buyAmmo(99)).toBe(25);
-    expect([c.save.ammo, c.save.credits]).toEqual([50, 30]);
+    const c = make([], [], { ammo: { hg: 15 }, credits: 100 });
+    expect(c.buyAmmo("hg", 10)).toBe(10);
+    expect([c.save.ammo.hg, c.save.credits]).toEqual([25, 80]);
+    expect(c.buyAmmo("hg", 99)).toBe(25);
+    expect([c.save.ammo.hg, c.save.credits]).toEqual([50, 30]);
   });
   it("弾の材料は荷物、保管箱の順に使い、拠点の倉庫には触らない", () => {
-    const c = make(["itm_can", "rel_plush"], ["itm_lighter", "itm_can"], { ammo: 0 });
+    const c = make(["itm_can", "rel_plush"], ["itm_lighter", "itm_can"], { ammo: { hg: 0 } });
     c.save.storage.stacks = { itm_can: 5, itm_lighter: 5 };
-    expect(c.craftAmmo()).toBe(true);
-    expect([c.save.ammo, c.bag, c.stored]).toEqual([20, ["rel_plush"], ["itm_can"]]);
-    expect(c.craftAmmo()).toBe(false);
+    expect(c.craftAmmo("hg")).toBe(true);
+    expect([c.save.ammo.hg, c.bag, c.stored]).toEqual([20, ["rel_plush"], ["itm_can"]]);
+    expect(c.craftAmmo("hg")).toBe(false);
     expect(c.save.storage.stacks).toEqual({ itm_can: 5, itm_lighter: 5 });
   });
 });

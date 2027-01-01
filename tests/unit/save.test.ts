@@ -18,7 +18,7 @@ const withDay = (day: number) => ({ ...newSave(1), day });
 
 describe("セーブの形式", () => {
   it("書き出して読み込むと同じ内容になる", () => {
-    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2, hp: 80, ammo: 3, ammo2: 0, bag: ["itm_can"], rooms: { a: { drops: [{ item: "itm_copper", x: 4, y: 5 }], dead: [2] } }, hungry: true, thirsty: false, rested: false } };
+    const data = { ...newSave(9), run: { room: "a", x: 1.5, y: 2, hp: 80, ammo: 3, ammo2: 0, bag: ["itm_can"], rooms: { a: { drops: [{ item: "itm_copper", x: 4, y: 5 }], dead: [2] } }, hungry: true, thirsty: false, meal: "", rested: false } };
     const r = decode(encode(data, meta));
     expect(r.ok && r.data).toEqual(data);
   });
@@ -55,7 +55,7 @@ describe("セーブの形式", () => {
   });
   it("6版で出撃中だった荷物は、失わずに倉庫へ入れる", () => {
     const base = newSave(1);
-    const data = { ...base, storage: { ...base.storage, stacks: { itm_can: 1 } }, run: { room: "test_p0", x: 1, y: 2, hp: 50, ammo: 3, ammo2: 0, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false, rested: false } };
+    const data = { ...base, storage: { ...base.storage, stacks: { itm_can: 1 } }, run: { room: "test_p0", x: 1, y: 2, hp: 50, ammo: 3, ammo2: 0, bag: ["itm_can", "itm_copper"], drops: [], hungry: false, thirsty: false, meal: "", rested: false } };
     const env = { format: "kyokaigai-save", version: 6, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));
     expect(r.ok && [r.data.run, r.data.storage.stacks]).toEqual([null, { itm_can: 2, itm_copper: 1 }]);
@@ -67,6 +67,12 @@ describe("セーブの形式", () => {
     const env = { format: "kyokaigai-save", version: 3, ...meta, checksum: checksum(JSON.stringify(data)), data };
     const r = decode(JSON.stringify(env));
     expect(r.ok && r.data).toEqual({ ...newSave(1), credits: 777 });
+  });
+  it("9版のデータは、設備が増えても遊んだ分が残る", () => {
+    const { meal: _m, lab: _l, ...old } = newSave(1), { fac_stove: _s, fac_lab: _a, ...facilities } = { ...old.facilities, fac_stove: 0, fac_lab: 0, fac_bed: 2 };
+    const data = { ...old, facilities, credits: 777, run: { room: "r1_start", x: 1, y: 2, hp: 50, ammo: 3, ammo2: 0, bag: ["itm_can"], rooms: {}, hungry: true, thirsty: false, rested: false } };
+    const r = decode(JSON.stringify({ format: "kyokaigai-save", version: 9, ...meta, checksum: checksum(JSON.stringify(data)), data }));
+    expect(r.ok && [r.data.credits, r.data.facilities.fac_bed, r.data.facilities.fac_lab, r.data.run?.bag, r.data.run?.meal]).toEqual([777, 2, 0, ["itm_can"], ""]);
   });
   it("8版のデータは、組み立ててあった銃を2丁目に入れる", () => {
     const base = newSave(1), { weapon2: _w, ...equipment } = base.equipment;

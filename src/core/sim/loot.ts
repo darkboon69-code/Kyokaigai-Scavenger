@@ -2,7 +2,7 @@ import type { Rng } from "../rng";
 import type { Box, TileMap } from "./tilemap";
 
 export interface ItemDef {
-  kind: "junk" | "relic" | "consumable" | "key" | "ammo";
+  kind: "junk" | "relic" | "consumable" | "key" | "ammo" | "unknown";
   rarity: number;
   /** 基本売値（C） */
   value: number;

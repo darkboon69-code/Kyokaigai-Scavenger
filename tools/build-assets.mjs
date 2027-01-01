@@ -8,7 +8,9 @@ const RAW = "assets-raw";
 const Q = 5; // 縮小前に縦横5倍で標本を取る
 
 async function load(id) {
-  const { data, info } = await sharp(`${RAW}/${id}.${existsSync(`${RAW}/${id}.png`) ? "png" : "jpg"}`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  // 本番の絵がまだなければ、下書き（tools/draft_hub.py が作る）を使う
+  const file = [`${id}.png`, `${id}.jpg`, `draft/${id}.png`].map((f) => `${RAW}/${f}`).find(existsSync);
+  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   return { data, w: info.width, h: info.height };
 }
 
@@ -507,7 +509,7 @@ await writeFile("assets/tiles.json", JSON.stringify({ density: D, frames: tileAt
 await sharp(`${RAW}/HB-ROOM-1.jpg`).webp({ quality: 82, effort: 6 }).toFile("assets/HB-ROOM-1.webp");
 const hub = [];
 for (const id of [...recipe.hub.facilities, ...recipe.hub.people]) {
-  const img = keyGreen(await load(id)), half = img.w / 2;
+  const img = keyGreen(await load(id), id === "HB-ANL"), half = img.w / 2; // 解析機だけは青緑の光を残す
   for (let i = 0; i < 4; i++) {
     const cell = crop(img, (i % 2) * half, Math.floor(i / 2) * half, half, half);
     hub.push({ name: `${id}.${i}`, img: render(cell, [middle(cell)[0], bottomOf(cell) + 1], recipe.hub.scale, 0, 420, 210, 400, true) });

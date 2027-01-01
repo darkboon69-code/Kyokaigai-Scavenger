@@ -107,8 +107,19 @@ for (const [i] of eco.bags.entries()) need(`BAG.${i + 1}` in JSON.parse(readFile
 eco.bags.forEach((b, i) => need(`bagpack.${i + 1}` in texts && b.price > (eco.bags[i - 1]?.price ?? 0) && b.add > (eco.bags[i - 1]?.add ?? 0), `economy.json: リュック ${i + 1} が正しくありません`));
 eco.pouches.forEach((p, i) => need(`pouch.${i + 1}` in texts && p.add > (eco.pouches[i - 1]?.add ?? 0), `economy.json: 弾帯 ${i + 1} が正しくありません`));
 for (const id of Object.keys(eco.ammo.items)) need(id in items, `economy.json: 弾の材料 ${id} がありません`);
+for (const [id, list] of Object.entries(eco.lab)) {
+  need(items[id]?.kind === "unknown" && Object.values(loot.tables).some((t) => id in t), `economy.json: 未鑑定品 ${id} の定義か、手に入る場所がありません`);
+  need(list.every((f) => items[f.item] && f.n > 0 && f.w > 0), `economy.json: ${id} の中身が正しくありません`);
+}
+for (const [id, d] of Object.entries(items)) need(d.kind !== "unknown" || id in eco.lab, `economy.json: ${id} の中身がありません`);
+need(eco.recipes.length >= eco.facilities.fac_stove.effect.at(-1), "economy.json: コンロの段階より料理が少ないです");
+for (const r of eco.recipes) {
+  need(`recipe.${r.id}` in texts && items[r.icon], `economy.json: 料理 ${r.id} の文言か絵がありません`);
+  need(Object.keys(r.needs).every((id) => items[id] && (id in eco.stock || eco.shop.some((s) => s.item === id) || Object.values(loot.tables).some((t) => id in t))), `economy.json: 料理 ${r.id} の材料が手に入りません`);
+  need(r.makes ? items[r.makes.item]?.use && !r.boost : r.boost, `economy.json: 料理 ${r.id} の効き目がありません`);
+}
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);
-for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "NP-SIS"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
+for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "HB-STV", "HB-ANL", "NP-SIS"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
 
 // 音：出来事に割り当てた音がすべてあるか。世界が出す出来事に、割り当て漏れがないか
 const sounds = Object.keys(json("assets/sounds.json"));

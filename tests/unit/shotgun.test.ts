@@ -45,10 +45,10 @@ describe("銃の組み立て", () => {
   });
   it("素材と所持金を使って作り、そのまま装備する。2丁目は作れない", () => {
     const hub = hubOf(rich);
-    expect(hub.needed("itm_faucet")).toBe(2);
+    expect(hub.needed("itm_faucet")).toBe(3); // 銃に2つ、コンロの強化に1つ
     expect(hub.assemble(SG)).toBe(true);
     expect([hub.save.credits, hub.count("itm_faucet"), hub.gun?.def, hub.owned().length]).toEqual([600, 0, SG, 2]);
-    expect([hub.assemble(SG), hub.needed("itm_faucet")]).toEqual([false, 0]);
+    expect([hub.assemble(SG), hub.needed("itm_faucet")]).toEqual([false, 1]);
     expect(isSaveData(hub.save)).toBe(true);
     expect([hub.takeGun("g1"), hub.gun?.def, hub.takeGun("g2")]).toEqual([true, "wpn_hg_1", false]);
   });

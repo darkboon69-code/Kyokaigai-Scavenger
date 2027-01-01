@@ -62,6 +62,11 @@ export const MIGRATIONS: Record<number, Migration> = {
     const weapon2 = Object.keys(data.gear).find((key) => key !== data.equipment.weapon && data.gear[key]?.def.startsWith("wpn_")) ?? "";
     return { ...data, equipment: { ...data.equipment, weapon2 }, run: data.run ? { ...data.run, ammo2: 0 } : null };
   },
+  // 10版：解析機と調理コンロ
+  9: (d) => {
+    const data = d as { facilities: object; run: object | null };
+    return { ...data, meal: "", lab: { day: 0, used: 0 }, facilities: { ...data.facilities, fac_stove: 0, fac_lab: 0 }, run: data.run ? { ...data.run, meal: "" } : null };
+  },
 };
 
 /** FNV-1a（32bit）。破損の検出だけが目的 */

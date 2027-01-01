@@ -33,7 +33,10 @@
    "rel_toycar": 6,
    "rel_watch": 3,
    "rel_postcard": 8,
-   "rel_plush": 6
+   "rel_plush": 6,
+   "art_unknown_0": 10,
+   "art_unknown_1": 5,
+   "art_unknown_2": 1
   },
   "r1_dog": {
    "use_canfood": 3,
@@ -47,7 +50,8 @@
    "itm_lighter": 3,
    "itm_can": 3,
    "use_water": 2,
-   "itm_purse": 2
+   "itm_purse": 2,
+   "art_unknown_0": 2
   },
   "r1_drone": {
    "itm_battery": 6,

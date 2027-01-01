@@ -63,7 +63,7 @@ export class FxView {
       const x = Math.round(d.x);
       const y = Math.round(d.y);
       const beat = world.time * 2.2 + d.x * 0.013; // 品ごとに光る時をずらす
-      if (ITEMS[d.item]?.kind === "relic" && d.rest) {
+      if (["relic", "unknown"].includes(ITEMS[d.item]?.kind ?? "") && d.rest) {
         const p = this.put("pillar.0", x, y, 0.8, 0, 1, this.items);
         if (p) p.alpha = 0.55 + Math.sin(beat) * 0.12;
       }

@@ -3,7 +3,7 @@
   "penalty": { "hungryHp": 0.08, "thirstyStamina": 0.1 },
   "repayRate": 0.1,
   "hotRate": 1.5,
-  "shop": [{ "item": "use_bandage", "price": 40 }, { "item": "use_medkit", "price": 120 }, { "item": "use_canfood", "price": 60 }, { "item": "use_water", "price": 40 }, { "item": "use_campkit", "price": 200 }],
+  "shop": [{ "item": "use_bandage", "price": 40 }, { "item": "use_medkit", "price": 120 }, { "item": "use_canfood", "price": 60 }, { "item": "use_water", "price": 40 }, { "item": "use_coffee", "price": 60 }, { "item": "use_campkit", "price": 200 }],
   "ammo": { "pack": 10, "price": 20, "yield": 20, "items": { "itm_can": 1, "itm_lighter": 1 } },
   "pouches": [{ "price": 250, "add": 25 }, { "price": 700, "add": 50 }, { "price": 1500, "add": 100 }],
   "bags": [{ "price": 300, "add": 4 }, { "price": 700, "add": 8 }, { "price": 1400, "add": 12 }, { "price": 2600, "add": 16 }, { "price": 4500, "add": 20 }],
@@ -25,7 +25,35 @@
     "fac_locker": { "effect": [0, 2, 4, 6], "next": [
       { "credits": 200, "items": { "itm_screws": 2, "itm_cord": 1 } },
       { "credits": 650, "items": { "itm_screws": 3, "itm_wrench": 1 } },
-      { "credits": 1500, "items": { "itm_chain": 2, "itm_screws": 4 } }] }
+      { "credits": 1500, "items": { "itm_chain": 2, "itm_screws": 4 } }] },
+    "fac_stove": { "effect": [2, 3, 4, 5], "next": [
+      { "credits": 220, "items": { "itm_faucet": 1, "itm_screws": 2 } },
+      { "credits": 650, "items": { "itm_copper": 2, "itm_faucet": 2, "itm_cord": 1 } },
+      { "credits": 1500, "items": { "itm_copper": 3, "itm_faucet": 2, "itm_bulb": 2 } }] },
+    "fac_lab": { "effect": [0, 3, 5, 8], "next": [
+      { "credits": 300, "items": { "itm_copper": 2, "itm_battery": 2, "itm_board": 1 } },
+      { "credits": 900, "items": { "itm_board": 2, "itm_lcd": 2, "itm_cord": 1 } },
+      { "credits": 2000, "items": { "itm_board": 3, "itm_lcd": 3, "itm_battery": 4 } }] }
+  },
+  "recipes": [
+    { "id": "meal_fry", "icon": "use_canfood", "needs": { "use_canfood": 1 }, "boost": { "hp": 10 } },
+    { "id": "meal_soup", "icon": "use_soup", "needs": { "use_canfood": 1, "use_water": 1 }, "makes": { "item": "use_soup", "n": 2 } },
+    { "id": "meal_set", "icon": "use_coffee", "needs": { "use_canfood": 1, "use_coffee": 1 }, "boost": { "hp": 10, "stamina": 25 } },
+    { "id": "meal_stew", "icon": "use_soup", "needs": { "use_canfood": 2, "use_water": 1 }, "boost": { "hp": 20, "power": 0.08 } },
+    { "id": "meal_full", "icon": "use_ration", "needs": { "use_canfood": 2, "use_water": 1, "use_coffee": 1 }, "boost": { "hp": 25, "stamina": 25, "power": 0.1 } }],
+  "lab": {
+    "art_unknown_0": [
+      { "item": "rel_bottle", "n": 1, "w": 14 }, { "item": "rel_postcard", "n": 1, "w": 12 }, { "item": "rel_cassette", "n": 1, "w": 12 }, { "item": "rel_toycar", "n": 1, "w": 8 }, { "item": "rel_plush", "n": 1, "w": 6 }, { "item": "rel_watch", "n": 1, "w": 2 },
+      { "item": "itm_copper", "n": 2, "w": 14 }, { "item": "itm_battery", "n": 3, "w": 10 }, { "item": "itm_board", "n": 1, "w": 8 }, { "item": "itm_screws", "n": 3, "w": 6 },
+      { "item": "use_bandage", "n": 2, "w": 8 }],
+    "art_unknown_1": [
+      { "item": "rel_watch", "n": 1, "w": 12 }, { "item": "rel_plush", "n": 1, "w": 12 }, { "item": "rel_toycar", "n": 1, "w": 10 }, { "item": "rel_cassette", "n": 1, "w": 8 }, { "item": "rel_handheld", "n": 1, "w": 8 }, { "item": "rel_camera", "n": 1, "w": 8 },
+      { "item": "itm_board", "n": 2, "w": 14 }, { "item": "itm_copper", "n": 4, "w": 10 }, { "item": "itm_lcd", "n": 3, "w": 8 },
+      { "item": "use_medkit", "n": 2, "w": 10 }],
+    "art_unknown_2": [
+      { "item": "rel_handheld", "n": 1, "w": 18 }, { "item": "rel_camera", "n": 1, "w": 16 }, { "item": "rel_watch", "n": 1, "w": 16 }, { "item": "rel_camera", "n": 2, "w": 10 },
+      { "item": "itm_board", "n": 4, "w": 18 }, { "item": "itm_battery", "n": 8, "w": 8 },
+      { "item": "use_medkit", "n": 3, "w": 14 }]
   },
   "weapon": { "powerPerLevel": 1, "next": [
     { "credits": 120, "items": { "itm_screws": 1 } },

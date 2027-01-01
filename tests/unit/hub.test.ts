@@ -155,7 +155,7 @@ describe("出撃前の支払い", () => {
     const h = make();
     const p = h.plan();
     expect(p.lines.map((l) => l.pay)).toEqual(["stock", "stock", "buy"]);
-    expect(h.settle(p)).toEqual({ hungry: false, thirsty: false });
+    expect(h.settle(p)).toEqual({ hungry: false, thirsty: false, meal: "" });
     expect([h.save.credits, h.save.supplies]).toEqual([450, { food: 0, water: 0 }]);
     expect(h.plan().total).toBe(150);
   });
@@ -163,7 +163,7 @@ describe("出撃前の支払い", () => {
     const h = make({ credits: 70, supplies: { food: 0, water: 0 } });
     const p = h.plan();
     expect(p.lines.map((l) => l.pay)).toEqual(["buy", "free", "free"]);
-    expect([h.settle(p), h.save.credits, h.save.arrears.power]).toEqual([{ hungry: false, thirsty: true }, 10, true]);
+    expect([h.settle(p), h.save.credits, h.save.arrears.power]).toEqual([{ hungry: false, thirsty: true, meal: "" }, 10, true]);
     h.save.credits = 500;
     h.settle(h.plan());
     expect(h.save.arrears.power).toBe(false);
@@ -197,6 +197,99 @@ describe("出撃前の支払い", () => {
         h.sell(Object.entries(h.save.storage.stacks));
       }
       expect(h.save.credits - h.save.debt).toBeGreaterThan(0);
+    }
+  });
+});
+
+const findings = economy.lab as Record<string, { item: string; n: number; w: number }[]>;
+const unknowns = Object.keys(findings);
+const total = (h: Hub): number => Object.values(h.save.storage.stacks).reduce((a, b) => a + b, 0);
+
+describe("解析機", () => {
+  const lab = (edit: Partial<ReturnType<typeof newSave>> = {}): Hub => {
+    const h = make(edit);
+    h.save.facilities.fac_lab = 1;
+    for (const id of unknowns) h.add(id, 20);
+    return h;
+  };
+  it("組み立てるまでは調べられない", () => {
+    const h = lab();
+    h.save.facilities.fac_lab = 0;
+    expect([h.scansLeft, h.scan("art_unknown_0"), h.count("art_unknown_0")]).toEqual([0, null, 20]);
+  });
+  it("1つ減って中身が入る。1日の回数で止まり、翌日また使える", () => {
+    const h = lab();
+    for (let i = 0; i < 3; i++) {
+      const before = total(h), got = h.scan("art_unknown_0");
+      expect(total(h)).toBe(before - 1 + (got?.n ?? 0));
+    }
+    expect([h.scan("art_unknown_0"), h.count("art_unknown_0"), h.scansLeft]).toEqual([null, 17, 0]);
+    h.save.day++;
+    expect(h.scansLeft).toBe(3);
+  });
+  it("読み込み直しても、同じ中身になる", () => {
+    const h = lab(), again = new Hub(structuredClone(h.save), economy as unknown as Economy, defs, melee as unknown as Record<string, MeleeDef>);
+    const roll = (x: Hub): unknown[] => [x.scan("art_unknown_0"), x.scan("art_unknown_1"), x.scan("art_unknown_0")];
+    expect(roll(h)).toEqual(roll(again));
+  });
+  it("電気が止まると使えない。持っていない品や、ふつうの品は調べられない", () => {
+    expect(lab({ arrears: { power: true } }).scan("art_unknown_0")).toBeNull();
+    const h = lab();
+    h.add("art_unknown_0", -20);
+    h.add("itm_can", 1);
+    expect([h.scan("art_unknown_0"), h.scan("itm_can"), h.scansLeft]).toEqual([null, null, 3]);
+  });
+  it("調べるほうが、そのまま売るより平均で得。ただし2倍までには収まる", () => {
+    for (const id of unknowns) {
+      const list = findings[id] ?? [], all = list.reduce((n, f) => n + f.w, 0);
+      const mean = list.reduce((n, f) => n + ((defs[f.item]?.value ?? 0) * f.n * f.w) / all, 0), raw = defs[id]?.value ?? 0;
+      expect(mean / raw, `${id} ${mean}`).toBeGreaterThan(1.15);
+      expect(mean / raw, `${id} ${mean}`).toBeLessThan(2);
+      expect(Math.round(make().scanOdds(id).reduce((n, [, r]) => n + r, 0))).toBe(100);
+    }
+  });
+  it("未鑑定品は、まとめ売りや再構築の材料に入らない", () => {
+    const h = lab();
+    expect(h.spare().some(([id]) => unknowns.includes(id))).toBe(false);
+    expect(h.isMaterial("art_unknown_0")).toBe(false);
+  });
+});
+
+describe("調理コンロ", () => {
+  const recipe = (h: Hub, id: string) => h.eco.recipes.find((r) => r.id === id) ?? h.eco.recipes[0]!;
+  it("最初から2種類作れ、段階ごとに増える。まだ知らない料理は作れない", () => {
+    const h = make();
+    for (const k of Object.keys(defs)) h.add(k, 50);
+    expect([h.recipes().known.length, h.recipes().next?.id, h.cook(recipe(h, "meal_set"))]).toEqual([2, "meal_set", false]);
+    h.save.facilities.fac_stove = 3;
+    expect([h.recipes().known.length, h.recipes().next, h.cook(recipe(h, "meal_set"))]).toEqual([5, null, true]);
+  });
+  it("材料は倉庫から先に使い、足りない分は備蓄から出す", () => {
+    const h = make({ supplies: { food: 1, water: 1 } });
+    h.add("use_canfood", 1);
+    const soup = recipe(h, "meal_soup");
+    expect([h.cook(soup), h.count("use_soup"), h.count("use_canfood"), h.save.supplies]).toEqual([true, 2, 0, { food: 1, water: 0 }]);
+    expect([h.cook(soup), h.save.supplies]).toEqual([false, { food: 1, water: 0 }]);
+  });
+  it("食べた料理は食料代の代わりになり、次の出撃だけ効く。1日に1つまで", () => {
+    const h = make({ supplies: { food: 2, water: 1 } }), fry = recipe(h, "meal_fry");
+    expect([h.cook(fry), h.cook(fry)]).toEqual([true, false]);
+    const p = h.plan();
+    expect([p.lines[0]?.pay, p.lines[0]?.cost]).toEqual(["meal", 0]);
+    const state = h.settle(p);
+    expect([state.meal, h.save.meal, h.save.supplies.food]).toEqual(["meal_fry", "", 1]);
+    expect([h.tune(tuning, state).hpMax, h.tune(tuning, { ...state, meal: "" }).hpMax]).toEqual([110, 100]);
+  });
+  it("上の料理は、スタミナと威力にも効く", () => {
+    const h = make(), t = h.tune(tuning, { hungry: false, thirsty: false, meal: "meal_full" });
+    expect([t.hpMax, t.staminaMax]).toEqual([125, 125]);
+    expect(t.power).toBeCloseTo(tuning.power * 1.1);
+  });
+  it("料理を作って売っても、材料を買う値段より安い", () => {
+    for (const r of economy.recipes as unknown as { needs: Record<string, number>; makes?: { item: string; n: number } }[]) {
+      if (!r.makes) continue;
+      const cost = (r.needs.use_canfood ?? 0) * economy.upkeep.food + (r.needs.use_water ?? 0) * economy.upkeep.water;
+      expect((defs[r.makes.item]?.value ?? 0) * r.makes.n).toBeLessThan(cost);
     }
   });
 });

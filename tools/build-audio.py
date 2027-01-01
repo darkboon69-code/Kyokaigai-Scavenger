@@ -217,6 +217,8 @@ add("swap", mix((src(P + "drawKnife3", 0.05), 0.5), (src(P + "clothBelt2", 0, 0.
 add("heal", mix((src(G + "paper-5"), 0.7), (src(P + "cloth2"), 0.6, 0.35), (mask(breath[int(1.7 * SR):int(3 * SR)]), 0.5, 0.6)))
 add("gate", mix((src(G + "lever-1"), 0.5), (src(F + "gate-1", 0.42, 2.0), 0.9, 0.15), (src(F + "gate-1", 4.36, 0.6), 1, 1.7), (band(src(F + "generator-1", 0, 3.4), 60, 2500), 0.4, 1.9)))
 add("crate", mix((src(P + "metalLatch", 0.02), 0.9), (src(P + "creak2"), 0.4, 0.2), (src(I + "impactMetal_medium_003"), 0.5, 0.75)))
+add("analyze", mix((src(G + "lever-1"), 0.7), (fade(src(F + "fridge-1", 0, 2.4), 0.3, 0.5), 0.9, 0.2), (src(G + "electric-1", 0.2, 0.5), 0.25, 0.5), (src(G + "electric-1", 0.5, 0.5), 0.3, 1.3), (src(P + "metalLatch", 0.02), 0.9, 2.3), (src(P + "creak2"), 0.3, 2.5)))
+add("cook", mix((src(F + "matchstick-1", 0, 0.7), 0.7), (fade(band(src(G + "campfire-1", 3.3, 1.9), 1500, 9000), 0.15, 0.6), 0.9, 0.5), (src(I + "impactTin_medium_001"), 0.35, 0.75), (src(I + "impactPlate_light_002"), 0.35, 1.35), (src(I + "impactTin_medium_003"), 0.3, 1.9)))
 knock = lambda *n: mix(*[(src(f"{G}hammer-{1 + i % 2}"), 0.8 + 0.2 * (i % 2), i * 0.3) for i in range(*n)])
 add("build", mix((src(P + "cloth1"), 0.9), (src(P + "cloth3"), 0.8, 0.4), (knock(3), 0.8, 0.75), (src(P + "clothBelt2"), 0.5, 1.6)))
 add("upgrade", mix((src(G + "wrench-2", 0.05, 0.9), 0.6), (knock(3), 0.9, 0.7), (src(I + "impactMetal_heavy_001"), 0.6, 1.55)))

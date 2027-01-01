@@ -1,7 +1,7 @@
 import atlas from "../../assets/hub.json";
 import { oddsFor, RARITIES, sure } from "../core/craft";
 import type { Roll } from "../core/save/schema";
-import type { FacilityId, Hub, Need, Pay, Plan } from "../core/hub";
+import type { Boost, FacilityId, Finding, Hub, Need, Pay, Plan, Recipe } from "../core/hub";
 import { FACILITIES } from "../core/hub";
 import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap } from "../platform/assets";
@@ -16,11 +16,15 @@ const ROOM = { w: 1493, h: 640 };
 /** 部屋の絵の上での足元の位置と大きさ。寝袋だけは、絵にあるベッドの上に敷く */
 const PLACE: Record<FacilityId, { sheet: string; x: number; y: number; scale: number; lift?: number }> = {
   fac_bed: { sheet: "HB-BED", x: 268, y: 542, scale: 0.72, lift: 52 },
-  fac_bench: { sheet: "HB-BNC", x: 785, y: 540, scale: 0.6 },
-  fac_pc: { sheet: "HB-PCR", x: 1030, y: 530, scale: 0.6 },
-  fac_locker: { sheet: "HB-LCK", x: 1240, y: 522, scale: 0.6 },
+  fac_stove: { sheet: "HB-STV", x: 486, y: 506, scale: 0.5 },
+  fac_bench: { sheet: "HB-BNC", x: 758, y: 542, scale: 0.54 },
+  fac_lab: { sheet: "HB-ANL", x: 944, y: 520, scale: 0.5 },
+  fac_pc: { sheet: "HB-PCR", x: 1110, y: 532, scale: 0.52 },
+  fac_locker: { sheet: "HB-LCK", x: 1284, y: 522, scale: 0.52 },
 };
-const SHOP_NOTE: Record<string, TextKey> = { use_canfood: "shop.food", use_water: "shop.water", use_campkit: "shop.campkit" };
+/** 雨漏りを受けるバケツ。奥に置くコンロより手前に描き直す */
+const BUCKET: [number, number][] = [[534, 430], [626, 430], [626, 462], [614, 530], [550, 530], [534, 462]];
+const SHOP_NOTE: Record<string, TextKey> = { use_coffee: "shop.coffee", use_canfood: "shop.food", use_water: "shop.water", use_campkit: "shop.campkit" };
 /** どの画面でも必ず見せる横幅 */
 const KEEP_W = 1300;
 
@@ -50,6 +54,8 @@ export class HubScreen {
   private mats: string[] = [];
   private from: string | null = null;
   private want: Partial<Record<Need, Pay>> = {};
+  /** さっき調べた品の中身か、作った料理 */
+  private done = "";
   private say: { face: Face; text: string } | null = null;
   private readonly canvas = el("canvas", { class: "hub-room" });
 
@@ -60,6 +66,7 @@ export class HubScreen {
     this.picked = null;
     this.mats = [];
     this.say = null;
+    this.done = "";
     document.querySelector(".hub-scroll")?.scrollTo(0, 0); // 前の画面で送った位置を、次の画面に持ち込まない
     this.draw();
   }
@@ -84,25 +91,44 @@ export class HubScreen {
     if (g) {
       g.setTransform(dpr * scale, 0, 0, dpr * scale, left * dpr, top * dpr);
       if (room) g.drawImage(room, 0, 0, ROOM.w, ROOM.h);
-      for (const id of FACILITIES) {
+      const byDepth = [...FACILITIES].sort((a, b) => PLACE[a].y - PLACE[b].y); // 奥の物から描く
+      for (const id of byDepth) {
         const p = PLACE[id], stage = this.hub.stage(id), f = FRAMES[`${p.sheet}.${stage}`];
         if (!f || !sheet) continue;
         const k = p.scale / atlas.scale, y = p.y - (stage === 0 ? p.lift ?? 0 : 0);
         g.drawImage(sheet, f[0], f[1], f[2], f[3], p.x - f[4] * k, y - f[5] * k, f[2] * k, f[3] * k);
+        if (id !== "fac_stove" || !room) continue;
+        g.save();
+        g.beginPath();
+        for (const [bx, by] of BUCKET) g.lineTo(bx, by);
+        g.clip();
+        g.drawImage(room, 0, 0, ROOM.w, ROOM.h);
+        g.restore();
       }
       if (this.hub.save.arrears.power) { // 電気が止まった部屋は暗い
         g.fillStyle = "rgb(8 10 18 / .6)";
         g.fillRect(0, 0, ROOM.w, ROOM.h);
       }
     }
+    const tags: { el: HTMLElement; x: number; y: number }[] = [];
     for (const id of FACILITIES) {
       const tag = box.querySelector<HTMLElement>(`#hub-${id}`);
       const p = PLACE[id], f = FRAMES[`${p.sheet}.${this.hub.stage(id)}`];
       if (!tag || !f) continue;
       const h = Math.min(210, (f[5] * p.scale) / atlas.scale) + (this.hub.stage(id) === 0 ? p.lift ?? 0 : 0);
-      tag.style.left = `${left + p.x * scale}px`;
-      tag.style.top = `${top + (p.y - h) * scale}px`;
+      tags.push({ el: tag, x: left + p.x * scale, y: top + (p.y - h) * scale });
     }
+    // 札どうしが重なるときは、後ろの札を上へ逃がす
+    tags.sort((a, b) => b.y - a.y);
+    tags.forEach((tag, i) => {
+      const w = tag.el.offsetWidth, h = tag.el.offsetHeight;
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const o of tags.slice(0, i)) if (Math.abs(o.x - tag.x) < (w + o.el.offsetWidth) / 2 + 2 && Math.abs(o.y - tag.y) < h + 2) { tag.y = o.y - h - 3; moved = true; }
+      }
+      tag.el.style.left = `${tag.x}px`;
+      tag.el.style.top = `${tag.y}px`;
+    });
   }
 
   // ---- 画面 ----
@@ -123,7 +149,7 @@ export class HubScreen {
     if (this.panel === "room") {
       for (const id of FACILITIES) {
         const cost = this.hub.facilityCost(id);
-        const ready = this.hub.affordable(cost) || (id === "fac_bench" && (!!this.hub.gun?.pending || (!this.hub.weaponCapped && this.hub.affordable(this.hub.weaponCost()))));
+        const ready = this.hub.affordable(cost) || (id === "fac_lab" && this.hub.scansLeft > 0 && this.unknowns().length > 0) || (id === "fac_bench" && (!!this.hub.gun?.pending || (!this.hub.weaponCapped && this.hub.affordable(this.hub.weaponCost()))));
         root.append(button(`${t(`fac.${id}` as TextKey)}${ready ? "　▲" : ""}`, () => this.open(id), `hub-${id}`, `hub-tag${ready ? " ready" : ""}`));
       }
       root.append(el("div", { class: "hub-bar" },
@@ -206,6 +232,7 @@ export class HubScreen {
           el("div", {}, t("shop.price", { value: hub.price(id), n: hub.count(id) })),
           hub.hot().includes(id) && el("div", { class: "msg0" }, t("shop.hot")),
           hub.isSupply(id) && el("div", { class: "dim", id: "sell-supply" }, t("shop.supply")),
+          hub.isUnknown(id) && el("div", { class: "dim" }, t("shop.unknown")),
           need > 0 && el("div", { class: "dim" }, t("shop.needed", { n: need })),
           el("div", { class: "row" },
             button(t("shop.one"), () => sell([[id, 1]]), "btn-sell-one", "main"),
@@ -317,10 +344,10 @@ export class HubScreen {
 
   private facility(id: FacilityId): HTMLElement {
     const { hub } = this;
-    const stage = hub.stage(id), text = (s: number): string => t(`fac.${id}.effect` as TextKey, { n: hub.effect(id, s) });
+    const stage = hub.stage(id), text = (s: number): string => id === "fac_lab" && s === 0 ? t("fac.fac_lab.none") : t(`fac.${id}.effect` as TextKey, { n: hub.effect(id, s) });
     const parts: HTMLElement[] = [
       el("p", {}, stage < 3 ? `${text(stage)}　→　${text(stage + 1)}` : text(stage)),
-      costLine(hub, hub.facilityCost(id), t("fac.upgrade"), "btn-upgrade", () => { hub.upgrade(id); this.commit(); }, null),
+      costLine(hub, hub.facilityCost(id), t(id === "fac_lab" && stage === 0 ? "fac.build" : "fac.upgrade"), "btn-upgrade", () => { hub.upgrade(id); this.commit(); }, null),
     ];
     if (id === "fac_bench" && hub.gun) {
       const tune = hub.tune(this.base, null);
@@ -338,12 +365,68 @@ export class HubScreen {
       if (more) parts.push(el("p", { class: "dim" }, t("gun.two")));
       parts.push(el("p", { class: "dim" }, t("fac.weaponNote"), !more && !plans.length ? `。${t("gun.hint")}` : ""));
     }
+    if (id === "fac_lab") parts.push(...this.lab());
+    if (id === "fac_stove") parts.push(...this.stove());
     if (id === "fac_pc") {
       const hot = hub.hot();
       parts.push(el("div", { class: "sub" }, el("b", {}, t(hot.length ? "fac.hot" : "fac.noPower")),
         el("div", { class: "costs", id: "hot-list" }, ...hot.map((k) => el("span", {}, itemIcon(k), `${itemName(k)} ${hub.price(k)}C`)))));
     }
     return this.frame(t("fac.title", { name: t(`fac.${id}` as TextKey), n: stage + 1 }), el("div", { class: "hub-scroll wide" }, ...parts));
+  }
+
+  // ---- 解析と料理 ----
+
+  private unknowns(): string[] {
+    return this.stored().filter((id) => this.hub.isUnknown(id));
+  }
+
+  private lab(): HTMLElement[] {
+    const { hub } = this, ids = this.unknowns(), left = hub.scansLeft, built = hub.stage("fac_lab") > 0;
+    const state = !built ? t("lab.needLab") : hub.save.arrears.power ? t("lab.noPower") : t("lab.left", { n: left });
+    const lines = ids.map((id) => {
+      const go = button(t("lab.scan"), () => {
+        const got: Finding | null = hub.scan(id);
+        if (got) this.done = got.item;
+        this.say = got && { face: 1, text: t("lab.got", { name: itemName(got.item), n: got.n }) };
+        this.commit();
+      }, `btn-scan-${id}`, "main");
+      go.disabled = left <= 0;
+      const odds = hub.scanOdds(id).map(([kind, n]) => t("lab.odds", { kind: t(`kind.${kind}` as TextKey), n: Math.round(n) })).join("・");
+      return el("div", { class: "line" }, itemIcon(id), el("div", { class: "grow" }, el("b", {}, `${itemName(id)} ×${hub.count(id)}`), el("div", { class: "dim" }, odds)), go);
+    });
+    return [el("div", { class: "sub told" }, el("span", { id: "lab-left", class: built && hub.save.arrears.power ? "warnText" : "" }, state), this.result()),
+      ...lines, ...(ids.length ? [] : [el("p", { class: "dim" }, t("lab.none"))])];
+  }
+
+  /** 調べた中身や、できた料理を目立たせる */
+  private result(): HTMLElement | null {
+    return this.say && this.done ? el("div", { class: "result", id: "fac-result" }, itemIcon(this.done), el("b", {}, this.say.text)) : null;
+  }
+
+  private boostText(b: Boost): string {
+    return [b.hp && t("boost.hp", { n: b.hp }), b.stamina && t("boost.stamina", { n: b.stamina }), b.power && t("boost.power", { n: Math.round(b.power * 100) })].filter(Boolean).join("・");
+  }
+
+  private stove(): HTMLElement[] {
+    const { hub } = this, { known, next } = hub.recipes(), name = (r: { id: string }): string => t(`recipe.${r.id}` as TextKey);
+    const { meal } = hub.save;
+    const line = (r: Recipe): HTMLElement => {
+      const go = button(t(r.boost ? "stove.eat" : "stove.make"), () => {
+        if (!hub.cook(r)) return;
+        this.done = r.icon;
+        this.say = { face: 1, text: r.makes ? t("stove.made", { name: itemName(r.makes.item), n: r.makes.n }) : t("stove.ate", { name: name(r) }) };
+        this.commit();
+      }, `btn-cook-${r.id}`, "main");
+      go.disabled = !hub.canCook(r);
+      const what = r.makes ? t("recipe.portable", { heal: ITEMS[r.makes.item]?.use?.amount ?? 0, n: r.makes.n }) : this.boostText(r.boost ?? {});
+      return el("div", { class: "line" }, itemIcon(r.icon), el("div", { class: "grow" }, el("b", {}, name(r)), el("span", { class: "dim" }, `　${what}`),
+        el("div", { class: "costs small" }, ...Object.entries(r.needs).map(([id, n]) => el("span", { class: hub.larder(id) < n ? "short" : "" }, itemIcon(id), `${itemName(id)} ${hub.larder(id)}/${n}`)))), go);
+    };
+    return [el("div", { class: "sub told" }, this.result() ?? (meal ? el("b", { id: "meal-now", class: "msg0" }, t("stove.ate", { name: name({ id: meal }) })) : el("b", {}, t("stove.title")))),
+      ...known.map(line),
+      ...(next ? [el("p", { class: "dim" }, t("stove.next", { name: name(next) }))] : []),
+      el("p", { class: "dim" }, t("stove.note"))];
   }
 
   // ---- 再構築 ----
@@ -429,11 +512,11 @@ export class HubScreen {
     const { hub } = this;
     const plan = hub.plan(this.want);
     const free = (need: Need): boolean => plan.lines.find((l) => l.need === need)?.pay === "free";
-    const tune = hub.tune(this.base, { hungry: free("food"), thirsty: free("water") });
+    const tune = hub.tune(this.base, { hungry: free("food"), thirsty: free("water"), meal: hub.save.meal });
     const lines = plan.lines.map(({ need, pay, options }) => el("div", { class: "line" },
       el("b", { class: "need" }, t(`need.${need}` as TextKey)),
       el("div", { class: "row pays" }, ...options.map((o) => {
-        const label = o === "buy" ? t("pay.buy", { n: hub.eco.upkeep[need] })
+        const label = o === "meal" ? t("pay.meal", { name: t(`recipe.${hub.save.meal}` as TextKey) }) : o === "buy" ? t("pay.buy", { n: hub.eco.upkeep[need] })
           : o === "stock" ? t("pay.stock", { n: hub.save.supplies[need as "food" | "water"] }) : t(`pay.free.${need}` as TextKey);
         const b = button(label, () => { this.want = { ...this.want, [need]: o }; this.draw(); }, `pay-${need}-${o}`, pay === o ? "on" : "");
         b.setAttribute("aria-pressed", String(pay === o));

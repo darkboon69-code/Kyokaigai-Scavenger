@@ -1,5 +1,5 @@
 export const SAVE_FORMAT = "kyokaigai-save";
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export interface Affix { id: string; value: number }
 /** 再構築の結果。等級と特性 */
@@ -10,10 +10,10 @@ export interface GearItem extends Roll { def: string; level: number; pity: numbe
 /** 部屋の状態。落ちている品と、倒した敵の番号 */
 export interface RoomState { drops: { item: string; x: number; y: number }[]; dead: number[] }
 /** 出撃中の中断データ。rooms にない部屋は、この出撃でまだ入っていない */
-export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; /** もう1丁に装填済みの弾 */ ammo2: number; bag: string[]; rooms: Record<string, RoomState>; hungry: boolean; thirsty: boolean; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean }
+export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; /** もう1丁に装填済みの弾 */ ammo2: number; bag: string[]; rooms: Record<string, RoomState>; hungry: boolean; thirsty: boolean; /** 出撃前に食べた料理。なければ空 */ meal: string; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean }
 
 const DROP = { item: "", x: 0, y: 0 };
-const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, ammo2: 0, bag: [], hungry: false, thirsty: false, rested: false })
+const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, ammo2: 0, bag: [], hungry: false, thirsty: false, meal: "", rested: false })
   && (v as RunState).bag.every((id) => typeof id === "string")
   && isObj((v as RunState).rooms) && Object.values((v as RunState).rooms).every((r) => sameShape(r, { drops: [], dead: [] }) && r.drops.every((d) => sameShape(d, DROP)) && r.dead.every((n) => Number.isInteger(n)));
 
@@ -32,6 +32,10 @@ export interface SaveData {
   storage: { stacks: Record<string, number>; gear: string[] };
   /** 次の出撃に持っていく品 */
   pack: string[];
+  /** 作って、まだ出撃していない料理。なければ空 */
+  meal: string;
+  /** 解析機を最後に使った日と、その日の回数 */
+  lab: { day: number; used: number };
   accessorySlots: number;
   facilities: Record<string, number>;
   goods: string[];
@@ -64,8 +68,10 @@ export function newSave(seed: number): SaveData {
     },
     storage: { stacks: {}, gear: [] },
     pack: [],
+    meal: "",
+    lab: { day: 0, used: 0 },
     accessorySlots: 1,
-    facilities: { fac_bench: 0, fac_bed: 0, fac_pc: 0, fac_locker: 0 },
+    facilities: { fac_bench: 0, fac_bed: 0, fac_pc: 0, fac_locker: 0, fac_stove: 0, fac_lab: 0 },
     goods: [], skills: [], keyItems: [], blueprints: [],
     world: { gates: [], camps: {}, bosses: [], visitedRooms: [], flags: {}, bestDepth: 0 },
     quests: { active: [], done: [] },

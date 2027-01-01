@@ -168,6 +168,13 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .volume input { flex: 1; height: 40px; accent-color: var(--lamp); touch-action: pan-x; }
 .volume .num { width: 2.4em; text-align: right; font-variant-numeric: tabular-nums; }
 
+/* 解析と料理 */
+.told { display: flex; align-items: center; gap: 14px; min-height: 56px; }
+.told > span { flex: none; }
+.result { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 2px 12px; background: #4a4230; border: 1px solid var(--lamp); border-radius: 6px; }
+.result .icon { width: 44px; height: 44px; }
+.costs.small .icon { width: 22px; height: 22px; }
+
 /* 再構築。等級は色だけでなく、名前と枠の形でも分かるようにする */
 .rar { display: inline-block; margin-right: 8px; padding: 0 8px; border: 1px solid #7b8586; border-radius: 4px; font-size: 12px; line-height: 1.6; }
 .rar.q1 { border-color: #7f9a6a; color: #b9d3a3; }

@@ -131,4 +131,5 @@ def main():
         sheet.save(f"docs/gemini/guide/MELEE-{name}.png", optimize=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

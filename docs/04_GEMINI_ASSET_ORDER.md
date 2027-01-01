@@ -381,7 +381,7 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | `IC-ITM-06` | アクセサリー | B2 |
 | `IC-ITM-07` | 重要品・設計図 | B1 |
 
-散弾のアイコン `IC-AMM-SG`（S11・KG、48×48、1枚に1つ）の文と見本は [`gemini/AMMO.md`](gemini/AMMO.md)。届くまでは下書きを使う。
+散弾のアイコン `IC-AMM-SG`（S11・KG、48×48、1枚に1つ）の文と見本は [`gemini/AMMO.md`](gemini/AMMO.md)。受け取り済み（v0.20.1）。
 
 各シートのSUBJECTは「`16 separate item icons, one per cell, in this order:`」に続けて、下表の英語を番号順に並べる。
 

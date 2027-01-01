@@ -50,7 +50,7 @@
     "camp": { "sheet": "TL-CM-01", "key": "green", "cols": 4, "rows": 3, "cells": [[8, 135, 267, 0.62], [9, 150, 268, 0.74], [10, 144, 266, 0.42]] },
     "crate": { "sheet": "TL-CM-01", "key": "green", "cols": 4, "rows": 3, "scale": 0.4, "cells": [[4, 146, 267], [5, 151, 267]] }
   },
-  "icons": { "cell": 96, "cols": 8, "scale": 0.4, "sheets": ["IC-ITM-01", "IC-ITM-05", "IC-ITM-07", "IC-ITM-04", "IC-ITM-06", "UI-01"], "extra": [{ "sheet": "PL-A0-RLD", "cell": 7, "cols": 4, "rows": 2, "scale": 0.36 }, { "sheet": "IC-AMM-SG", "cell": 0, "cols": 1, "rows": 1, "scale": 0.36 }] },
+  "icons": { "cell": 96, "cols": 8, "scale": 0.4, "sheets": ["IC-ITM-01", "IC-ITM-05", "IC-ITM-07", "IC-ITM-04", "IC-ITM-06", "UI-01"], "extra": [{ "sheet": "PL-A0-RLD", "cell": 7, "cols": 4, "rows": 2, "scale": 0.36, "turn": 25 }, { "sheet": "IC-AMM-SG", "cell": 0, "cols": 1, "rows": 1, "scale": 0.056 }] },
   "fx": {
     "muzzle": { "sheet": "FX-01", "cells": [0, 1], "at": [104, 194], "scale": 0.26, "solid": 170 },
     "blast": { "sheet": "FX-01", "cells": [2, 3], "at": [130, 194], "scale": 0.26, "solid": 170 },

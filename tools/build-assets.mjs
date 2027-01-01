@@ -508,7 +508,7 @@ for (const [s, id] of ic.sheets.entries()) {
 for (const [i, x] of ic.extra.entries()) { // 専用の絵がない品は、ほかの素材から1マスずつ足す
   const img = keyGreen(await load(x.sheet)), w = Math.floor(img.w / x.cols), h = Math.floor(img.h / x.rows);
   const cell = crop(img, (x.cell % x.cols) * w, Math.floor(x.cell / x.cols) * h, w, h);
-  const icon = render(cell, middle(cell), x.scale, 25, ic.cell, ic.cell / 2, ic.cell / 2);
+  const icon = render(cell, middle(cell), x.scale, x.turn ?? 0, ic.cell, ic.cell / 2, ic.cell / 2);
   for (let r = 0; r < ic.cell; r++) icon.px.copy(iconBuf, (((iconRows - 1) * ic.cell + r) * ic.cell * ic.cols + i * ic.cell) * 4, r * ic.cell * 4, (r + 1) * ic.cell * 4);
 }
 await sharp(iconBuf, { raw: { width: ic.cell * ic.cols, height: ic.cell * iconRows, channels: 4 } }).webp({ quality: 88, alphaQuality: 100, effort: 6 }).toFile("assets/icons.webp");

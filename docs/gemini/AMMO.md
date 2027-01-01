@@ -2,10 +2,12 @@
 
 | 済 | 順 | ID | 中身 | 添付（この順で） | 比率 |
 | :-: | :-: | :--- | :--- | :--- | :-- |
-| ☐ | 1 | `IC-AMM-SG` | ショットガンの弾、赤い散弾2発 | ① [`AMMO-GUIDE`](guide/AMMO-GUIDE.png) ② `IC-ITM-01` | 1:1 |
+| ☑ | 1 | `IC-AMM-SG` | ショットガンの弾、赤い散弾2発 | ① [`AMMO-GUIDE`](guide/AMMO-GUIDE.png) ② `IC-ITM-01` | 1:1 |
 
 - **新しい会話**で頼む。大きいサイズを選べるなら選ぶ。
 - 背景消しや縮小はしない。名前は `IC-AMM-SG.png`。
+
+受け取り済み。ゲームには本番の絵（`assets-raw/IC-AMM-SG.jpg`）が入っている（v0.20.1）。
 
 ## 貼り付ける文
 
@@ -33,8 +35,3 @@ Perfectly flat solid pure green #00FF00 background with no shading. No green on 
 No text, no letters, no numbers, no logos, no markings, no hands, no gun, no box, no other objects. No drop shadow, no glow, no blur, no border, no grid lines, no watermark.
 Aspect ratio 1:1.
 ```
-
-## 届いたら
-
-- `assets-raw/IC-AMM-SG.png`（または .jpg）に置いて `node tools/build-assets.mjs` を流すと、下書き（`assets-raw/draft/IC-AMM-SG.png`）の代わりに使われる。大きさは `tools/asset-recipe.json` の `icons.extra` の `scale` で合わせる（下書きは256px用の値）。
-- 店、簡易拠点、落ちている弾の3か所で、40px前後でも赤い筒と真鍮の底が見分けられるか確かめる。

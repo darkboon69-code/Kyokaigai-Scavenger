@@ -1,6 +1,7 @@
 import { angleTo, assist, pickTarget } from "./aim";
 import type { Enemy, EnemyDef } from "./enemy";
-import { buried, createEnemy, enter, stepEnemy, exposed, weakRect } from "./enemy";
+import { aimPoint, buried, createEnemy, enter, stepEnemy, exposed, weakRect } from "./enemy";
+import type { Rect } from "./geom";
 import { rectOf, segmentRect, touches } from "./geom";
 import type { Drop, LootData } from "./loot";
 import { fall, makeDrop, rollTable } from "./loot";
@@ -659,7 +660,7 @@ export class World {
       const tilt = bent === 0 || (p.crouching && stick < 0) ? null : want;
       this.target = pickTarget({ ...from, range: p.mode === "melee" && k.melee ? k.melee.reach + 30 : Math.max(k.bulletRange, Math.min(LOCK_RANGE, k.bulletRange + k.muzzleReach)), maxDeg: k.aimMaxDeg, side, stick: tilt, current: before }, this.enemies, this.map);
       if (this.target) {
-        if (p.swing <= 0) p.facing = this.target.x >= p.x ? 1 : -1; // 後ろの敵を撃つときは、向き直って後ずさりする
+        if (p.swing <= 0) p.facing = (this.target.open ? aimPoint(this.target).x : this.target.x) >= p.x ? 1 : -1; // 収集車は、体の中心でなくエンジンの側を向く。 後ろの敵を撃つときは、向き直って後ずさりする
         const aimFrom = (deg: number): number => {
           const at = this.shoulder(deg);
           return Math.max(-k.aimMaxDeg, Math.min(k.aimMaxDeg, assist(angleTo(at.x, at.y, this.target as Enemy), tilt, k.aimOffsetMax)));
@@ -775,14 +776,18 @@ export class World {
     for (const e of [...this.enemies]) {
       if (this.struck.has(e) || buried(e)) continue;
       const r = rectOf(e);
-      const x = Math.max(r.x0, Math.min(r.x1, s.x));
-      const y = Math.max(r.y0, Math.min(r.y1, s.y));
-      const d = Math.hypot(x - s.x, y - s.y);
-      // 体に重なるほど近い敵には、向きに関係なく当たる
-      const off = Math.abs((Math.atan2(s.y - y, (x - s.x) * p.facing) * 180) / Math.PI - p.aim);
-      if (d > m.reach || (d > 12 && off > m.arc / 2) || this.map.raycast(s.x, s.y, x, y)) continue;
+      const near = (box: Rect): { x: number; y: number } | null => {
+        const x = Math.max(box.x0, Math.min(box.x1, s.x)), y = Math.max(box.y0, Math.min(box.y1, s.y)), d = Math.hypot(x - s.x, y - s.y);
+        // 体に重なるほど近い敵には、向きに関係なく当たる
+        const off = Math.abs((Math.atan2(s.y - y, (x - s.x) * p.facing) * 180) / Math.PI - p.aim);
+        return d > m.reach || (d > 12 && off > m.arc / 2) || this.map.raycast(s.x, s.y, x, y) ? null : { x, y };
+      };
+      // 見えているエンジンに届くなら、そこを打つ
+      const engine = e.open ? near(weakRect(e)) : null, at = engine ?? near(r);
+      if (!at) continue;
+      const { x, y } = at;
       this.struck.add(e);
-      this.sparks.push({ x, y: Math.min(y + 8, r.y1), time: 0.15, kind: "hit" });
+      this.sparks.push({ x, y: Math.min(y + 8, r.y1), time: 0.15, kind: engine ? "weak" : "hit" });
       this.cue(e.def.ai === "drone" || e.def.ai === "truck" ? "metal.hit" : `flesh.${m.blow}`, e);
       this.damageEnemy(e, (this.tune.basePower ?? this.tune.power) * m.ratio * (e.open ? this.tune.weakRate : 1));
       if (!e.def.armor) this.map.moveX(e, p.facing * m.push * 0.06);
@@ -825,7 +830,7 @@ export class World {
     pellet: for (let i = 0; i < pellets; i++) {
       const through = new Set<Enemy>();
       let pierce = k.pierce ?? 0;
-      while (this.hitEnemy(s.x, s.y, blocked?.x ?? x, blocked?.y ?? y, k.power, through, k.stagger)) if (pierce-- <= 0) continue pellet;
+      while (this.hitEnemy(s.x, s.y, blocked?.x ?? x, blocked?.y ?? y, k.power, through, k.stagger, [Math.cos((p.aim * Math.PI) / 180) * p.facing, -Math.sin((p.aim * Math.PI) / 180)])) if (pierce-- <= 0) continue pellet;
       if (blocked) {
         this.sparks.push({ x: blocked.x, y: blocked.y + (i - (pellets - 1) / 2) * 3, time: 0.15, kind: "wall" });
         this.cue("bullet.stone", blocked);
@@ -1006,13 +1011,16 @@ export class World {
   }
 
   /** 線分に最初に当たる敵へ傷を与える。弱点は体の内側にあるので、通り道が弱点を通れば弱点とみなす。 */
-  private hitEnemy(x0: number, y0: number, x1: number, y1: number, power: number, through: Set<Enemy>, stagger = 0): boolean {
+  private hitEnemy(x0: number, y0: number, x1: number, y1: number, power: number, through: Set<Enemy>, stagger = 0, dir: [number, number] = [x1 - x0, y1 - y0]): boolean {
     let first: Enemy | null = null;
     let at = Infinity;
     for (const e of this.enemies) {
       if (through.has(e) || buried(e)) continue;
+      // 見えているエンジンへ向かう弾は、手前の車体で止めず、エンジンで当てる
+      const body = segmentRect(x0, y0, x1, y1, rectOf(e)), soft = exposed(e) ? segmentRect(x0, y0, x1, y1, weakRect(e)) : null;
+      if (body !== null && soft === null && this.toEngine(e, x1, y1, dir)) continue;
       // 頭は体の判定より前や上へ出ているので、弱点にも当たる
-      const t = Math.min(segmentRect(x0, y0, x1, y1, rectOf(e)) ?? Infinity, (exposed(e) ? segmentRect(x0, y0, x1, y1, weakRect(e)) : null) ?? Infinity);
+      const t = e.def.ai === "truck" && soft !== null ? soft : Math.min(body ?? Infinity, soft ?? Infinity);
       if (t < at) {
         at = t;
         first = e;
@@ -1034,6 +1042,12 @@ export class World {
     if (stagger) this.stagger(first, stagger, Math.sign(x1 - x0) * 150);
     this.sparks.push({ x: x0 + (x1 - x0) * at, y: y0 + (y1 - y0) * at, time: 0.15, kind: weak ? "weak" : "hit" });
     return true;
+  }
+
+  /** 止まっている収集車の車体の中を、見えているエンジンへ向かって飛んでいるか */
+  private toEngine(e: Enemy, x: number, y: number, [vx, vy]: [number, number]): boolean {
+    const n = e.w / (Math.hypot(vx, vy) || 1);
+    return e.def.ai === "truck" && e.open && segmentRect(x, y, x + vx * n, y + vy * n, weakRect(e)) !== null;
   }
 
   private damageEnemy(e: Enemy, amount: number): void {
@@ -1169,7 +1183,8 @@ export class World {
       b.x = nx;
       b.y = ny;
       b.left -= Math.hypot(b.vx, b.vy) * dt;
-      return b.left > 0;
+      // 車体の中をエンジンへ向かう間は、射程が尽きても消さない
+      return b.left > 0 || (!b.hostile && this.enemies.some((e) => segmentRect(b.prevX, b.prevY, nx, ny, rectOf(e)) !== null && this.toEngine(e, nx, ny, [b.vx, b.vy])));
     });
   }
 }

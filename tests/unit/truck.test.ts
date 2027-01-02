@@ -80,6 +80,36 @@ describe("回収車", () => {
     expect(hit(false)).toBe(6);
     expect(hit(true)).toBeCloseTo(19.2);
   });
+  it.each(["wpn_hg_1", "wpn_sg_1", "wpn_ar_1"] as const)("%sでエンジンに狙いが付いたら、どこに立っていても、弾はエンジンまで届いて当たる", (gun) => {
+    for (const facing of [1, -1] as const) for (const [y, list] of [[12, [-250, -200, -150, -80, 0, 60, 110, 150]], [6, [-250, -200, -150, -80]]] as const) for (const d of list) {
+      const w = safe(make({}, guns[gun].tune as Partial<PlayerTuning>)), e = truck(w), p = w.player;
+      e.facing = facing;
+      e.x = e.prevX = facing === 1 ? 43 * TILE - 190 : 190;
+      enter(e, "recover");
+      e.open = true;
+      p.x = p.prevX = e.x + d * facing;
+      p.y = p.prevY = y * TILE;
+      for (let i = 0; i < 6; i++) w.step(NO_INPUT, STEP);
+      w.step({ ...NO_INPUT, fire: true }, STEP);
+      const label = `${facing}/${y}/${d}`, at = aimPoint(e), marks: { kind: string; gap: number }[] = [];
+      expect(w.target, label).toBe(e);
+      expect(Math.sign(at.x - p.x), label).toBe(p.facing); // 車体の中に立っていても、エンジンの側を向く
+      for (let i = 0; i < 40; i++) { for (const s of w.sparks) if (s.kind !== "wall") marks.push({ kind: s.kind, gap: Math.hypot(s.x - at.x, s.y - at.y) }); w.step(NO_INPUT, STEP); }
+      expect(marks.length, label).toBeGreaterThan(0);
+      if (gun !== "wpn_sg_1") expect(marks.every((m) => m.kind === "weak" && m.gap < 62), `${label} ${JSON.stringify(marks[0])}`).toBe(true);
+      else expect(marks.some((m) => m.kind === "weak" && m.gap < 62), label).toBe(true); // 散弾は広がるので、外れる粒もある
+    }
+  });
+  it("近接も、届く所に立てばエンジンを打つ", () => {
+    const w = safe(make({}, { melee: (melees as unknown as Record<string, MeleeDef>).mel_pipe as MeleeDef })), e = truck(w), p = w.player;
+    enter(e, "recover");
+    e.open = true;
+    p.mode = "melee";
+    p.x = p.prevX = aimPoint(e).x - e.facing * 70;
+    for (let i = 0; i < 30 && !w.sparks.length; i++) w.step({ ...NO_INPUT, fire: true }, STEP);
+    const r = weakRect(e), s = w.sparks[0]!;
+    expect([s.kind, s.x >= r.x0 && s.x <= r.x1]).toEqual(["weak", true]);
+  });
   it("突進は地面では当たり、高い通路の上では当たらない。押されず、よろめかない", () => {
     const ram = (x: number, y: number): number => {
       const w = make({ x: x * TILE, y });

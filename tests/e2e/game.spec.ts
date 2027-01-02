@@ -323,6 +323,28 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await page.locator("#cbox-0").click();
     expect((await state(page)).bag).toContain("rel_camera");
   });
+
+  test(`預けた品を、売値の2割で本拠地へ送る。開き直しても2度は送れず、倒れても残る（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => { d.credits = 500; d.world.camps.r1_safe_a = { slots: 8, items: ["rel_camera", "itm_can"] }; d.run = atCamp(688, ["itm_cloth"], 100); });
+    await start(page);
+    await page.keyboard.press("e");
+    for (const id of ["btn-send", "cbox-7", "cbag-0"]) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator("#btn-send")).toContainText("2個を本拠地へ送る");
+    const fee = Number(/(\d+)C/.exec(await page.locator("#btn-send").innerText())?.[1]);
+    expect(fee).toBeGreaterThan(0);
+    await page.locator("#btn-send").click();
+    await expect(page.locator("#camp-note")).toHaveText("2個を本拠地の倉庫へ送った");
+    const after = { credits: 500 - fee, stored: { rel_camera: 1, itm_can: 1 }, camps: { r1_safe_a: { items: [] } } };
+    expect(await state(page)).toMatchObject(after);
+    await page.reload();
+    await start(page);
+    expect(await state(page)).toMatchObject(after);
+    await page.keyboard.press("e");
+    await page.locator("#cbag-0").click();
+    await expect(page.locator("#btn-send")).toBeDisabled();
+    await expect(page.locator("#btn-send")).toHaveText("輸送ずみ");
+  });
 }
 
 test("キットがなければ設営できない。倒れても、預けた品と覚えた技は残る", async ({ page }) => {

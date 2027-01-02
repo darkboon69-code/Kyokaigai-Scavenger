@@ -114,6 +114,7 @@
     ["put-", "pick", 0.4],
     ["btn-build", "build", 0.6],
     ["btn-rest", "rest", 0.5],
+    ["btn-send", "coins", 0.6],
     ["btn-map", "bag.open", 0.3],
     ["btn-bag-close", "bag.close", 0.4],
     ["btn-camp-close", "bag.close", 0.35],

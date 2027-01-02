@@ -38,6 +38,21 @@ describe("簡易拠点", () => {
     expect(c.put(9)).toBe(false);
     expect(c.save.world.camps[ID]?.items).toHaveLength(7);
   });
+  it("保管箱の品を、売値の2割で本拠地へ送れる。1回の出撃で1回だけ", () => {
+    const run = { room: "r1_office", x: 0, y: 0, hp: 1, ammo: 0, ammo2: 0, bag: [], rooms: {}, hungry: false, thirsty: false, meal: "", rested: false };
+    const c = make(["rel_plush"], ["itm_can", "itm_can", "rel_camera"], { credits: 1000, run });
+    c.save.storage.stacks = { itm_can: 1 };
+    const fee = Math.ceil((c.price("itm_can") * 2 + c.price("rel_camera")) * 0.2);
+    expect([c.sendFee(), c.send()]).toEqual([fee, true]);
+    expect([c.save.credits, c.stored, c.bag, c.save.storage.stacks]).toEqual([1000 - fee, [], ["rel_plush"], { itm_can: 3, rel_camera: 1 }]);
+    c.put(0);
+    expect([c.sent, c.send(), c.stored]).toEqual([true, false, ["rel_plush"]]);
+  });
+  it("代金が足りないときや、箱が空のときは送れない。何も減らない", () => {
+    const run = { room: "r1_office", x: 0, y: 0, hp: 1, ammo: 0, ammo2: 0, bag: [], rooms: {}, hungry: false, thirsty: false, meal: "", rested: false };
+    const poor = make([], ["rel_camera"], { credits: 0, run: { ...run } }), empty = make([], [], { credits: 100, run: { ...run } });
+    expect([poor.send(), poor.stored, poor.sent, empty.send(), empty.sent]).toEqual([false, ["rel_camera"], false, false, false]);
+  });
   it("弾は拠点と同じ値段と上限で買える", () => {
     const c = make([], [], { ammo: { hg: 15 }, credits: 100 });
     expect(c.buyAmmo("hg", 10)).toBe(10);

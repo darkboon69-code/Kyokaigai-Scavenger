@@ -78,8 +78,10 @@ export class CampScreen {
   private box(): HTMLElement {
     const { camp } = this;
     const max = this.act.bagSize();
-    const { bag, stored } = camp;
-    return el("div", { class: "cols" },
+    const { bag, stored } = camp, n = stored.length, fee = camp.sendFee();
+    const send = button(camp.sent ? t("camp.sent") : n ? t("camp.send", { n, fee }) : t("camp.sendNone"), () => { if (camp.send()) this.commit(t("camp.sendNote", { n })); }, "btn-send", "main");
+    send.disabled = camp.sent || !n || camp.save.credits < fee;
+    return el("div", { class: "box-tab" }, el("div", { class: "cols" },
       this.grid(t("camp.bag", { n: bag.length, max }), bag, max, "cbag", (i) => {
         const name = itemName(bag[i] ?? "");
         this.commit(camp.put(i) ? t("camp.put", { name }) : t("camp.boxFull"));
@@ -87,7 +89,8 @@ export class CampScreen {
       this.grid(t("camp.stored", { n: stored.length, max: camp.slots }), stored, camp.slots, "cbox", (i) => {
         const name = itemName(stored[i] ?? "");
         this.commit(camp.take(i, max) ? t("camp.took", { name }) : t("camp.bagFull"));
-      }));
+      })),
+      el("div", { class: "row send" }, el("span", { class: "dim" }, t(!camp.sent && n && camp.save.credits < fee ? "camp.sendShort" : "camp.sendHelp")), send));
   }
 
   private ammo(): HTMLElement {

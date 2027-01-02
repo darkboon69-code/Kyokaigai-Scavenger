@@ -36,7 +36,8 @@ export interface Economy {
   pouches: { price: number; add: Rounds }[];
   bags: { price: number; add: number }[];
   /** 簡易倉庫に入る数 */
-  camp: { slots: number };
+  /** sendRate は、保管箱の品を本拠地へ送る代金の、売値に対する割合 */
+  camp: { slots: number; sendRate: number };
   /** これから作れるようになる装備の材料。作れるようにしたら、ここから外す */
   later: Record<string, number>;
   /** 訪ねてくる買い手。未鑑定品と items を、もとの値の rate 倍で買う */

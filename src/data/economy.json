@@ -12,7 +12,7 @@
   },
   "pouches": [{ "price": 250, "add": { "hg": 25, "sg": 8, "ar": 30 } }, { "price": 700, "add": { "hg": 50, "sg": 15, "ar": 60 } }, { "price": 1500, "add": { "hg": 100, "sg": 30, "ar": 120 } }],
   "bags": [{ "price": 300, "add": 4 }, { "price": 700, "add": 8 }, { "price": 1400, "add": 12 }, { "price": 2600, "add": 16 }, { "price": 4500, "add": 20 }],
-  "camp": { "slots": 8 },
+  "camp": { "slots": 8, "sendRate": 0.2 },
   "later": { "itm_filter": 1 },
   "broker": { "rate": 1.5, "items": ["bio_hide", "bio_lamp"] },
   "stock": { "use_canfood": "food", "use_water": "water", "bio_water": "water" },

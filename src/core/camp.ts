@@ -61,6 +61,26 @@ export class Camp extends Hub {
     return this.bag.length < bagSize && this.move(this.box, this.bag, index);
   }
 
+  /** この出撃で、もう本拠地へ送ったか。どの簡易拠点から送っても1回 */
+  get sent(): boolean {
+    return this.save.run?.sent ?? false;
+  }
+
+  /** 保管箱の品を送る代金。売値の合計の2割で、端数は切り上げ */
+  sendFee(): number {
+    return Math.ceil(this.box.reduce((n, id) => n + this.price(id), 0) * this.eco.camp.sendRate - 1e-9);
+  }
+
+  /** 保管箱の品をすべて本拠地の倉庫へ送る。送った品は、この後で倒れても残る */
+  send(): boolean {
+    const { run, storage } = this.save, fee = this.sendFee();
+    if (!run || run.sent || !this.box.length || this.save.credits < fee) return false;
+    this.save.credits -= fee;
+    for (const id of this.box.splice(0)) storage.stacks[id] = (storage.stacks[id] ?? 0) + 1;
+    run.sent = true;
+    return true;
+  }
+
   private move(from: string[], to: string[], index: number): boolean {
     const [id] = from.splice(index, 1);
     if (id === undefined) return false;

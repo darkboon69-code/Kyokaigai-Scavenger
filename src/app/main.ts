@@ -136,7 +136,7 @@ function persist(): TextKey {
     save.run = {
       room: map.room.id, x: world.player.x, y: world.player.y, hp: world.player.hp, ammo: world.player.ammo, ammo2: world.other?.ammo ?? 0,
       bag: [...world.bag], rooms: { ...save.run?.rooms, [map.room.id]: { drops: world.drops.map(({ item, x, y }) => ({ item, x, y })), dead: [...world.dead] } },
-      hungry: save.run?.hungry ?? false, thirsty: save.run?.thirsty ?? false, meal: save.run?.meal ?? "", rested: save.run?.rested ?? false,
+      hungry: save.run?.hungry ?? false, thirsty: save.run?.thirsty ?? false, meal: save.run?.meal ?? "", rested: save.run?.rested ?? false, sent: save.run?.sent ?? false,
     };
   }
   const result = store.write(SLOT, save);
@@ -227,7 +227,7 @@ function depart(plan: Plan, gate: string): void {
   save.run = {
     ...entrance(gates().find((g) => g.id === gate)?.room.id ?? START),
     hp: tune.hpMax, ammo: tune.magazine, ammo2: second?.magazine ?? 0, // 弾が足りなければ、手に持つ銃から順に、ある分だけ込める
-    bag: save.pack.splice(0), rooms: {}, rested: false, ...state,
+    bag: save.pack.splice(0), rooms: {}, rested: false, sent: false, ...state,
   };
   newWorld();
   discover();

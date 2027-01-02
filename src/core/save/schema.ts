@@ -10,7 +10,7 @@ export interface GearItem extends Roll { def: string; level: number; pity: numbe
 /** 部屋の状態。落ちている品と、倒した敵の番号 */
 export interface RoomState { drops: { item: string; x: number; y: number }[]; dead: number[] }
 /** 出撃中の中断データ。rooms にない部屋は、この出撃でまだ入っていない */
-export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; /** もう1丁に装填済みの弾 */ ammo2: number; bag: string[]; rooms: Record<string, RoomState>; hungry: boolean; thirsty: boolean; /** 出撃前に食べた料理。なければ空 */ meal: string; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean }
+export interface RunState { room: string; x: number; y: number; hp: number; ammo: number; /** もう1丁に装填済みの弾 */ ammo2: number; bag: string[]; rooms: Record<string, RoomState>; hungry: boolean; thirsty: boolean; /** 出撃前に食べた料理。なければ空 */ meal: string; /** この出撃で、もう簡易拠点で休んだか */ rested: boolean; /** この出撃で、もう本拠地へ品を送ったか */ sent?: boolean }
 
 const DROP = { item: "", x: 0, y: 0 };
 const isRun = (v: unknown): boolean => sameShape(v, { room: "", x: 0, y: 0, hp: 0, ammo: 0, ammo2: 0, bag: [], hungry: false, thirsty: false, meal: "", rested: false })

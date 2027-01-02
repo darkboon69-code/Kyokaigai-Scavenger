@@ -160,6 +160,8 @@ dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; user-select: 
 .line .now { color: var(--lamp); padding: 0 18px; }
 .camp .half { min-height: 0; display: flex; flex-direction: column; }
 .camp .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.camp .box-tab { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.camp .send { margin-top: 4px; align-items: center; justify-content: flex-end; flex-wrap: nowrap; }
 .camp .head h2 { margin-right: auto; }
 #camp-note { align-self: center; }
 .learned { display: flex; align-items: center; gap: 12px; }

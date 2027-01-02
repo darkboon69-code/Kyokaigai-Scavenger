@@ -53,6 +53,10 @@ export interface RoomData {
   /** ワイヤーを掛けられるフック（マスの中央） */
   hooks?: [number, number][];
   lifts?: Lift[];
+  /** ボスが踏み抜く床。この範囲の床と足場は、id が開くと消える。最後の行の下が、落ちた先の部屋 */
+  drop?: { id: string; at: [number, number]; rows: [number, number] };
+  /** ボスと戦う間、投げる光り物を何度でも取れる棚 */
+  shelf?: { item: string; at: [number, number][] };
   /** 水。at は左右の列、low と high は水面の行（小数も可）。high があれば、水門で上げたときに変わる */
   water?: Water[];
   /** 水門のハンドル */
@@ -69,7 +73,7 @@ export interface RoomData {
   /** 簡易拠点を設営できる場所 */
   safe?: { id: string; at: [number, number] };
   /** 探索スキルの装備が入った箱 */
-  crate?: { skill?: string; blueprint?: string; at: [number, number] };
+  crate?: { skill?: string; blueprint?: string; at: [number, number]; /** このボスを倒すまで現れない */ after?: string };
   /** 読める書き置き */
   note?: { id: string; at: [number, number] };
   /** 飾り。当たり判定はない */
@@ -139,6 +143,24 @@ export class TileMap {
     return this.raw(col, row);
   }
 
+  /** ボスが床を踏み抜いたか。そういう床のない部屋では false */
+  get fallen(): boolean {
+    return !!this.room.drop && this.opened.has(this.room.drop.id);
+  }
+
+  /** 踏み抜かれる床の範囲か */
+  inDrop(col: number, row: number): boolean {
+    const d = this.room.drop;
+    return !!d && col >= d.at[0] && col <= d.at[1] && row >= d.rows[0] && row <= d.rows[1];
+  }
+
+  /** その位置から真下の、いちばん近い床の高さ。足場は数えない */
+  floorBelow(x: number, y: number): number {
+    let row = Math.max(0, Math.floor((y + EPS) / TILE));
+    while (row < this.rows && this.raw(Math.floor(x / TILE), row) !== "#") row++;
+    return row * TILE;
+  }
+
   open(id: string): void {
     this.opened.add(id);
   }
@@ -155,6 +177,7 @@ export class TileMap {
       col = side === "l" ? 0 : this.cols - 1;
     }
     if (row < 0) return this.room.solid[0]?.[col] === "#" ? "#" : "."; // 壁と天井は、上へどこまでも続く
+    if (this.fallen && this.inDrop(col, row)) return ".";
     return this.room.solid[row]?.[col] ?? "#";
   }
 

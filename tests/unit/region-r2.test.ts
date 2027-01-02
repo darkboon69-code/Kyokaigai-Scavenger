@@ -15,9 +15,10 @@ describe("エリア2の地図", { timeout: 120_000 }, () => {
     expect([...got.opened].sort()).toEqual(["r2_short_a", "r2_tank", "r2_wall"]);
     for (const r of region.rooms) for (const at of [r.gate, r.safe?.at, r.crate?.at, r.valve?.at]) if (at) expect(near(got.spots.get(r.id), at, 50), r.id).toBe(true);
   });
-  it("品はすべて手が届く", () => {
-    const got = explore(START, [], BASE);
-    expect(region.rooms.flatMap((r) => (r.loot ?? []).filter((l) => !near(got.spots.get(r.id), l.at, tuning.pickReach)).map((l) => `${r.id} ${l.at}`))).toEqual([]);
+  it("品はすべて手が届く。取水口の高い足場の品だけは、エリア3のワイヤーを持って戻るまで届かない", () => {
+    const left = (skills: string[]): string[] => { const got = explore(START, [], skills); return region.rooms.flatMap((r) => (r.loot ?? []).filter((l) => !near(got.spots.get(r.id), l.at, tuning.pickReach)).map((l) => `${r.id} ${l.at} ${l.needs}`)); };
+    expect(left(BASE)).toEqual(["r2_inlet 33,4 grapple", "r2_inlet 35,4 grapple"]);
+    expect(left([...BASE, "grapple"])).toEqual([]);
   });
   it("2段ジャンプがないと、高架水槽と、その先の放水路へは行けない", () => {
     expect([...explore(START, [], ["slide"]).rooms].sort()).toEqual(without("r2_tower", "r2_spill"));

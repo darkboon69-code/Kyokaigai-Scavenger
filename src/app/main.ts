@@ -375,6 +375,10 @@ function drainEvents(): void {
       persist();
       continue;
     }
+    if (e.type === "fallen") {
+      view.collapse(world);
+      continue;
+    }
     if (e.type === "boss") { // 倒した記録と、奥の戸が開いたことを一緒に残す
       if (!save.world.bosses.includes(e.item)) save.world.bosses.push(e.item);
       const { barrier } = map.room;
@@ -383,7 +387,7 @@ function drainEvents(): void {
         map.open(barrier.id);
         audio.play("gate", { v: 0.6, echo: 0.3, delay: 1.2 });
       }
-      hud.toast(t("hud.bossDown", { name: t((enemies as unknown as Record<string, EnemyDef>)[e.item]?.name as TextKey) }), 3200);
+      hud.toast(t(barrier ? "hud.bossDown" : "hud.nestDown", { name: t((enemies as unknown as Record<string, EnemyDef>)[e.item]?.name as TextKey) }), 3200);
       persist();
       continue;
     }

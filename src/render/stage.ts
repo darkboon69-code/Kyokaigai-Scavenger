@@ -75,7 +75,7 @@ export class Stage {
   /** 地面の絵がなければ false を返し、呼び出し側が仮の図形で描く */
   build(map: TileMap): boolean {
     for (const c of [this.back, this.front]) for (const s of c.removeChildren()) s.destroy();
-    this.layers.length = 0;
+    this.layers.length = this.rubble.length = 0;
     const { layers, hall: inner, ground: soil, wall, tiles } = THEMES[atlasOf(map.room.id).region.id] as Theme;
     this.gate = this.crate = this.barrier = null;
     this.ground = (map.room.ground ?? map.rows - 2) * TILE;
@@ -116,6 +116,7 @@ export class Stage {
     }
 
     for (const p of map.room.props ?? []) {
+      if (map.fallen && map.inDrop(p.at[0], p.at[1] - 1)) continue; // 床と一緒に落ちた
       const s = this.put(`${tiles}prop.${p.prop}`, (p.at[0] + 0.5) * TILE, p.at[1] * TILE + 2, p.flip);
       if (s) s.tint = 0xd2cdc4; // 拾える品より控えめに見せる
     }
@@ -239,6 +240,7 @@ export class Stage {
     glow.circle(0, 0, 15).stroke({ width: 2.5, color: 0xfff0c4 });
     for (const g of [ring, glow]) g.position.set(x, y);
     glow.visible = false;
+    ring.visible = map.fallen || !map.inDrop(at[0], at[1]); // 床のすぐ上に来るフックは、床が抜けてから見せる
     return { ring, glow };
   }
 
@@ -291,8 +293,40 @@ export class Stage {
     s.scale.set(1 / D);
   }
 
+  /** 踏み抜かれた床を、いくつかのかたまりにして落とす */
+  private readonly rubble: { view: Container; vy: number; spin: number }[] = [];
+  crumble(map: TileMap): void {
+    const d = map.room.drop, { ground: soil } = THEMES[atlasOf(map.room.id).region.id] as Theme, texture = this.textures.get(soil);
+    if (!d || !texture) return;
+    const n = 9, w = ((d.at[1] - d.at[0] + 1) * TILE) / n;
+    for (let i = 0; i < n; i++) {
+      const view = this.front.addChild(new Container()), slab = view.addChild(new TilingSprite({ texture, width: w - 6, height: TILE * 2 })), edge = view.addChild(new Graphics()), x = d.at[0] * TILE + w * (i + 0.5);
+      slab.tileScale.set((GROUND_CELLS * TILE) / texture.width);
+      slab.tilePosition.x = -i * 70;
+      slab.tint = 0x9c9a94;
+      slab.position.set(-w / 2 + 3, -TILE);
+      slab.mask = edge.poly([-w / 2 + 3 + ((i * 7) % 12), -TILE, w / 2 - 4, -TILE, w / 2 - 8 - ((i * 11) % 18), TILE - 4, w * 0.1, TILE - ((i * 5) % 14), -w / 2 + 6 + ((i * 13) % 16), TILE - 2]).fill(0xffffff);
+      view.position.set(x, d.rows[1] * TILE);
+      this.rubble.push({ view, vy: ((i * 37) % 60) - 20, spin: (((i * 29) % 11) - 5) * 0.12 });
+    }
+  }
+
+  /** 落ちるかたまりを動かす。下の床に着いたら消える */
+  fall(dt: number, floor: number): void {
+    for (const r of [...this.rubble]) {
+      r.vy += 1500 * dt;
+      r.view.y += r.vy * dt;
+      r.view.rotation += r.spin * dt;
+      if (r.view.y > floor - 10) r.view.alpha -= dt * 5;
+      r.view.y = Math.min(floor, r.view.y);
+      if (r.view.alpha > 0) continue;
+      r.view.destroy({ children: true });
+      this.rubble.splice(this.rubble.indexOf(r), 1);
+    }
+  }
+
   /** 昇降機の扉、設営の有無、開けた箱を、今の状態に合わせる */
-  show(gate: boolean, camp: boolean, emptied: boolean, open: boolean, unread: boolean, time: number): void {
+  show(gate: boolean, camp: boolean, emptied: boolean, sealed: boolean, open: boolean, unread: boolean, time: number): void {
     if (this.note) {
       this.note.glow.visible = unread;
       this.note.glow.alpha = 0.7 + 0.3 * Math.sin(time * 2.4);
@@ -301,6 +335,7 @@ export class Stage {
     if (this.barrier) this.barrier.visible = !open;
     this.swap(this.gate, `gate.${gate ? 1 : 0}`);
     this.camp.forEach((s, i) => { if (s) s.visible = camp === i > 0; });
+    if (this.crate) this.crate.visible = !sealed;
     this.swap(this.crate, `crate.${emptied ? 1 : 0}`);
   }
 

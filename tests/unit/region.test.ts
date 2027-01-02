@@ -37,10 +37,13 @@ describe("R1の地図", { timeout: 120_000 }, () => {
       const got = explore(`${region.start}:`, [], skills, false);
       return region.rooms.flatMap((r) => (r.loot ?? []).filter((l) => !near(got.spots.get(r.id), l.at, tuning.pickReach)).map((l) => `${r.id} ${l.at}`));
     };
-    const high = region.rooms.flatMap((r) => (r.loot ?? []).filter((l) => l.needs === "double_jump").map((l) => `${r.id} ${l.at}`));
+    const only = (skill: string): string[] => region.rooms.flatMap((r) => (r.loot ?? []).filter((l) => l.needs === skill).map((l) => `${r.id} ${l.at}`)), high = only("double_jump"), back = only("grapple");
     expect(high.length).toBeGreaterThanOrEqual(7);
-    expect(late(["slide"])).toEqual(high);
-    expect(late(["slide", "double_jump"])).toEqual([]);
+    expect(late(["slide"]).sort()).toEqual([...high, ...back].sort());
+    // エリア3のワイヤーを持って戻ると、屋上と駐車場の高い足場へも届く
+    expect(back.length).toBe(4);
+    expect(late(["slide", "double_jump"])).toEqual(back);
+    expect(late(["slide", "double_jump", "grapple"])).toEqual([]);
   });
 });
 

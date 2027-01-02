@@ -567,6 +567,9 @@ for (const [i, id] of truck.sheets.entries()) {
   foes.push({ name: `${truck.id}.wheel`, img: render(wheel, [r, r], truck.scale * D, 0, half * 2 * D, half * D, half * D) });
   for (const [x, y] of truck.wheels) hubs.push([(x - truck.at[0]) * truck.scale, (y - truck.at[1]) * truck.scale]);
 }
+// 大きなボス：構えた姿と、弱点を見せて止まった姿
+for (const [id, b] of Object.entries(recipe.bosses)) for (const [i, sheet] of b.sheets.entries())
+  foes.push({ name: `${id}.${i}`, img: render(keyGreen(await load(sheet)), b.at[i], b.scale * D, 0, b.size * D, b.foot[0] * D, b.foot[1] * D) });
 const foeAtlas = pack(foes, 1024);
 await sharp(foeAtlas.buf, { raw: { width: foeAtlas.width, height: foeAtlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/foes.webp");
 await writeFile("assets/foes.json", JSON.stringify({ size: [foeAtlas.width, foeAtlas.height], density: D, rotors, wheels: { [truck.id]: hubs, radius: truck.radius * truck.scale }, lift: Object.fromEntries(Object.entries(recipe.foes).map(([id, f]) => [id, f.lift ?? 0])), frames: foeAtlas.frames }) + "\n");

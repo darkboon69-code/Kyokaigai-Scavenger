@@ -168,6 +168,7 @@ export class GameView {
     if (tiles) {
       const { source } = Texture.from(tiles);
       for (const [name, [x, y, w, h]] of Object.entries(TILE_FRAMES)) this.stage.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
+      this.fx.pallet = this.stage.textures.get("r3.prop.0") ?? null;
     }
     this.app.stage.addChild(this.stage.back, this.world, this.fade);
     const { legs, bag, torso, gun, fists } = this.melee;
@@ -228,10 +229,16 @@ export class GameView {
       }
     }
     this.drop = null;
-    this.world.addChild(this.stage.front, edges, this.fx.items, this.foes.root, this.dropped, this.wire, this.hero, this.water.root, this.life.root, this.fx.root);
+    this.world.addChild(this.stage.front, edges, this.fx.shade, this.fx.items, this.foes.root, this.dropped, this.wire, this.hero, this.water.root, this.life.root, this.fx.root);
     for (const e of world.enemies) if (!hasFoeArt(e.id)) this.missing.add(e.id);
     this.camX = NaN;
     this.fade.alpha = 1.3;
+  }
+
+  /** 床が抜けたとき、地形の絵を作り直して、落ちるかたまりを重ねる */
+  collapse(world: World): void {
+    this.stage.build(world.map);
+    this.stage.crumble(world.map);
   }
 
   /** camp は、簡易拠点を設営してあるか */
@@ -241,7 +248,8 @@ export class GameView {
     const py = lerp(p.prevY, p.y, alpha);
     this.fx.begin();
     this.fx.drawItems(world);
-    this.stage.show(world.spot === "gate", camp, world.crateDone, world.map.barrierOpen, !world.notes.has(world.map.room.note?.id ?? ""), world.time);
+    this.stage.show(world.spot === "gate", camp, world.crateDone, world.sealed, world.map.barrierOpen, !world.notes.has(world.map.room.note?.id ?? ""), world.time);
+    this.stage.fall(dt, (world.map.rows - 2) * TILE);
     this.stage.move(world.map, world.hook, alpha, world.time);
     this.follow(world, px, py, dt);
     this.foes.render(world, alpha);

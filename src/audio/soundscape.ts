@@ -105,7 +105,7 @@ export class Soundscape {
       });
     }
     if (c.id === "shot") this.out.dip(0.55);
-    else if (c.id === "shot.wide" || c.id === "shot.pump" || c.id === "shot.heavy" || c.id === "truck.crash") this.out.dip(0.75);
+    else if (c.id === "shot.wide" || c.id === "shot.pump" || c.id === "shot.heavy" || c.id === "truck.crash" || c.id === "nest.land" || c.id === "nest.break") this.out.dip(0.75);
     else if (c.id === "shot.auto") this.out.dip(0.4);
     else if (c.id === "drone.die" || c.id === "hurt") this.out.dip(0.35);
   }
@@ -269,7 +269,7 @@ export class Soundscape {
       this.bgm = null;
       return;
     }
-    this.bgm ??= this.out.loop("bgm.boss", { bus: "bgm", head: true });
+    this.bgm ??= this.out.loop(world.enemies.some((e) => e.def.ai === "nest") ? "bgm.nest" : "bgm.boss", { bus: "bgm", head: true });
     this.bgm?.set(live ? data.bgm.v : data.bgm.v * 0.35);
   }
 

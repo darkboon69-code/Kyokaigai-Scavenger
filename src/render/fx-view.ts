@@ -1,7 +1,8 @@
 import type { Texture } from "pixi.js";
-import { Container, Sprite } from "pixi.js";
+import { Container, Graphics, Sprite } from "pixi.js";
 import atlas from "../../assets/fx.json";
 import { exposed, muzzleOf, raging } from "../core/sim/enemy";
+import { TILE } from "../core/sim/tilemap";
 import type { Spark, World } from "../core/sim/world";
 import { itemCell, ITEMS } from "../ui/icons";
 
@@ -20,8 +21,12 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 export class FxView {
   readonly items = new Container();
   readonly root = new Container();
+  /** 床に落ちる影 */
+  readonly shade = new Graphics();
   readonly textures = new Map<string, Texture>();
   readonly icons: Texture[] = [];
+  /** 天井から落ちてくる荷 */
+  pallet: Texture | null = null;
   private readonly used = new Map<Container, number>();
 
   begin(): void {
@@ -57,6 +62,19 @@ export class FxView {
   }
 
   drawItems(world: World): void {
+    this.shade.clear();
+    for (const at of world.stocked && world.holding === null ? world.map.room.shelf?.at ?? [] : []) { // 取れる光り物のある棚
+      const x = (at[0] + 0.5) * TILE, y = at[1] * TILE, k = (Math.sin(world.time * 5) + 1) / 2, n = itemCell(world.map.room.shelf?.item ?? ""), tex = n === null ? undefined : this.icons[n];
+      if (world.map.inDrop(at[0], at[1] - 1) ? world.map.fallen : !world.map.fallen) continue;
+      if (tex) {
+        const s = this.next(this.items, tex);
+        s.pivot.set(48, 84);
+        s.position.set(x - 8, y - 44);
+        s.scale.set(0.4);
+      }
+      const g = this.put("glint.0", x + 2, y - 64, 1 + k * 0.5, 0, 1, this.items);
+      if (g) g.alpha = 0.4 + k * 0.6;
+    }
     for (const d of world.drops) {
       const n = itemCell(d.item);
       const tex = n === null ? undefined : this.icons[n];
@@ -96,7 +114,7 @@ export class FxView {
 
   /** 収集車の土ぼこり、湯気、煙 */
   private truckSmoke(world: World, alpha: number): void {
-    const e = world.enemies.find((o) => o.def.ai === "truck"), { wreck } = world;
+    const e = world.enemies.find((o) => o.def.ai === "truck"), wreck = world.wreck?.id === "BO-R1-A" ? world.wreck : null;
     const puff = (x: number, y: number, i: number, every: number, rise: number, scale: number, a: number): void => {
       const t = (world.time / every + i * 0.37) % 1;
       const s = this.put(`dust.${Math.min(3, Math.floor(t * 4))}`, x + Math.sin(i * 7 + world.time) * 8, y - t * rise, scale * (0.6 + t * 0.7), i);
@@ -113,6 +131,17 @@ export class FxView {
   drawShots(world: World, alpha: number): void {
     const pellet = (world.tune.pellets ?? 1) > 1;
     for (const b of world.bullets) {
+      if (b.wide) { // 落ちてくる荷と、床の影。近いほど影が濃い
+        const x = lerp(b.prevX, b.x, alpha), y = lerp(b.prevY, b.y, alpha), floor = world.map.floorBelow(b.x, b.y), near = Math.max(0.5, 1 - (floor - y) / 460);
+        this.shade.ellipse(x, floor + 1, b.wide + 10, 7).fill({ color: 0x0c0806, alpha: 0.65 * near }).ellipse(x, floor + 1, b.wide + 10, 7).stroke({ width: 2, color: 0xd8553a, alpha: 0.35 + near * 0.5 });
+        if (!this.pallet) continue;
+        const s = this.next(this.root, this.pallet);
+        s.pivot.set(this.pallet.width / 2, this.pallet.height);
+        s.position.set(x, y);
+        s.scale.set((b.wide * 2.2) / this.pallet.width);
+        s.rotation = Math.sin(y * 0.02) * 0.09;
+        continue;
+      }
       if (b.fall) { // 投げられたくず。回りながら飛ぶ
         const tex = this.icons[itemCell(SCRAP[Math.floor(Math.abs(b.vx)) % SCRAP.length] ?? "itm_can") ?? 0];
         if (!tex) continue;

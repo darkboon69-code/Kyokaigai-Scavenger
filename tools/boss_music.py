@@ -1,4 +1,5 @@
-"""ボス「回収車」の戦いの曲。回収車のスピーカーが流す「収集の曲」の節を、ホ短調の重い曲に仕立て直したもの。
+"""ボス戦の曲。「回収車」は、回収車のスピーカーが流す「収集の曲」の節を、ホ短調の重い曲に仕立て直したもの。
+「タナヌシ」は、半音でにじり寄る低い節と、木を叩く細かい脚音でできた、少し速い曲。
 
 このゲームのために作った曲で、旋律と和音はすべて計算で作る。太鼓と金物は、効果音と同じ録音（CC0）を使う。
 build-audio.py から呼ばれる。32小節で、終わりが始めにつながる。
@@ -17,7 +18,17 @@ TUNE2 = TUNE[:9] + [(66, 1), (63, 1), (64, 2)]
 ROOTS = [40, 45, 48, 50, 40, 45, 48, 47]  # 節に合わせた、8小節の低音
 
 
-def compose(src, band, drive, thump, norm, fade):
+# タナヌシ：ハ短調。下から這い上がって、半音で戻る節
+NEST = [(60, 3), (61, 1), (63, 2), (62, 1), (61, 1), (60, 3), (56, 1), (55, 4)]
+NEST2 = [(67, 3), (68, 1), (66, 2), (63, 2), (62, 2), (61, 2), (60, 4)]
+CREEP = [(36, 3), (37, 3), (39, 2), (36, 3), (42, 3), (41, 2)]
+
+
+def compose(src, band, drive, thump, norm, fade, nest=False):
+    global BEAT, STEP, N
+    BEAT = 16800 if nest else 19200  # タナヌシは約158BPM
+    STEP, N = BEAT // 4, BARS * 4 * BEAT
+    TUNE, TUNE2, ROOTS = (NEST, NEST2, [36, 36, 44, 43, 36, 41, 37, 43]) if nest else (globals()["TUNE"], globals()["TUNE2"], globals()["ROOTS"])
     rng = np.random.default_rng(21)
     buses = {k: np.zeros((2, N)) for k in ("drum", "bass", "gtr", "lead", "pad", "fx")}
 
@@ -40,6 +51,9 @@ def compose(src, band, drive, thump, norm, fade):
     snare = norm(pad_mix((norm(noise), 0.7), (thump(230, 150, 0.12), 0.55), (src("impact-sounds/impactPlate_medium_001")[:int(0.25 * SR)], 0.6), (src("opengameart/hammer-5")[:int(0.2 * SR)], 0.3)))
     tick = [fade(norm(band(rng.standard_normal(int(d * SR)), 5500, 13000) * np.exp(-np.linspace(0, 6, int(d * SR)))), 0.0005, 0.01) for d in (0.05, 0.045, 0.16)]
     clang = [fade(src(f"opengameart/clang-{i}", 0, 0.9), 0.001, 0.5) for i in (1, 2, 3)]
+    if nest:  # 金物の代わりに、木箱を叩く音と、走る脚の音
+        clang = [fade(src(f"impact-sounds/impactWood_heavy_00{i}", rate=0.8), 0.001, 0.1) for i in (0, 1, 2)]
+        tick = [fade(norm(band(src(f"impact-sounds/impactWood_light_00{i}", rate=r)[:int(0.07 * SR)], 700, 9000)), 0.0005, 0.02) for i, r in ((0, 1.7), (2, 1.5), (1, 1.15))]
     tom = [norm(pad_mix((thump(f * 1.5, f, 0.34), 1), (drive(punch(3), 2)[:int(0.2 * SR)], 0.4))) for f in (62, 82, 108)]
     boom = norm(pad_mix((src("opengameart/car_crash-1", 0, 1.6), 0.7), (src("impact-sounds/impactPlate_heavy_000", rate=0.6), 0.8), (thump(90, 30, 0.6), 1)))
 
@@ -101,6 +115,10 @@ def compose(src, band, drive, thump, norm, fade):
         x = band(drive(x * 0.5, 1.6), 160, 3000) * np.minimum(1, t / 0.025) * (0.72 + 0.28 * np.exp(-t * 4))
         put("lead", fade(x, 0.002, 0.06), at, v, -0.12)
 
+    def legs(at, n, v, pan):  # 左右へ走り抜ける、たくさんの脚
+        for i in range(n):
+            put("fx", tick[i % 2], at + i * 0.5, v * (0.4 + 0.6 * i / n) * rng.uniform(0.7, 1.1), pan * (1 - 2 * i / n))
+
     def bell(note, beats, at, v, pan=0.25):  # 回収車のスピーカーと同じ、割れたオルゴールの音
         t = np.arange(int(1.3 * SR)) / SR
         ph = 2 * np.pi * np.cumsum(hz(note) * (1 + 0.006 * np.sin(2 * np.pi * 0.9 * t))) / SR
@@ -122,31 +140,42 @@ def compose(src, band, drive, thump, norm, fade):
             for d, pan in ((-0.005, -0.6), (0.005, 0.6)):
                 put("pad", fade(band(saw(hz(m), n, d, 0.008), 180, 1900) * env, 0.01, 0.3), bar * 16, v, pan * (1 - i * 0.2))
 
-    CHORDS = {40: (59, 64, 67), 45: (60, 64, 69), 48: (60, 64, 67), 50: (57, 62, 66), 47: (59, 63, 66)}
+    CHORDS = {36: (60, 63, 67), 37: (61, 65, 68), 41: (60, 65, 68), 43: (59, 62, 67), 44: (60, 63, 68)} if nest else {40: (59, 64, 67), 45: (60, 64, 69), 48: (60, 64, 67), 50: (57, 62, 66), 47: (59, 63, 66)}
     for bar in range(BARS):
         part, root = bar // 8, ROOTS[bar % 8]
         if part == 0:  # 1：刻みだけで押す。低い半音の動き
-            r = [40, 40, 41, 40, 40, 40, 43, 41][bar]
+            r = [36, 36, 37, 36, 36, 36, 42, 41][bar] if nest else [40, 40, 41, 40, 40, 40, 43, 41][bar]
             drums(bar, "beat"); bass(bar, r); guitar(bar, r)
         elif part == 1:  # 2：割れたオルゴールが節を鳴らす
             drums(bar, "beat"); bass(bar, root); guitar(bar, root); strings(bar, CHORDS[root], 0.05)
         elif part == 2:  # 3：いったん落ちて、せり上がる
-            r = [40, 40, 36, 36, 45, 45, 47, 47][bar - 16]
+            r = [36, 36, 37, 37, 41, 41, 43, 43][bar - 16] if nest else [40, 40, 36, 36, 45, 45, 47, 47][bar - 16]
             drums(bar, "half" if bar < 22 else "beat"); bass(bar, r, bar >= 20); guitar(bar, r, True)
             if bar % 2 == 0:
-                strings(bar, {40: (59, 64, 67), 36: (60, 64, 67), 45: (60, 64, 69), 47: (59, 63, 69)}[r], 0.1, 2)
+                strings(bar, CHORDS[r] if nest else {40: (59, 64, 67), 36: (60, 64, 67), 45: (60, 64, 69), 47: (59, 63, 69)}[r], 0.1, 2)
         else:  # 4：節を金管で歌い上げる
             drums(bar, "full"); bass(bar, root); guitar(bar, root); strings(bar, [m + 12 for m in CHORDS[root]], 0.06)
     for bar in (7, 15, 23, 31):
         fill(bar)
     for bar, v in ((0, 0.6), (8, 0.4), (16, 0.6), (24, 0.7)):
         put("fx", boom, bar * 16, v)
-    sing(bell, 8, 0.5)
-    sing(bell, 16, 0.3, 0, [(71, 2), (67, 2), (64, 4), (72, 2), (67, 2), (64, 4)])
-    sing(brass, 24, 0.34)
-    sing(bell, 24, 0.2, 12)
+    if nest:
+        for bar in range(0, 32, 2):
+            legs(bar * 16 + 20, 20, 0.34, 0.9 if bar % 4 else -0.9)
+        for bar in (0, 4):  # 低い金管が、床下から這い上がる
+            sing(brass, bar, 0.42, 0, CREEP[:3] + [(36, 8)])
+        sing(brass, 8, 0.26)
+        for at, note in ((16, 72), (18, 73), (20, 77), (22, 74)):
+            strings(at, (note, note + 1), 0.05, 2)  # 擦れる半音
+        sing(brass, 24, 0.34)
+        sing(brass, 24, 0.14, 12)
+    if not nest:
+        sing(bell, 8, 0.5)
+        sing(bell, 16, 0.3, 0, [(71, 2), (67, 2), (64, 4), (72, 2), (67, 2), (64, 4)])
+        sing(brass, 24, 0.34)
+        sing(bell, 24, 0.2, 12)
     # 警報：3つ目の部分の終わりに、回収車の後退音と同じ高さの音がせり上がる
-    for i in range(16):
+    for i in range(0 if nest else 16):
         t = np.arange(int(0.12 * SR)) / SR
         put("fx", fade(band(drive(np.sin(2 * np.pi * hz(83) * t), 2), 600, 4000), 0.003, 0.02), 22 * 16 + i * 2, 0.03 + i * 0.006, 0.4 if i % 2 else -0.4)
     n = int(2 * 4 * BEAT)

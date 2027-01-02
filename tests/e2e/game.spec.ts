@@ -600,9 +600,39 @@ test("放水路の先から、エリア3へ歩いて入れる。昇降機を見�
   await expect.poll(async () => (await state(page)).gates).toContain("r3_gate_a");
 });
 
+test("タナヌシは近づくと天井から降りてくる。棚から空き缶を取って投げると、そちらへ跳ぶ", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = run("r3_nest", 8.5 * 32, 18 * 32); });
+  await page.locator("#btn-start").click();
+  await expect.poll(async () => (await state(page)).spot).toBe("shelf");
+  expect((await state(page)).boss).toBe(null);
+  await page.keyboard.press("KeyE");
+  await expect.poll(async () => (await state(page)).holding).toBe("itm_can");
+  await page.keyboard.down("KeyD");
+  await expect.poll(async () => (await state(page)).boss, { timeout: 15000 }).toBe(1);
+  await page.keyboard.up("KeyD");
+  await expect.poll(async () => (await state(page)).sound.music).toBe(true);
+  await page.keyboard.press("KeyE");
+  await expect.poll(async () => (await state(page)).lure?.item).toBe("itm_can");
+  const { missing, sound } = await state(page);
+  expect([missing, sound.failed]).toEqual([[], 0]);
+});
+
+test("タナヌシとの戦いの途中で閉じても、床の抜けた下の階から続く。倒した後は箱が開けられる", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = run("r3_nest", 41 * 32 + 16, 32 * 32); });
+  await page.locator("#btn-start").click();
+  await expect.poll(async () => (await state(page)).boss, { timeout: 15000 }).toBeLessThan(0.5);
+  expect([(await state(page)).spot, (await state(page)).skills.includes("grapple")]).toEqual([null, false]);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.bosses = ["BO-R3-A"]; d.run = run("r3_nest", 46 * 32 + 16, 32 * 32); });
+  await page.locator("#btn-start").click();
+  await expect.poll(async () => (await state(page)).spot).toBe("crate");
+  expect((await state(page)).boss).toBe(null);
+});
+
 test("巣の箱でワイヤーを得て、折れた高架の向こうへ、フックを伝って渡れる", async ({ page }) => {
   await open(page);
-  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = run("r3_nest", 46 * 32 + 16, 32 * 32); });
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.bosses = ["BO-R3-A"]; d.run = run("r3_nest", 46 * 32 + 16, 32 * 32); });
   await page.locator("#btn-start").click();
   await expect.poll(async () => (await state(page)).spot).toBe("crate");
   await page.keyboard.press("KeyE");

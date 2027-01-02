@@ -182,7 +182,8 @@ describe("エリア3の配置", () => {
     const n = (id: string): string => [LURK, SORTER, DOG, DRONE, RAIDER].map((k) => foes(id).filter((e) => e === k).length).join("");
     expect(Object.fromEntries(["via1", "under", "via2", "dock", "rack1", "rack2", "crane", "ship"].map((k) => [k, n(`r3_${k}`)])))
       .toEqual({ via1: "20010", under: "20200", via2: "10002", dock: "01002", rack1: "03000", rack2: "21000", crane: "00030", ship: "10003" });
-    for (const k of ["ramp", "hollow", "toll", "cold", "ctrl", "nest"]) expect(foes(`r3_${k}`), k).toEqual([]);
+    for (const k of ["ramp", "hollow", "toll", "cold", "ctrl"]) expect(foes(`r3_${k}`), k).toEqual([]);
+    expect(foes("r3_nest")).toEqual(["BO-R3-A"]);
   });
   it("1体も倒さずに、走る、跳ぶ、転がるだけで通り抜けられる", () => {
     for (const [id, x, row, goal] of [["r3_via1", 64, 18, 97], ["r3_under", 1, 14, 78], ["r3_rack1", 1, 14, 60], ["r3_ship", 2, 12, 49]] as const) {

@@ -2,6 +2,7 @@
  "spots": {
   "r1": 0.35,
   "r1_relic": 0.3,
+  "back": 0.7,
   "r2": 0.28,
   "r2_relic": 0.3,
   "bio_reed": 0.5,
@@ -39,6 +40,10 @@
    "use_bandage": 9,
    "use_canfood": 5,
    "use_water": 5
+  },
+  "back": {
+   "art_unknown_1": 6,
+   "art_unknown_2": 4
   },
   "r1_relic": {
    "rel_handheld": 2,
@@ -224,6 +229,11 @@
   }
  },
  "foes": {
+  "BO-R3-A": {
+   "rate": 1,
+   "table": "r3_relic",
+   "n": 4
+  },
   "BO-R1-A": {
    "rate": 1,
    "table": "r1_relic",

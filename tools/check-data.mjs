@@ -67,7 +67,7 @@ for (const [f, r] of roomFiles) {
       need(e.path && e.path[0] < e.at[0] && e.at[0] < e.path[1], `${f}: ${e.id} に往復する道がありません`);
       for (let c = (e.path?.[0] ?? 0) - 1; c <= (e.path?.[1] ?? 0) + 1; c++) need(r.solid[e.at[1]]?.[c] === "#" && [1, 2, 3].every((n) => r.solid[e.at[1] - n]?.[c] !== "#"), `${f}: ${e.id} の道 ${c} がふさがっています`);
     }
-    need(foes[e.id]?.ai === "lurk" || r.solid[e.at[1] - 1]?.[e.at[0]] === ".", `${f}: 敵 ${e.id} の位置が壁の中です`);
+    need(["lurk", "nest"].includes(foes[e.id]?.ai) || r.solid[e.at[1] - 1]?.[e.at[0]] === ".", `${f}: 敵 ${e.id} の位置が壁の中です`);
   }
   for (const s of r.loot ?? []) {
     need(s.table in loot.tables, `${f}: 抽選表 ${s.table} がありません`);
@@ -199,7 +199,7 @@ const sounds = Object.keys(json("assets/sounds.json"));
 const sound = json("src/data/sound.json");
 const sounded = (s, who) => need(sounds.includes(s) || sounds.includes(`${s}.0`), `sound.json: ${who} の音 ${s} がありません`);
 for (const [id, list] of Object.entries(sound.cues)) for (const l of list) sounded(l.s, id);
-sounded("bgm.boss", "ボス戦の曲");
+for (const id of ["bgm.boss", "bgm.nest"]) sounded(id, "ボス戦の曲");
 for (const a of sound.ambient) sounded(a.s, "環境音");
 for (const [head, s] of sound.ui) sounded(s, `ボタン ${head}`);
 for (const m of Object.values(json("src/data/melee.json"))) for (const id of [`swing.${m.swish}`, `flesh.${m.blow}`]) need(id in sound.cues, `sound.json: ${id} がありません`);
@@ -222,7 +222,7 @@ for (const suit of Object.keys(atlas.suits)) {
 const foeFrames = json("assets/foes.json").frames;
 for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {
   need(id in foes || everyRoom.some((r) => r.life?.some((l) => l.id === id)), `foes.json: ${id} の定義がありません`);
-  const parts = foes[id]?.ai === "truck" ? [0, 1, "wheel"] : [0, 1, 2, 3, 4, 5, 6, 7];
+  const parts = foes[id]?.ai === "truck" ? [0, 1, "wheel"] : foes[id]?.ai === "nest" ? [0, 1] : [0, 1, 2, 3, 4, 5, 6, 7];
   for (const i of parts) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
 }
 for (const [id, a] of Object.entries(eco.armor)) need(`arm.${id}` in texts && `arm.${id}.note` in texts && hubFrames[`SUIT.${a.art}`] && (a.art === "PL-A0" || existsSync(`assets/${a.art}.webp`)) && (!a.next || eco.armor[a.next.def]), `economy.json: 防具 ${id} の文言か絵がありません`);

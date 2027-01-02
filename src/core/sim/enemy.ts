@@ -4,7 +4,7 @@ import { TILE } from "./tilemap";
 
 export interface EnemyDef {
   name: string;
-  ai: "dog" | "drone" | "raider" | "truck" | "mud" | "bird" | "lurk" | "sorter";
+  ai: "dog" | "drone" | "raider" | "truck" | "mud" | "bird" | "lurk" | "sorter" | "nest";
   /** 奥のエリアにいる同じ敵の、毛色や塗装の違い */
   tint?: number;
   /** 一度倒すと、次の出撃からは残骸だけになる */
@@ -64,7 +64,9 @@ export interface Enemy extends Box {
   /** 燃えている残り時間と、1秒あたりの傷 */
   burn: number; burnPower: number;
   /** 収集車：今の攻撃、これまでの攻撃の数、エンジンが見えているか、向きを変えている残り時間 */
-  act: "ram" | "throw"; acts: number; open: boolean; turn: number;
+  act: "ram" | "throw" | "break"; acts: number; open: boolean; turn: number;
+  /** タナヌシ：刺さった脚が抜けるまでの秒数 */
+  stall: number;
   /** 収集車：後半の連続突進で、もう1回目を終えたか */
   chained: boolean;
   /** 泥に潜っている深さ。1で背中だけが残り、弾も近接攻撃も当たらない */
@@ -85,18 +87,21 @@ export interface Target { x: number; y: number; h: number; alive: boolean;
   /** 投げられた光り物が、音を立てて転がっている所 */
   lure?: { x: number; y: number };
 }
-export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number; /** 放り投げた物が落ちる速さ */ fall?: number }
+export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number; /** 放り投げた物が落ちる速さ */ fall?: number; /** 大きな荷の、中心から左右への幅 */ wide?: number }
 
 const GRAVITY = 1700;
 /** 狙いを固定してから撃つまでの時間。見てから避けられるようにする */
 export const LOCK_SEC = 0.25;
 
+/** 天井に張りついて待つ敵か */
+const hangs = (def: EnemyDef): boolean => def.ai === "lurk" || def.ai === "nest";
+
 export function createEnemy(id: string, def: EnemyDef, x: number, y: number, slot = 0, path: [number, number] | null = null): Enemy {
-  if (def.ai === "lurk") y += def.h; // 部屋の札は天井の下の面を指す
+  if (hangs(def)) y += def.h; // 部屋の札は天井の下の面を指す
   return {
     id, slot, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: def.ai === "sorter" ? 1 : -1, hp: def.hp,
-    state: "idle", time: 0, homeX: x, homeY: y, path, up: def.ai === "lurk", goal: { x, y }, baited: false, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0, burn: 0, burnPower: 0,
-    act: "ram", acts: 0, open: false, turn: 0, chained: false, sunk: def.ai === "mud" ? 1 : 0, gone: false,
+    state: "idle", time: 0, homeX: x, homeY: y, path, up: hangs(def), goal: { x, y }, baited: false, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0, burn: 0, burnPower: 0,
+    act: "ram", acts: 0, stall: 0, open: false, turn: 0, chained: false, sunk: def.ai === "mud" ? 1 : 0, gone: false,
   };
 }
 
@@ -110,8 +115,8 @@ export function weakRect(e: Enemy): Rect {
 /** 泥に潜っていて、狙うことも当てることもできない */
 export const buried = (e: Enemy): boolean => e.sunk > 0.6;
 
-/** 弱点に当てられるか。収集車は、止まってエンジンが見えている間だけ */
-export const exposed = (e: Enemy): boolean => e.def.ai !== "truck" || e.open;
+/** 弱点に当てられるか。ボスは、止まって弱点が見えている間だけ */
+export const exposed = (e: Enemy): boolean => !e.def.boss || e.open;
 
 /** 自動で狙う位置。収集車は、エンジンが見えていればそこを狙う */
 export function aimPoint(e: Enemy): { x: number; y: number } {
@@ -140,6 +145,7 @@ export function stepEnemy(e: Enemy, t: Target, map: TileMap, dt: number): EnemyS
   if (e.def.ai === "bird") return stepBird(e, t, map, dt);
   if (e.def.ai === "lurk") return stepLurk(e, t, map, dt);
   if (e.def.ai === "sorter") return stepSorter(e, t, map, dt);
+  if (e.def.ai === "nest") return stepNest(e, t, map, dt);
   e.baited = e.def.ai !== "truck" && (e.state === "idle" || e.state === "chase") && !!t.lure && Math.hypot(t.lure.x - e.x, t.lure.y - e.y) < BAIT_REACH && !(t.alive && Math.hypot(t.x - e.x, t.y - e.y) < BAIT_BREAK);
   if (e.baited && t.lure) return stepBaited(e, t.lure, map, dt);
   if (e.state === "idle" && canSee(e, t, map)) enter(e, "chase");
@@ -327,6 +333,98 @@ function stepTruck(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | n
   if (hit) e.vy = 0;
   e.grounded = hit === "floor";
   return shot;
+}
+
+/** タナヌシが跳ぶ強さ、跳んで着くまでの秒数、床を踏み抜くときの秒数 */
+const NEST_FALL = 1700, NEST_LEAP = 0.8, NEST_STOMP = 1.05;
+/** 狙いを決めてから跳ぶまで。光り物はこれより前に投げれば、そちらへ跳ぶ */
+export const NEST_LOCK = 0.35;
+/** 脚が刺さっている秒数：光り物に飛びついたとき、相手を外したとき、床を踏み抜いて落ちたとき */
+const NEST_STUCK = { lure: 3.2, miss: 2.2, fall: 2.8 };
+/** 荷を落とす間隔と、落ち始める高さ、落ちる速さ、荷の幅の半分 */
+const LOAD_GAP = 0.5, LOAD_RISE = 420, LOAD_FALL = 900;
+export const LOAD_HALF = 34;
+
+/** タナヌシ。天井から降り、相手か光り物へ跳びかかる。外すと脚が床に刺さり、白い腹が見える。後半は床を踏み抜いて下の階へ移り、2回続けて跳ぶ */
+function stepNest(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | null {
+  const d = e.def, rage = raging(e), side = towards(e, t), { lure } = t;
+  const inside = (x: number): number => Math.max(3 * TILE + d.w / 2, Math.min(map.width - 3 * TILE - d.w / 2, x));
+  const aim = (): void => { e.goal = { x: inside(lure ? lure.x : t.x), y: map.floorBelow(inside(lure ? lure.x : t.x), e.y - 1) }; };
+  let shot: EnemyShot | null = null;
+  e.turn = Math.max(0, e.turn - dt);
+  if (e.state === "idle") {
+    e.vx = e.vy = 0;
+    if (!t.alive || Math.abs(t.x - e.x) > d.near || t.y < e.y) return null;
+    e.goal = { x: e.x, y: map.floorBelow(e.x, e.y) };
+    enter(e, "windup");
+  } else if (e.state === "chase") {
+    const gap = Math.abs(t.x - e.x), wait = e.chained ? 0.25 : rage ? 0.8 : 1.2;
+    if (e.turn <= 0 && e.facing !== side && gap > 30) {
+      e.facing = side;
+      e.turn = 0.3;
+    }
+    e.vx = e.turn <= 0 && gap > 190 ? e.facing * d.speed : 0;
+    if (e.turn <= 0 && e.time > (lure ? Math.min(wait, 0.35) : wait)) {
+      const far = Math.abs(t.x - inside(t.x)) > d.w / 2 - 10; // 出入り口に隠れた相手には、荷を落とすことを増やす
+      e.act = rage && map.room.drop && !map.fallen ? "break" : e.chained || lure || e.acts % (far ? 2 : 3) !== (far ? 0 : 2) ? "ram" : "throw";
+      if (!e.chained) e.acts++;
+      aim();
+      enter(e, "windup");
+    }
+  } else if (e.state === "windup") {
+    e.vx = 0;
+    const sec = e.up ? d.windup * 1.6 : e.chained ? d.windup * 0.75 : e.act === "throw" ? d.windup * 0.8 : e.act === "break" ? d.windup * 1.2 : d.windup;
+    if (!e.up && e.act === "ram" && e.time < sec - NEST_LOCK) aim();
+    if (!e.up && e.act === "ram" && Math.abs(e.goal.x - e.x) > 20) e.facing = e.goal.x > e.x ? 1 : -1;
+    if (e.time >= sec) {
+      const leap = e.act === "break" ? NEST_STOMP : NEST_LEAP;
+      enter(e, "attack");
+      e.struck = false;
+      e.baited = !!lure && !e.up && e.act === "ram" && Math.abs(lure.x - e.goal.x) < d.w / 2 + 10;
+      if (e.up) {
+        e.up = false;
+        e.vx = e.vy = 0;
+      } else if (e.act !== "throw") {
+        e.vx = e.act === "ram" ? (e.goal.x - e.x) / leap : 0;
+        e.vy = (-NEST_FALL * leap) / 2;
+        e.grounded = false;
+      }
+    }
+  } else if (e.state === "attack" && e.act === "throw") {
+    const n = rage ? 3 : 1, before = Math.floor((e.time - dt + 1e-6) / LOAD_GAP), now = Math.floor((e.time + 1e-6) / LOAD_GAP);
+    if (now > before && now <= n) {
+      const roof = map.raycast(t.x, t.y - t.h - 20, t.x, t.y - LOAD_RISE); // 天井の低い所では、天井のすぐ下から落ちる
+      shot = { x: t.x, y: (roof?.y ?? t.y - LOAD_RISE) + 3, vx: 0, vy: 0, damage: d.shotDamage ?? 18, fall: LOAD_FALL, wide: LOAD_HALF };
+    }
+    if (e.time >= LOAD_GAP * (n + 1)) enter(e, "recover");
+  } else if (e.state === "recover") {
+    e.vx *= 1 - Math.min(1, dt * 6);
+    if (e.time >= (e.open ? e.stall : d.recover)) {
+      e.open = e.baited = false;
+      enter(e, "chase");
+    }
+  }
+  e.vy = Math.min(1000, e.vy + NEST_FALL * dt);
+  if (e.up) e.vy = 0;
+  if (map.moveX(e, e.vx * dt)) e.vx = 0;
+  const hit = e.up ? null : map.moveY(e, e.vy * dt, true); // 大きな体は、薄い足場を素通りする
+  if (hit) e.vy = 0;
+  e.grounded = hit === "floor";
+  if (!e.grounded || e.state !== "attack" || e.act === "throw") return shot;
+  if (e.act === "break" && map.room.drop && !map.fallen) { // 床ごと下の階へ落ちる。落ちる体には当たらない
+    map.open(map.room.drop.id);
+    e.struck = true;
+    e.grounded = false;
+    return null;
+  }
+  // 後半の1回目は止まらず、向き直ってもう一度跳ぶ。光り物をつかめば、そこで止まる
+  const first = e.acts === 0;
+  e.chained = rage && !e.chained && !e.baited && e.act === "ram" && !first && !e.struck;
+  e.open = !e.chained && (e.baited || !e.struck || e.act === "break");
+  e.stall = e.baited ? NEST_STUCK.lure : e.act === "break" ? NEST_STUCK.fall : NEST_STUCK.miss;
+  e.acts = Math.max(1, e.acts);
+  enter(e, "recover");
+  return null;
 }
 
 const towards = (e: Enemy, t: Target): 1 | -1 => (t.x >= e.x ? 1 : -1);

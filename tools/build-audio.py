@@ -350,6 +350,8 @@ add("truck.steam", mix((norm(hiss), 0.6), (src(P + "creak2"), 0.5), (src(I + "im
 # ---- 曲：ボス戦だけで鳴る
 S["bgm.boss"], _ = compose(src, band, drive, thump, norm, fade)
 LOOPS.add("bgm.boss")
+S["bgm.nest"], _ = compose(src, band, drive, thump, norm, fade, True)
+LOOPS.add("bgm.nest")
 
 
 # ---- エリア3の生き物と機械：カゲバリ、仕分け機、ヌケミチ、投げた光り物
@@ -374,6 +376,17 @@ heavy = lambda n, at, d: fade(mix((drive(src(G + n, at - 0.002, d, 0.84), 3.6), 
 add("shot.heavy", heavy("gunshot-1", 2.06, 1.3), heavy("gunshot-1", 3.435, 1.25), heavy("gunshot-1", 0.002, 1.3))
 add("bolt", mix((src(G + "lever-2", 0, 0.3, 1.1), 0.9), (src(G + "reload-4", 0, 0.5, 1.12), 0.9, 0.16), (src(P + "metalClick", 0.13, 0.12, 0.9), 0.6, 0.38)))
 
+
+# タナヌシ。大きく重い虫と、背負ったがらくた
+add("nest.hiss", fade(mix((band(src(G + "hiss-2", 0, 1.2, 0.5), 120, 4000), 1), (band(src(P + "creak2", rate=0.6), 100, 3000), 0.8, 0.1), *legs(9, 0.07, 0.8)), 0.03, 0.25))
+add("nest.leap", mix((swish(0.6, 120, 900), 1), (drive(src(I + "impactSoft_heavy_001", rate=0.6), 2), 0.7), (src(I + "impactWood_heavy_003", rate=0.7), 0.5, 0.05)))
+add("nest.land", mix((thump(80, 28, 0.5), 1), (src(G + "ground_slam-4", 0.03), 0.9), (src(I + "impactWood_heavy_000", rate=0.6), 0.8), (src(I + "impactPlank_medium_002", rate=0.7), 0.6, 0.06), (grit(0.7, 220, 0.7), 0.4, 0.05)))
+add("nest.stuck", fade(mix((band(src(G + "hiss-1", 0, 1.0, 0.45), 120, 3500), 0.8), (src(P + "creak3", rate=0.6), 0.9), *legs(8, 0.09, 0.9)), 0.01, 0.3))
+add("nest.step", *[mix((src(f"{I}impactWood_medium_00{i}", rate=0.65), 0.8), (src(f"{I}impactSoft_heavy_00{i}", rate=0.8), 0.5)) for i in (0, 2, 4)])
+add("nest.thread", fade(mix((band(src(P + "creak1", rate=1.5), 500, 6000), 0.8), (swish(0.4, 600, 3000), 0.5)), 0.01, 0.1))
+add("nest.crate", *[mix((src(f"{I}impactWood_heavy_00{i}", rate=0.75), 1), (src(f"{I}impactPlank_medium_00{i}"), 0.8, 0.03), (thump(110, 45, 0.25), 0.6), (grit(0.4, 400, 1), 0.3, 0.05)) for i in (0, 2, 4)])
+add("nest.break", mix((src(G + "car_crash-1", 0, 2.0, 0.7), 0.8), (src(G + "ground_slam-4", 0.03, rate=0.7), 1), (thump(70, 24, 0.9), 1), (src(I + "impactPlate_heavy_000", rate=0.5), 0.7, 0.1), (grit(1.8, 160, 0.5), 0.7, 0.1)))
+add("nest.die", fade(mix((band(src(G + "hiss-1", 0, 1.6, 0.4), 90, 3500), 1), (src(G + "squish-3", rate=0.5), 0.7, 0.15), (src(I + "impactWood_heavy_002", rate=0.55), 0.9, 0.6), (src(G + "ground_slam-4", 0.03, rate=0.8), 0.9, 0.7), *legs(12, 0.1, 0.8)), 0.005, 0.4))
 
 def encode(item):
     name, x = item

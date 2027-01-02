@@ -56,7 +56,7 @@ const cache = new Map<string, Walk>();
 const enter = (key: string, skills: string[], opened: Set<string>, high: boolean): Walk => {
   const [roomId = "", at = ""] = key.split(":");
   const room = HOME.room(roomId);
-  const id = [key, skills.filter((s) => ["slide", "double_jump", ...(room.hooks ? ["grapple"] : [])].includes(s) || s === room.barrier?.needs), room.barrier && opened.has(room.barrier.id), room.surge && opened.has(room.surge.id), high && room.water?.some((w) => w.high)].join("|");
+  const id = [key, skills.filter((s) => ["slide", "double_jump", ...(room.hooks ? ["grapple"] : [])].includes(s) || s === room.barrier?.needs), room.barrier && opened.has(room.barrier.id), room.surge && opened.has(room.surge.id), room.drop && opened.has(room.drop.id), high && room.water?.some((w) => w.high)].join("|");
   const exit = room.exits?.find((e) => e.id === at);
   const inset = tuning.width / 2 + 6;
   const from = exit ? { x: exit.side === "l" ? inset : (room.solid[0]?.length ?? 0) * TILE - inset, y: exit.at * TILE } : { x: ((room.spawn?.[0] ?? 0) + 0.5) * TILE, y: (room.spawn?.[1] ?? 0) * TILE };
@@ -86,6 +86,7 @@ export function explore(start: string, opened0: string[] = [], skills0: string[]
       for (const e of w.exits) queue.push(`${room.exits?.find((o) => o.id === e)?.to}|${level}`);
       if (w.valve) queue.push(`${door}|${high ? 0 : 1}`);
       if (w.opens && room.barrier && !opened.has(room.barrier.id)) { opened.add(room.barrier.id); changed = true; }
+      if (room.drop && !opened.has(room.drop.id)) { opened.add(room.drop.id); changed = true; } // ボスは必ず倒せるので、床の抜けた後も歩く
       if (w.surge && room.surge && !opened.has(room.surge.id)) { opened.add(room.surge.id); changed = true; }
       const { crate } = room;
       if (learn && crate?.skill && !skills.includes(crate.skill) && near(w.spots, crate.at, 50)) { skills.push(crate.skill); changed = true; }

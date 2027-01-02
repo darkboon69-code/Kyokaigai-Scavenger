@@ -2,7 +2,7 @@ import type { Texture } from "pixi.js";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import type { Enemy } from "../core/sim/enemy";
 import { aimRing, ask, bang, foeBar, web } from "./scrawl";
-import { LOCK_SEC, aimPoint, aimTilt, buried, raging, muzzleOf, weakRect } from "../core/sim/enemy";
+import { LOCK_SEC, NEST_LOCK, aimPoint, aimTilt, buried, raging, muzzleOf, weakRect } from "../core/sim/enemy";
 import { TILE } from "../core/sim/tilemap";
 import type { World } from "../core/sim/world";
 import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, WHEELS, birdFrame, dogFrame, droneFrame, droneTilt, hasFoeArt, lurkFrame, mudFrame, raiderFrame, sorterFrame } from "./foe-pose";
@@ -23,6 +23,7 @@ export class FoeView {
   /** 糸に掛かった、死んだドローン */
   private readonly husk = new Sprite();
   private truck: { box: Container; body: Sprite; flash: Sprite; wheels: Sprite[] } | null = null;
+  private nest: { box: Container; body: Sprite; flash: Sprite } | null = null;
   /** 「ID.コマ番号」の絵 */
   readonly textures = new Map<string, Texture>();
 
@@ -43,8 +44,9 @@ export class FoeView {
     for (const w of world.webs) web(g, w.x, w.y);
     this.drawHusk(world, g);
     this.drawTruck(world, alpha, g);
+    this.drawNest(world, alpha, g);
     for (const e of world.enemies) {
-      if (e.def.ai === "truck") continue;
+      if (e.def.boss) continue;
       const x = Math.round(lerp(e.prevX, e.x, alpha));
       const y = Math.round(lerp(e.prevY, e.y, alpha));
       const warn = e.state === "windup" && e.def.ai !== "bird"; // 鳥は襲わないので、危険の印を出さない
@@ -149,7 +151,7 @@ export class FoeView {
   }
 
   private drawTruck(world: World, alpha: number, g: Graphics): void {
-    const e = world.enemies.find((o) => o.def.ai === "truck"), { wreck } = world;
+    const e = world.enemies.find((o) => o.def.ai === "truck"), wreck = world.wreck?.id === "BO-R1-A" ? world.wreck : null;
     const on = (e ?? wreck) && this.textures.size > 0;
     if (this.truck) this.truck.box.visible = !!on;
     if (!on) return;
@@ -192,6 +194,52 @@ export class FoeView {
     const at = aimPoint(e);
     if (e.open) aimRing(g, x + at.x - e.x, at.y, 46, 46);
     else aimRing(g, x, y - e.h / 2, e.w / 2 + 6, e.h / 2 + 10);
+  }
+
+  /** タナヌシ。天井から糸で降り、跳ぶときは体を傾ける。刺さっている間は、腹を上げた絵になる */
+  private drawNest(world: World, alpha: number, g: Graphics): void {
+    const e = world.enemies.find((o) => o.def.ai === "nest"), id = "BO-R3-A", wreck = world.wreck?.id === id ? world.wreck : null;
+    const on = (e ?? wreck) && this.textures.size > 0;
+    if (this.nest) this.nest.box.visible = !!on;
+    if (!on) return;
+    if (!this.nest) {
+      this.nest = { box: new Container(), body: new Sprite(), flash: new Sprite() };
+      this.nest.flash.blendMode = "add";
+      this.nest.box.addChild(this.nest.body, this.nest.flash);
+      this.art.addChildAt(this.nest.box, 0);
+    }
+    const s = this.nest, t = world.time, open = !e || e.open;
+    const x = e ? lerp(e.prevX, e.x, alpha) : wreck?.x ?? 0, y = e ? lerp(e.prevY, e.y, alpha) : wreck?.y ?? 0, facing = e?.facing ?? wreck?.facing ?? 1;
+    const warn = e?.state === "windup", air = !!e && !e.up && !e.grounded, walk = e?.state === "chase" && Math.abs(e.vx) > 5;
+    s.box.position.set(Math.round(x), Math.round(e?.up ? y - e.h : y));
+    s.box.scale.set(facing * (e && e.turn > 0 ? Math.max(0.22, Math.abs(1 - e.turn * 6.6)) : 1), e?.up ? -1 : 1);
+    // 跳ぶ前は身を沈めて震え、跳んでいる間は進む向きへ傾き、着いた瞬間はつぶれる
+    const crouch = warn && !e.up ? Math.min(1, e.time / 0.3) : 0, land = e?.state === "recover" && e.act !== "throw" ? Math.max(0, 0.16 - e.time) * 1.1 : 0;
+    const rear = warn && e.act !== "ram" ? -0.1 * crouch : 0;
+    const lean = air ? Math.max(-0.2, Math.min(0.24, e.vy / 3600)) : walk ? Math.sin(x * 0.07) * 0.014 : 0;
+    const struggle = open && e ? Math.sin(t * 23) * 0.008 * Math.min(1, e.time * 2) : 0;
+    for (const p of [s.body, s.flash]) {
+      this.place(p, `${id}.${open ? 1 : 0}`);
+      p.scale.y *= 1 - crouch * 0.07 - land + Math.sin(t * 2.2) * 0.006;
+      p.position.set(crouch * Math.sin(t * 52) * 1.2, walk ? -Math.abs(Math.sin(x * 0.07)) * 3 : 0);
+      p.rotation = lean + rear + struggle;
+    }
+    s.body.tint = e ? (e.up ? 0x8f8a84 : warn ? 0xffdcb8 : raging(e) ? 0xf0d0c0 : 0xffffff) : 0x6a625c;
+    s.flash.visible = !!e && e.flash > 0;
+    s.flash.alpha = open ? 0.34 : 0.14;
+    if (!e) return;
+    const top = y - e.h;
+    if (!e.up && (e.acts === 0 && e.state === "attack")) for (const dx of [-60, 40]) g.moveTo(x + dx * 0.7, e.homeY - e.h).lineTo(x + dx, top).stroke({ width: 1.6, color: 0xdfe2dc, alpha: 0.7 });
+    if (e.act !== "throw" && (warn || e.state === "attack")) { // 跳ぶ先の床に落ちる影。狙いが決まると濃くなる
+      const at = e.act === "break" ? { x: e.x, y: world.map.floorBelow(e.x, e.y - 1) } : e.goal, set = e.state === "attack" || e.time > e.def.windup - NEST_LOCK;
+      g.ellipse(at.x, at.y + 1, e.w / 2 + 6, 12).fill({ color: 0x0c0806, alpha: set ? 0.7 : 0.4 });
+      g.ellipse(at.x, at.y + 1, e.w / 2 + 6, 12).stroke({ width: 2.6, color: 0xd8553a, alpha: set ? 0.9 : 0.4 });
+    }
+    if (warn && !e.up) bang(g, x + facing * 168, y - 196, 36);
+    if (world.target !== e) return;
+    const at = aimPoint(e);
+    if (e.open) aimRing(g, x + at.x - e.x, at.y, 58, 46);
+    else aimRing(g, x, y - e.h / 2, e.w / 2 + 6, e.h / 2 + 14);
   }
 
   private place(p: Sprite, name: string): void {

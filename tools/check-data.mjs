@@ -20,7 +20,7 @@ const tileFrames = json("assets/tiles.json").frames;
 const texts = json("src/data/text.ja.json");
 const foes = json("src/data/enemies.json");
 for (const [id, d] of Object.entries(foes)) {
-  need(ids.has(id), `enemies.json: ${id} が素材の一覧にありません`);
+  need(ids.has(id) || ids.has(`${id}-MOV`), `enemies.json: ${id} が素材の一覧にありません`);
   need(d.name in texts, `enemies.json: 文言 ${d.name} がありません`);
   need(d.windup >= 0.35, `enemies.json: ${id} の予備動作が0.35秒より短い`);
 }
@@ -67,7 +67,7 @@ for (const [f, r] of roomFiles) {
       need(e.path && e.path[0] < e.at[0] && e.at[0] < e.path[1], `${f}: ${e.id} に往復する道がありません`);
       for (let c = (e.path?.[0] ?? 0) - 1; c <= (e.path?.[1] ?? 0) + 1; c++) need(r.solid[e.at[1]]?.[c] === "#" && [1, 2, 3].every((n) => r.solid[e.at[1] - n]?.[c] !== "#"), `${f}: ${e.id} の道 ${c} がふさがっています`);
     }
-    need(["lurk", "nest"].includes(foes[e.id]?.ai) || r.solid[e.at[1] - 1]?.[e.at[0]] === ".", `${f}: 敵 ${e.id} の位置が壁の中です`);
+    need(foes[e.id]?.ai === "lurk" || r.solid[e.at[1] - 1]?.[e.at[0]] === ".", `${f}: 敵 ${e.id} の位置が壁の中です`);
   }
   for (const s of r.loot ?? []) {
     need(s.table in loot.tables, `${f}: 抽選表 ${s.table} がありません`);
@@ -185,10 +185,11 @@ for (const [who, d, uses] of [...Object.entries(quests.list).map(([id, q]) => [i
 for (const r of regions) for (const room of r.rooms) for (const l of room.loot ?? []) for (const id of Object.keys(loot.tables[l.table] ?? {})) need(!items[id]?.area || items[id].area <= r.id, `${room.id}: 奥のエリアの品 ${id} が出ます`);
 for (const [id, q] of Object.entries(quests.list)) {
   need(`quest.${id}` in texts && `quest.${id}.note` in texts && `quest.from.${q.from}` in texts, `quests.json: 文言 quest.${id} がありません`);
-  need([q.items, q.foe, q.room].filter(Boolean).length === 1 && (q.once || q.days > 0) && q.reward.credits > 0, `quests.json: ${id} の目標か期限が正しくありません`);
+  need([q.items, q.foe, q.room, q.found].filter(Boolean).length === 1 && (q.once || q.days > 0) && q.reward.credits > 0, `quests.json: ${id} の目標か期限が正しくありません`);
   need(Object.entries(q.items ?? {}).every(([k, n]) => items[k] && n > 0 && Object.values(loot.tables).some((t) => k in t)), `quests.json: ${id} の品が手に入りません`);
   need(Object.keys(q.reward.items ?? {}).every((k) => items[k]), `quests.json: ${id} の報酬の品がありません`);
   need(!q.foe || (foes[q.foe] && q.n > 0 && everyRoom.some((r) => r.enemies?.some((e) => e.id === q.foe))), `quests.json: ${id} の敵がいません`);
+  need(!q.found || everyRoom.some((r) => r.relic?.id === q.found), `quests.json: ${id} の遺物がありません`);
   need(!q.room || everyRoom.some((r) => r.id === q.room), `quests.json: ${id} の部屋がありません`);
 }
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);
@@ -199,7 +200,7 @@ const sounds = Object.keys(json("assets/sounds.json"));
 const sound = json("src/data/sound.json");
 const sounded = (s, who) => need(sounds.includes(s) || sounds.includes(`${s}.0`), `sound.json: ${who} の音 ${s} がありません`);
 for (const [id, list] of Object.entries(sound.cues)) for (const l of list) sounded(l.s, id);
-for (const id of ["bgm.boss", "bgm.nest"]) sounded(id, "ボス戦の曲");
+for (const id of ["bgm.boss", "bgm.returner"]) sounded(id, "ボス戦の曲");
 for (const a of sound.ambient) sounded(a.s, "環境音");
 for (const [head, s] of sound.ui) sounded(s, `ボタン ${head}`);
 for (const m of Object.values(json("src/data/melee.json"))) for (const id of [`swing.${m.swish}`, `flesh.${m.blow}`]) need(id in sound.cues, `sound.json: ${id} がありません`);
@@ -222,14 +223,14 @@ for (const suit of Object.keys(atlas.suits)) {
 const foeFrames = json("assets/foes.json").frames;
 for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {
   need(id in foes || everyRoom.some((r) => r.life?.some((l) => l.id === id)), `foes.json: ${id} の定義がありません`);
-  const parts = foes[id]?.ai === "truck" ? [0, 1, "wheel"] : foes[id]?.ai === "nest" ? [0, 1] : [0, 1, 2, 3, 4, 5, 6, 7];
+  const parts = foes[id]?.ai === "truck" ? [0, 1, "wheel"] : foes[id]?.ai === "returner" ? Array.from({ length: 16 }, (_, i) => i) : [0, 1, 2, 3, 4, 5, 6, 7];
   for (const i of parts) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
 }
 for (const [id, a] of Object.entries(eco.armor)) need(`arm.${id}` in texts && `arm.${id}.note` in texts && hubFrames[`SUIT.${a.art}`] && (a.art === "PL-A0" || existsSync(`assets/${a.art}.webp`)) && (!a.next || eco.armor[a.next.def]), `economy.json: 防具 ${id} の文言か絵がありません`);
 const glyphs = new Set(json("assets/fonts.json").chars);
 const lost = new Set([...Object.values(texts).join("")].filter((c) => c.codePointAt(0) > 0x2000 && !glyphs.has(c) && c !== "⇄"));
 need(!lost.size, `手書きの書体にない字があります: ${[...lost].join("")}。tools/build-fonts.py で作り直してください`);
-for (const f of ["font-hand.woff2", "player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "BG-R1-IN.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "BG-R2-FAR2.webp", "BG-R2-MID.webp", "BG-R2-NEAR2.webp", "BG-R2-IN.webp", "TL-R2-GND.webp", "TL-R2-WAL.webp", "BG-R3-FAR2.webp", "BG-R3-MID2.webp", "BG-R3-NEAR2.webp", "BG-R3-IN2.webp", "TL-R3-GND.webp", "TL-R3-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "HB-ROOM-2.webp", "HB-OUT.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
+for (const f of ["font-hand.woff2", "player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "BG-R1-IN.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "BG-R2-FAR2.webp", "BG-R2-MID.webp", "BG-R2-NEAR2.webp", "BG-R2-IN.webp", "TL-R2-GND.webp", "TL-R2-WAL.webp", "BG-R3-FAR2.webp", "BG-R3-MID2.webp", "BG-R3-NEAR2.webp", "BG-R3-IN2.webp", "TL-R3-GND.webp", "TL-R3-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "HB-ROOM-2.webp", "HB-OUT.webp", "EV-R3.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`データ検査 OK（素材 ${assets.length} 件、文言 ${Object.keys(texts).length} 件）`);

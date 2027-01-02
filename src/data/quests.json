@@ -51,7 +51,7 @@
     "qst_dock": { "from": "op", "area": "r3", "trust": 7, "once": true, "room": "r3_dock", "reward": { "credits": 600, "items": { "use_campkit": 1 } } },
     "qst_ctrl": { "from": "op", "area": "r3", "trust": 8, "once": true, "room": "r3_ctrl", "reward": { "credits": 700, "items": { "use_medkit": 2 } } },
     "qst_ship": { "from": "op", "area": "r3", "trust": 10, "once": true, "room": "r3_ship", "reward": { "credits": 1000, "items": { "art_unknown_2": 1 } } },
-    "qst_nest": { "from": "op", "area": "r3", "trust": 9, "once": true, "foe": "BO-R3-A", "n": 1, "reward": { "credits": 1800, "items": { "itm_parcel": 1, "use_medkit": 1 } } },
+    "qst_relic": { "from": "op", "area": "r3", "trust": 0, "once": true, "found": "relic_r3", "reward": { "credits": 1800, "items": { "itm_parcel": 1, "use_medkit": 1 } } },
     "qst_strap": { "from": "op", "area": "r3", "trust": 7, "days": 6, "items": { "itm_strap": 2, "itm_bearing": 1 }, "reward": { "credits": 530 } },
     "qst_lift": { "from": "op", "area": "r3", "trust": 7, "days": 6, "items": { "itm_liftcell": 1, "itm_cable": 1 }, "reward": { "credits": 600 } },
     "qst_root": { "from": "op", "area": "r3", "trust": 7, "days": 6, "items": { "bio_root": 2, "bio_berry": 1 }, "reward": { "credits": 540 } },

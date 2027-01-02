@@ -61,6 +61,7 @@
     "BG-R3-IN2": { "haze": 0.1, "saturation": 0.65, "blend": 40 }
   },
   "tiles": {
+    "relic": { "sheet": "RL-R3", "key": "green", "cols": 1, "rows": 1, "scale": 0.075, "cells": [[0, 515, 936]] },
     "r2.floor": { "sheet": "TL-R2-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "cells": [[0, 92, 181], [1, 42, 181], [2, 42, 181], [3, 235, 181]] },
     "r2.deck": { "sheet": "TL-R2-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.508, "calm": 0.3, "clip": [60, 226], "cells": [[4, 82, 156], [5, 42, 156], [5, 42, 156], [6, 254, 156]] },
     "r2.prop": {
@@ -85,6 +86,11 @@
   },
   "icons": { "cell": 96, "cols": 8, "scale": 0.4, "sheets": ["IC-ITM-01", "IC-ITM-05", "IC-ITM-07", "IC-ITM-04", "IC-ITM-06", "IC-ITM-02", "IC-ITM-09", "UI-01"], "extra": [{ "sheet": "PL-A0-RLD", "cell": 7, "cols": 4, "rows": 2, "scale": 0.36, "turn": 25 }, { "sheet": "IC-AMM-SG", "cell": 0, "cols": 1, "rows": 1, "scale": 0.056 }, { "sheet": "IC-AMM-02", "cell": 0, "cols": 2, "rows": 2, "scale": 0.19 }, { "sheet": "IC-AMM-02", "cell": 1, "cols": 2, "rows": 2, "scale": 0.19 }] },
   "fx": {
+    "aura": { "sheet": "FX-AUR", "cells": [0, 1, 2, 3], "at": [170, 197], "scale": 0.62, "solid": 120 },
+    "streak": { "sheet": "FX-AUR", "cells": [4], "at": [168, 190], "scale": 0.75, "solid": 130 },
+    "rake": { "sheet": "FX-AUR", "cells": [5], "at": [170, 185], "scale": 0.62, "solid": 130 },
+    "shard": { "sheet": "FX-AUR", "cells": [6], "at": [163, 192], "scale": 0.6, "solid": 110 },
+    "ripple": { "sheet": "FX-AUR", "cells": [7], "at": [167, 210], "scale": 0.8, "solid": 90 },
     "muzzle": { "sheet": "FX-01", "cells": [0, 1], "at": [104, 194], "scale": 0.26, "solid": 170 },
     "blast": { "sheet": "FX-01", "cells": [2, 3], "at": [130, 194], "scale": 0.26, "solid": 170 },
     "spark": { "sheet": "FX-02", "cells": [0, 1, 2, 3], "at": [168, 214], "scale": 0.15, "solid": 150 },
@@ -110,7 +116,7 @@
       "rotor": { "half": 14, "blade": 14, "hubs": [[168, 79, 0], [169, 112, 8.8], [181, 86, -8.3], [187, 85, -10.8], [186, 84, -11.5], [182, 83, -9], [167, 79, 0], [142, 82, 12.5]] }
     }
   },
-  "bosses": { "BO-R3-A": { "sheets": ["BO-R3-A", "BO-R3-B"], "at": [[690, 722], [712, 722]], "scale": 0.31, "size": 470, "foot": [240, 235] } },
+  "bosses": { "BO-R3": { "sheets": ["BO-R3-MOV", "BO-R3-ATK"], "cols": 4, "rows": 2, "at": [168, 322], "scale": 0.76, "size": 280, "foot": [140, 220] } },
   "truck": { "id": "BO-R1-A", "sheets": ["BO-R1-A", "BO-R1-B"], "at": [560, 629.5], "scale": 0.357, "size": 580, "foot": [250, 240], "wheels": [[888, 557], [328, 557]], "radius": 73 },
   "jet": { "sheet": "IC-ITM-07", "cols": 4, "cell": 6, "scale": 0.14, "deg": 40 },
   "bag": {

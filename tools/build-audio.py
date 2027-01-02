@@ -350,8 +350,8 @@ add("truck.steam", mix((norm(hiss), 0.6), (src(P + "creak2"), 0.5), (src(I + "im
 # ---- 曲：ボス戦だけで鳴る
 S["bgm.boss"], _ = compose(src, band, drive, thump, norm, fade)
 LOOPS.add("bgm.boss")
-S["bgm.nest"], _ = compose(src, band, drive, thump, norm, fade, True)
-LOOPS.add("bgm.nest")
+S["bgm.returner"], _ = compose(src, band, drive, thump, norm, fade, True)
+LOOPS.add("bgm.returner")
 
 
 # ---- エリア3の生き物と機械：カゲバリ、仕分け機、ヌケミチ、投げた光り物
@@ -377,16 +377,27 @@ add("shot.heavy", heavy("gunshot-1", 2.06, 1.3), heavy("gunshot-1", 3.435, 1.25)
 add("bolt", mix((src(G + "lever-2", 0, 0.3, 1.1), 0.9), (src(G + "reload-4", 0, 0.5, 1.12), 0.9, 0.16), (src(P + "metalClick", 0.13, 0.12, 0.9), 0.6, 0.38)))
 
 
-# タナヌシ。大きく重い虫と、背負ったがらくた
-add("nest.hiss", fade(mix((band(src(G + "hiss-2", 0, 1.2, 0.5), 120, 4000), 1), (band(src(P + "creak2", rate=0.6), 100, 3000), 0.8, 0.1), *legs(9, 0.07, 0.8)), 0.03, 0.25))
-add("nest.leap", mix((swish(0.6, 120, 900), 1), (drive(src(I + "impactSoft_heavy_001", rate=0.6), 2), 0.7), (src(I + "impactWood_heavy_003", rate=0.7), 0.5, 0.05)))
-add("nest.land", mix((thump(80, 28, 0.5), 1), (src(G + "ground_slam-4", 0.03), 0.9), (src(I + "impactWood_heavy_000", rate=0.6), 0.8), (src(I + "impactPlank_medium_002", rate=0.7), 0.6, 0.06), (grit(0.7, 220, 0.7), 0.4, 0.05)))
-add("nest.stuck", fade(mix((band(src(G + "hiss-1", 0, 1.0, 0.45), 120, 3500), 0.8), (src(P + "creak3", rate=0.6), 0.9), *legs(8, 0.09, 0.9)), 0.01, 0.3))
-add("nest.step", *[mix((src(f"{I}impactWood_medium_00{i}", rate=0.65), 0.8), (src(f"{I}impactSoft_heavy_00{i}", rate=0.8), 0.5)) for i in (0, 2, 4)])
-add("nest.thread", fade(mix((band(src(P + "creak1", rate=1.5), 500, 6000), 0.8), (swish(0.4, 600, 3000), 0.5)), 0.01, 0.1))
-add("nest.crate", *[mix((src(f"{I}impactWood_heavy_00{i}", rate=0.75), 1), (src(f"{I}impactPlank_medium_00{i}"), 0.8, 0.03), (thump(110, 45, 0.25), 0.6), (grit(0.4, 400, 1), 0.3, 0.05)) for i in (0, 2, 4)])
-add("nest.break", mix((src(G + "car_crash-1", 0, 2.0, 0.7), 0.8), (src(G + "ground_slam-4", 0.03, rate=0.7), 1), (thump(70, 24, 0.9), 1), (src(I + "impactPlate_heavy_000", rate=0.5), 0.7, 0.1), (grit(1.8, 160, 0.5), 0.7, 0.1)))
-add("nest.die", fade(mix((band(src(G + "hiss-1", 0, 1.6, 0.4), 90, 3500), 1), (src(G + "squish-3", rate=0.5), 0.7, 0.15), (src(I + "impactWood_heavy_002", rate=0.55), 0.9, 0.6), (src(G + "ground_slam-4", 0.03, rate=0.8), 0.9, 0.7), *legs(12, 0.1, 0.8)), 0.005, 0.4))
+# カエリビト。獣のうなり、爪、異物の結晶の鳴り
+crystal = lambda r, d, v=1: fade(band(mix(*[(src(f"{I}impactGlass_medium_00{i}", rate=r * k), v * 0.6, i * d) for i, k in ((0, 1), (1, 1.18), (2, 1.5), (3, 1.33))]), 500, 12000), 0.002, 0.2)
+beast = lambda n, r, at=0, d=None: band(drive(src(G + n, at, d, r), 2.2), 60, 5200)
+add("returner.wake", fade(mix((beast("roar-2", 0.72), 1), (beast("zombie-2", 0.7), 0.6, 0.1), (crystal(0.6, 0.12), 0.4, 0.2)), 0.02, 0.3))
+add("returner.coil", fade(mix((beast("dog-1", 0.5, 0, 0.45), 0.6), (swish(0.5, 200, 2600), 0.6), (crystal(1.1, 0.07), 0.5)), 0.02, 0.05))
+add("returner.dash", mix((swish(0.55, 300, 4200), 1), (src(G + "whoosh-5", rate=0.7), 0.7), (thump(120, 36, 0.3), 0.8), (crystal(1.6, 0.03), 0.3, 0.05)))
+add("returner.stop", mix((grit(0.45, 300, 1), 0.9), (norm(squeal), 0.18), (drive(src(I + "impactSoft_heavy_002"), 2), 0.6)))
+add("returner.aim", mix((src(G + "reload-4", 0, 0.5, 1.05), 0.8), (src(P + "metalClick", 0, 0.12, 0.8), 0.7, 0.2)))
+add("returner.raise", fade(mix((beast("zombie-4", 0.75, 0, 0.7), 1), (src(P + "cloth3", rate=0.8), 0.5)), 0.01, 0.1))
+add("returner.claw", mix((swish(0.28, 700, 5200), 1), (src(P + "knifeSlice2", rate=0.75), 0.8, 0.02), (crystal(1.8, 0.02), 0.3, 0.03)))
+add("returner.crouch", fade(mix((beast("roar-4", 0.72, 0, 0.9), 1), (src(P + "dropLeather", rate=0.7), 0.5)), 0.03, 0.1))
+add("returner.leap", mix((swish(0.5, 180, 1700), 1), (beast("dog-3", 0.55), 0.7), (drive(src(I + "impactSoft_heavy_001", rate=0.8), 2), 0.6)))
+add("returner.land", mix((thump(92, 30, 0.45), 1), (src(G + "ground_slam-4", 0.03, rate=1.1), 0.8), (drive(src(I + "impactPunch_heavy_002", rate=0.7), 2), 0.6), (grit(0.6, 240, 0.8), 0.4, 0.04)))
+add("returner.kneel", fade(mix((beast("breath-1", 0.7), 0.7, 0.1), (crystal(0.8, 0.1), 0.9), (src(I + "impactSoft_heavy_003", rate=0.8), 0.6)), 0.005, 0.3))
+add("returner.roar", fade(mix((beast("roar-1", 0.62), 1), (beast("roar-3", 0.8), 0.6, 0.05), (crystal(0.45, 0.15), 0.4, 0.1)), 0.02, 0.3))
+add("returner.break", mix((src(G + "car_crash-1", 0, 2.0, 0.7), 0.8), (src(G + "ground_slam-4", 0.03, rate=0.7), 1), (thump(70, 24, 0.9), 1), (src(I + "impactPlate_heavy_000", rate=0.5), 0.7, 0.1), (grit(1.8, 160, 0.5), 0.7, 0.1)))
+add("returner.step", *[mix((boot(i)[:int(0.14 * SR)], 0.8), (src(f"{I}impactGlass_light_00{k}", rate=1.3), 0.12, 0.01), (drive(src(f"{I}impactSoft_heavy_00{k}", rate=0.9), 2), 0.4)) for i, k in ((5, 0), (7, 2), (8, 3))])
+add("returner.die", fade(mix((beast("roar-5", 0.55), 1), (beast("zombie-5", 0.6), 0.6, 0.5), (crystal(0.5, 0.18), 1, 0.3), (src(I + "impactGlass_heavy_001", rate=0.6), 0.9, 0.9), (src(I + "impactSoft_heavy_000", rate=0.7), 0.9, 1.1)), 0.005, 0.5))
+# 遺物。低いうなりに、逆回しの鐘が重なる
+bell = src(I + "impactBell_heavy_001", 0, 1.8, 0.45)[::-1]
+add("relic.hum", fade(mix((norm(band(bell, 60, 3000)), 0.9), (tone([55, 82.5, 116.5], 2.4), 0.35), (crystal(0.35, 0.3), 0.3, 1.4)), 0.3, 0.9))
 
 def encode(item):
     name, x = item

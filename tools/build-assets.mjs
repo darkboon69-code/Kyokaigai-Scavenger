@@ -567,9 +567,11 @@ for (const [i, id] of truck.sheets.entries()) {
   foes.push({ name: `${truck.id}.wheel`, img: render(wheel, [r, r], truck.scale * D, 0, half * 2 * D, half * D, half * D) });
   for (const [x, y] of truck.wheels) hubs.push([(x - truck.at[0]) * truck.scale, (y - truck.at[1]) * truck.scale]);
 }
-// 大きなボス：構えた姿と、弱点を見せて止まった姿
-for (const [id, b] of Object.entries(recipe.bosses)) for (const [i, sheet] of b.sheets.entries())
-  foes.push({ name: `${id}.${i}`, img: render(keyGreen(await load(sheet)), b.at[i], b.scale * D, 0, b.size * D, b.foot[0] * D, b.foot[1] * D) });
+// 何枚かの絵に分かれた、動きの多いボス。コマの番号は、絵の順に続ける
+for (const [id, b] of Object.entries(recipe.bosses)) for (const [n, sheet] of b.sheets.entries()) {
+  const img = keyGreen(await load(sheet)), w = Math.floor(img.w / b.cols), h = Math.floor(img.h / b.rows), count = b.cols * b.rows;
+  for (let i = 0; i < count; i++) foes.push({ name: `${id}.${n * count + i}`, img: render(crop(img, (i % b.cols) * w, Math.floor(i / b.cols) * h, w, h), b.at, b.scale * D, 0, b.size * D, b.foot[0] * D, b.foot[1] * D) });
+}
 const foeAtlas = pack(foes, 1024);
 await sharp(foeAtlas.buf, { raw: { width: foeAtlas.width, height: foeAtlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/foes.webp");
 await writeFile("assets/foes.json", JSON.stringify({ size: [foeAtlas.width, foeAtlas.height], density: D, rotors, wheels: { [truck.id]: hubs, radius: truck.radius * truck.scale }, lift: Object.fromEntries(Object.entries(recipe.foes).map(([id, f]) => [id, f.lift ?? 0])), frames: foeAtlas.frames }) + "\n");
@@ -633,6 +635,9 @@ for (const r of ["R1", "R2", "R3"]) {
   await sharp(`${RAW}/TL-${r}-GND.jpg`).resize(512, 512).webp({ quality: 80, effort: 6 }).toFile(`assets/TL-${r}-GND.webp`);
   await sharp(`${RAW}/TL-${r}-WAL.jpg`).resize(512, 512).webp({ quality: 72, effort: 6 }).toFile(`assets/TL-${r}-WAL.webp`);
 }
+
+// 物語の場面の一枚絵
+await sharp(`${RAW}/EV-R3.png`).webp({ quality: 82, effort: 6 }).toFile("assets/EV-R3.webp");
 
 // 地面の端、足場、小物、昇降機
 const tiles = [], keyed = {};

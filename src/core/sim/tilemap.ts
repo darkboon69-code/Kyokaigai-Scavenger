@@ -74,6 +74,8 @@ export interface RoomData {
   safe?: { id: string; at: [number, number] };
   /** 探索スキルの装備が入った箱 */
   crate?: { skill?: string; blueprint?: string; at: [number, number]; /** このボスを倒すまで現れない */ after?: string };
+  /** 倒したボスのそばに残る、持ち帰れない遺物。この中心の列に浮かぶ */
+  relic?: { id: string; at: [number, number]; after: string };
   /** 読める書き置き */
   note?: { id: string; at: [number, number] };
   /** 飾り。当たり判定はない */
@@ -155,9 +157,11 @@ export class TileMap {
   }
 
   /** その位置から真下の、いちばん近い床の高さ。足場は数えない */
-  floorBelow(x: number, y: number): number {
+  floorBelow(x: number, y: number, decks = false): number {
     let row = Math.max(0, Math.floor((y + EPS) / TILE));
-    while (row < this.rows && this.raw(Math.floor(x / TILE), row) !== "#") row++;
+    const col = Math.floor(x / TILE);
+    const stop = decks ? "#=" : "#";
+    while (row < this.rows && !stop.includes(this.raw(col, row))) row++;
     return row * TILE;
   }
 

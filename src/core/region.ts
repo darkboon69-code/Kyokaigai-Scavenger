@@ -81,6 +81,8 @@ export const reached = (save: SaveData, area?: string): boolean => !area || save
 const NOTE = "note:";
 /** 読んだ書き置き。倒れても残る */
 export const readNotes = (save: SaveData): string[] => Object.keys(save.world.flags).filter((k) => k.startsWith(NOTE) && save.world.flags[k]).map((k) => k.slice(NOTE.length)).sort();
+/** 遺物を見つけて、封鎖した部屋か */
+export const sealedOff = (save: SaveData, relic?: { id: string }): boolean => !!relic && !!save.world.flags[NOTE + relic.id];
 export const keepNote = (save: SaveData, id: string): void => { save.world.flags[NOTE + id] = true; };
 
 const WATER = "water:";

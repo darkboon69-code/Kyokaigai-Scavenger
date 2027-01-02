@@ -1,6 +1,6 @@
 import { angleTo, assist, pickTarget } from "./aim";
 import type { Enemy, EnemyDef } from "./enemy";
-import { aimPoint, buried, createEnemy, enter, stepEnemy, exposed, weakRect, provoke, RAGE, SORT_ANGRY } from "./enemy";
+import { aimPoint, buried, CLAW_REACH, createEnemy, enter, stepEnemy, exposed, weakRect, provoke, RAGE, SORT_ANGRY } from "./enemy";
 import type { Rect } from "./geom";
 import { rectOf, segmentRect, touches } from "./geom";
 import type { Drop, LootData } from "./loot";
@@ -115,7 +115,7 @@ export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; 
 }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "fallen" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit" | "gun" | "valve" | "surge" | "gas" | "note"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "fallen" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit" | "gun" | "valve" | "surge" | "gas" | "note" | "relic"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
 
 /** 音を鳴らすための出来事。1計算ごとに作り直す。v は強さ */
 export interface Cue { id: string; x: number; y: number; v: number }
@@ -175,8 +175,8 @@ export interface Player extends Box {
   pickTime: number; picked: { item: string; x: number; y: number } | null;
 }
 
-export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** 投げられたくず。落ちる速さ */ fall?: number; /** 天井から落ちる荷の、中心から左右への幅 */ wide?: number; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
-export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" | "puff" | "boom" | "blast" | "splash" }
+export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** 投げられたくず。落ちる速さ */ fall?: number; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
+export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" | "puff" | "boom" | "blast" | "splash" | "shard" | "ripple" }
 
 /** 射程の短い銃で狙う距離の上限。弾は銃口から出るので、腕と銃の長さだけ遠くまで狙える */
 const LOCK_RANGE = 360;
@@ -215,11 +215,8 @@ const TANK_SEC = 7, SWELL_SEC = 5, FALL_PUSH = 330;
 export const BREATH_SEC = 6;
 const CHOKE_SEC = 0.5, CHOKE_HP = 4;
 
-/** タナヌシの脚の音の間隔 */
-const NEST_STEP = 44;
-/** 左右へ by だけ広げた四角 */
-const wider = (r: Rect, by: number): Rect => (by ? { ...r, x0: r.x0 - by, x1: r.x1 + by } : r);
-
+/** カエリビトの足音の間隔 */
+const PAW_STEP = 52;
 const approach = (v: number, to: number, by: number): number =>
   v < to ? Math.min(to, v + by) : Math.max(to, v - by);
 
@@ -265,7 +262,7 @@ export class World {
   /** 手の届く所にある品 */
   near: Drop | null = null;
   /** 目の前にある物。品が手元にあるときは、先に品を拾う */
-  spot: "gate" | "camp" | "crate" | "barrier" | "locked" | "valve" | "surge" | "note" | "shelf" | null = null;
+  spot: "gate" | "camp" | "crate" | "barrier" | "locked" | "valve" | "surge" | "note" | "shelf" | "relic" | null = null;
   /** ワイヤーが届くフックの番号。なければ -1 */
   hook = -1;
   /** 投げてある光り物。新しく投げると、前の物は消える */
@@ -350,7 +347,7 @@ export class World {
       this.surge = at.surge;
       map.swell = 1;
     }
-    this.webs = (map.room.enemies ?? []).filter((e) => defs[e.id]?.ai === "lurk" || defs[e.id]?.ai === "nest").flatMap((e) => (defs[e.id]?.ai === "nest" ? [-18, -11, -4, 3, 10, 17] : [0]).map((dx) => ({ x: (e.at[0] + dx + 0.5) * TILE, y: e.at[1] * TILE })));
+    this.webs = (map.room.enemies ?? []).filter((e) => defs[e.id]?.ai === "lurk").map((e) => ({ x: (e.at[0] + 0.5) * TILE, y: e.at[1] * TILE }));
     this.spawnEnemies();
   }
 
@@ -380,7 +377,10 @@ export class World {
       if (!def) throw new Error(`敵の定義がありません: ${e.id}`);
       this.enemies.push(createEnemy(e.id, def, (e.at[0] + 0.5) * TILE, e.at[1] * TILE, slot, e.path ? [(e.path[0] + 0.5) * TILE, (e.path[1] + 0.5) * TILE] : null));
       const made = this.enemies.at(-1);
-      if (def.ai === "nest" && this.map.fallen && made) made.hp = def.hp * RAGE - 1;
+      if (def.boss && this.map.fallen && made) { // 床の抜けた後で中断していたら、下の階で後半から
+        made.hp = def.hp * RAGE - 1;
+        made.y = made.prevY = made.homeY = this.map.floorBelow(made.x, made.y);
+      }
     }
   }
 
@@ -835,6 +835,12 @@ export class World {
     return !!after && !this.beaten.has(after);
   }
 
+  /** ボスを倒した後に見つかる、持ち帰れない遺物の位置 */
+  get relic(): { id: string; x: number; y: number } | null {
+    const r = this.map.room.relic;
+    return r && this.beaten.has(r.after) ? { id: r.id, x: (r.at[0] + 0.5) * TILE, y: r.at[1] * TILE } : null;
+  }
+
   /** ボスと戦っていて、光り物を取れる棚があるか */
   get stocked(): boolean {
     return !!this.map.room.shelf && this.enemies.some((e) => e.def.boss);
@@ -973,6 +979,7 @@ export class World {
     else if (surge && !this.map.high && by(surge.at, 50)) this.spot = "surge";
     else if (note && !this.notes.has(note.id) && by(note.at, 50)) this.spot = "note";
     else if (shelf && this.stocked && this.holding === null && shelf.at.some((at) => by(at, 64))) this.spot = "shelf";
+    else if (this.relic && by(this.map.room.relic?.at, 92)) this.spot = "relic";
     let best = Infinity;
     for (const d of this.drops) {
       const dx = Math.abs(d.x - p.x);
@@ -1244,9 +1251,7 @@ export class World {
     if (e.def.ai === "bird") {
       if (e.state !== "chase") enter(e, "recover");
     } else if (e.def.ai === "lurk") provoke(e, this.player.x, this.player.y);
-    else if (e.def.ai === "nest") {
-      if (e.state === "idle") enter(e, "windup"); // 天井にいる間に撃たれると、降りてくる
-    } else if (e.def.ai === "sorter") { // 後ろから撃たれると、少しして振り向く
+    else if (e.def.ai === "sorter") { // 後ろから撃たれると、少しして振り向く
       if (open && e.state === "idle" && e.turn <= 0) e.turn = SORT_ANGRY;
     } else if (e.state === "idle") {
       e.facing = this.player.x >= e.x ? 1 : -1;
@@ -1268,7 +1273,7 @@ export class World {
       this.wreck = { id: e.id, x: e.x, y: e.y, facing: e.facing, at: this.time };
       this.bullets = this.bullets.filter((b) => !b.hostile);
       this.quake = 1;
-      for (let i = 0; i < 5; i++) this.sparks.push({ x: e.x + (i - 2) * 62, y: e.y - 40 - ((i * 37) % 90), time: 0.8 + i * 0.16, kind: e.def.ai === "nest" ? "dead" : "boom" });
+      for (let i = 0; i < 5; i++) this.sparks.push({ x: e.x + (i - 2) * 62, y: e.y - 40 - ((i * 37) % 90), time: 0.8 + i * 0.16, kind: e.def.ai === "returner" ? (i % 2 ? "dead" : "shard") : "boom" });
       this.beaten.add(e.id);
       if (this.map.room.drop && !this.map.fallen) { // 床の上で倒しきったら、死骸の重みで床が抜ける
         this.map.open(this.map.room.drop.id);
@@ -1327,7 +1332,7 @@ export class World {
       const { state, x, turn } = e, aboard = e.def.ai === "sorter" && p.grounded && p.dropTimer <= 0 && Math.abs(p.y - (e.y - e.h)) < 0.01 && Math.abs(p.x - e.x) < (e.w + p.w) / 2;
       const { fallen } = this.map, shot = stepEnemy(e, seen, this.map, dt);
       e.x = Math.max(e.w / 2, Math.min(this.map.width - e.w / 2, e.x)); // 出口から外へは出ない
-      if (e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(e.def.boss && e.act === "throw" && e.state !== "chase" ? `${e.def.ai}.${e.state === "windup" ? "hopper" : "toss"}` : `${e.def.ai}.${e.state}`, e);
+      if (e.def.ai !== "returner" && e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(e.def.boss && e.act === "throw" && e.state !== "chase" ? `${e.def.ai}.${e.state === "windup" ? "hopper" : "toss"}` : `${e.def.ai}.${e.state}`, e);
       if (e.def.ai === "dog" && e.grounded && Math.floor(e.x / DOG_STEP) !== Math.floor(x / DOG_STEP)) this.cue("dog.step", e);
       if (e.def.ai === "mud" && e.sunk === 0 && e.grounded && Math.floor(e.x / MUD_STEP) !== Math.floor(x / MUD_STEP)) this.cue("mud.step", e);
       if (e.def.ai === "mud" && state !== e.state && (e.state === "attack" || (state === "recover" && e.state === "idle"))) this.splash(e);
@@ -1337,7 +1342,7 @@ export class World {
       if (e.def.ai === "sorter" && e.turn > 0 && turn <= 0) this.cue("sorter.turn", e);
       if (e.def.ai === "lurk" && state !== e.state && (e.state === "recover" || e.state === "chase")) this.cue(e.state === "recover" ? "lurk.land" : "lurk.climb", e);
       if (e.def.ai === "raider" && e.grounded && Math.floor(e.x / RAIDER_STEP) !== Math.floor(x / RAIDER_STEP)) this.cue("raider.step", e);
-      if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, round: e.def.ai === "raider", ...(shot.fall ? { fall: shot.fall, left: 2400 } : {}), pierce: 0, through: new Set() });
+      if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, round: e.def.ai === "raider" || e.def.ai === "returner", ...(shot.fall ? { fall: shot.fall, left: 2400 } : {}), pierce: 0, through: new Set() });
       if ((e.def.ai === "dog" || e.def.ai === "mud" || e.def.ai === "lurk") && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
       if (e.def.ai === "sorter" && e.state === "attack" && !e.struck) { // 突き出した押し板
         const body = rectOf(e), push = { ...body, x0: e.facing > 0 ? e.x + 30 : e.x - 30 - PRESS, x1: e.facing > 0 ? e.x + 30 + PRESS : e.x - 30, y0: body.y0 + 24 };
@@ -1348,7 +1353,10 @@ export class World {
           p.grounded = false;
         }
       }
-      if (e.def.ai === "nest") this.nestEffects(e, state, x, fallen);
+      if (e.def.ai === "returner") {
+        if (shot) this.cue("returner.shot", e);
+        this.returnerEffects(e, state, x, fallen);
+      }
       if (e.def.ai !== "truck") continue;
       if (shot) this.cue("truck.throw", e);
       if (state === "attack" && e.state === "recover" && e.act === "ram") { // 壁にぶつかった
@@ -1367,24 +1375,38 @@ export class World {
     if (this.target?.gone) this.target = null;
   }
 
-  /** タナヌシの体当たりと、着地の音やほこり */
-  private nestEffects(e: Enemy, state: string, x: number, fallen: boolean): void {
-    const p = this.player, dust = (n: number): void => { for (let i = 0; i < n; i++) this.sparks.push({ x: e.x + (i - (n - 1) / 2) * 66, y: e.y - 8 - (i % 2) * 14, time: 0.35, kind: "dead" }); };
-    // 跳び上がる間は当たらない。向かってくる下を、走って抜けられる
-    if (((e.state === "attack" && e.vy > 0) || (state === "attack" && e.state === "recover")) && e.act !== "throw" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
-    if (e.grounded && e.state === "chase" && Math.floor(e.x / NEST_STEP) !== Math.floor(x / NEST_STEP)) this.cue("nest.step", e);
+  /** カエリビトの当たりと、動きごとの音やほこり */
+  private returnerEffects(e: Enemy, state: string, x: number, fallen: boolean): void {
+    const p = this.player, body = rectOf(e), me = rectOf(p), dust = (n: number): void => { for (let i = 0; i < n; i++) this.sparks.push({ x: e.x + (i - (n - 1) / 2) * 44, y: e.y - 8 - (i % 2) * 14, time: 0.35, kind: "dead" }); };
+    const ran = e.act === "dash" && (e.state === "attack" || state === "attack"), fell = e.act === "leap" && ((e.state === "attack" && e.vy > 0) || (state === "attack" && e.state === "recover"));
+    if (!e.struck && ran && touches({ ...body, x0: Math.min(x, e.x) - 34, x1: Math.max(x, e.x) + 34, y0: e.y - 70 }, me) && this.hurt(e.def.dashDamage ?? 20, e.x - e.facing * 90)) e.struck = true;
+    if (!e.struck && fell && touches(body, me) && this.hurt(e.def.damage, e.x)) e.struck = true; // 跳び上がる間は当たらない。下を走って抜けられる
+    if (!e.struck && e.act === "claw" && e.state === "attack" && e.time > 0.04 && e.time < 0.2 && touches({ x0: e.facing > 0 ? e.x - 6 : e.x - CLAW_REACH, x1: e.facing > 0 ? e.x + CLAW_REACH : e.x + 6, y0: e.y - 128, y1: e.y }, me) && this.hurt(e.def.clawDamage ?? 24, e.x)) e.struck = true;
+    if (e.grounded && e.state === "chase" && Math.floor(e.x / PAW_STEP) !== Math.floor(x / PAW_STEP)) this.cue("returner.step", e);
     if (fallen !== this.map.fallen) {
-      this.cue("nest.break", e);
+      this.cue("returner.break", e);
       this.events.push({ type: "fallen", item: "" });
       this.quake = 1;
-      dust(7);
+      dust(9);
     }
-    if (state !== "attack" || e.state !== "recover" || e.act === "throw") return;
-    this.cue("nest.land", e);
-    if (e.open) this.cue("nest.stuck", e, 0.9);
-    this.quake = Math.max(this.quake, 0.7);
-    dust(5);
-    if (e.baited) this.lure = null; // 光り物は、脚の下でつぶれる
+    if (state === e.state) return;
+    if (state === "idle") this.cue("returner.wake", e);
+    else if (e.state === "windup") this.cue(e.act === "break" ? "returner.roar" : e.act === "leap" ? "returner.crouch" : e.act === "shot" ? "returner.aim" : e.act === "claw" ? "returner.raise" : "returner.coil", e);
+    else if (e.state === "attack") {
+      if (e.act === "claw") this.cue("returner.claw", e);
+      else if (e.act === "dash") this.cue("returner.dash", e);
+      else if (e.act !== "shot") this.cue("returner.leap", e);
+    } else if (e.state === "recover" && state === "attack" && e.act !== "shot" && e.act !== "claw") {
+      this.cue(e.act === "dash" ? "returner.stop" : "returner.land", e);
+      if (e.act === "dash") this.sparks.push({ x: e.x + e.facing * 30, y: e.y - 8, time: 0.35, kind: "dead" });
+      else {
+        this.quake = Math.max(this.quake, 0.7);
+        this.sparks.push({ x: e.x, y: e.y - 6, time: 0.45, kind: "ripple" });
+        dust(5);
+      }
+      if (e.baited) this.lure = null; // 光り物は、爪の下でつぶれる
+    }
+    if (e.open) this.cue("returner.kneel", e);
   }
 
   /** 音を立てて転がっていて、敵の気を引く光り物 */
@@ -1412,11 +1434,11 @@ export class World {
       const ey = hit?.y ?? ny;
       if (b.hostile) {
         // 回避や無敵の間は、弾が体を通り抜ける
-        if (segmentRect(b.x, b.y, ex, ey, wider(rectOf(this.player), b.wide ?? 0)) !== null && this.hurt(b.damage, b.x - b.vx)) return false;
+        if (segmentRect(b.x, b.y, ex, ey, rectOf(this.player)) !== null && this.hurt(b.damage, b.x - b.vx)) return false;
       } else while (this.hitEnemy(b.x, b.y, ex, ey, b.damage, b.through, b.left > this.tune.bulletRange - (this.tune.staggerRange ?? 0) ? this.tune.stagger : 0)) if (b.pierce-- <= 0) return false;
       if (hit) {
-        this.sparks.push(b.wide ? { ...hit, time: 0.35, kind: "dead" } : { ...hit, time: 0.15, kind: "wall" });
-        this.cue(b.wide ? "nest.crate" : "bullet.stone", hit);
+        this.sparks.push({ ...hit, time: 0.15, kind: "wall" });
+        this.cue("bullet.stone", hit);
         return false;
       }
       b.x = nx;

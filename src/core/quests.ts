@@ -3,7 +3,7 @@ import { reached } from "./region";
 import type { SaveData } from "./save/schema";
 
 export type Client = "op" | "col" | "brk";
-/** 依頼の中身。items は届ける品、foe は倒す敵、room は行く部屋で、どれか1つを持つ */
+/** 依頼の中身。items は届ける品、foe は倒す敵、room は行く部屋、found は見つけて報告する遺物で、どれか1つを持つ */
 export interface QuestDef {
   from: Client;
   /** 受けられるようになる信用（これまでに達成した数） */
@@ -17,11 +17,13 @@ export interface QuestDef {
   items?: Record<string, number>;
   foe?: string; n?: number;
   room?: string;
+  /** 遺物の記録。依頼としては並ばず、見つけたときに報告だけが残る */
+  found?: string;
   reward: { credits: number; items?: Record<string, number> };
 }
 export interface QuestData { max: number; /** 1日に並ぶ、くり返しの依頼の数 */ daily: Partial<Record<Client, number>>; /** 決まった日にだけ拠点へ来る依頼人。その日しか、依頼を受けられない */ visit?: { from: Client; every: number; area: string }; list: Record<string, QuestDef> }
 /** 倒した数や届けた数の、目標に対する進み */
-export interface Step { kind: "item" | "foe" | "room"; id: string; have: number; n: number }
+export interface Step { kind: "item" | "foe" | "room" | "found"; id: string; have: number; n: number }
 
 const TRUST = "trust", TAKEN = "quest:";
 
@@ -38,8 +40,13 @@ export class QuestLog {
     return Number(this.save.world.flags[TRUST]) || 0;
   }
 
+  /** 受けている依頼の数。遺物の報告は数えない */
+  get taken(): number {
+    return this.active.filter((q) => !this.data.list[q.id]?.found).length;
+  }
+
   get full(): boolean {
-    return this.active.length >= this.data.max;
+    return this.taken >= this.data.max;
   }
 
   /** 拠点を訪ねてくる依頼人が来るまでの日数。今日なら0、まだ来ないなら null */
@@ -51,7 +58,7 @@ export class QuestLog {
   /** 今日受けられる依頼。日付で決まり、開き直しても変わらない。受けた物や済ませた物の穴は、その日は埋めない。guest なら、訪ねてきた人の依頼 */
   offers(guest = false): string[] {
     const { day, quests, world } = this.save, { list, daily } = this.data;
-    const open = Object.keys(list).filter((id) => (list[id]?.trust ?? 0) <= this.trust && reached(this.save, list[id]?.area));
+    const open = Object.keys(list).filter((id) => !list[id]?.found && (list[id]?.trust ?? 0) <= this.trust && reached(this.save, list[id]?.area));
     const rng = new Rng(day * 6151 + 29), left = { ...daily }, { visit } = this.data;
     if (guest && this.visitIn !== 0) return [];
     const pool = Object.keys(list).filter((id) => !list[id]?.once && reached(this.save, list[id]?.area)), today: string[] = [];
@@ -83,6 +90,7 @@ export class QuestLog {
     const def = this.data.list[id], progress = this.active.find((q) => q.id === id)?.progress ?? 0;
     if (def?.items) return Object.entries(def.items).map(([item, n]) => ({ kind: "item", id: item, have: Math.min(n, count(item)), n }));
     if (def?.foe) return [{ kind: "foe", id: def.foe, have: Math.min(def.n ?? 1, progress), n: def.n ?? 1 }];
+    if (def?.found) return [{ kind: "found", id: def.found, have: Math.min(1, progress), n: 1 }];
     return [{ kind: "room", id: def?.room ?? "", have: Math.min(1, progress), n: 1 }];
   }
 
@@ -103,6 +111,14 @@ export class QuestLog {
       q.progress++;
       return [{ id: q.id, have: q.progress, n }];
     });
+  }
+
+  /** 遺物を見つけた。拠点で報告することとして、帳簿に残す。受けられる数には数えない */
+  discover(note: string): string | null {
+    const id = Object.keys(this.data.list).find((k) => this.data.list[k]?.found === note);
+    if (!id || this.save.quests.done.includes(id) || this.active.some((q) => q.id === id)) return null;
+    this.save.quests.active.push({ id, progress: 1, dueDay: 0 });
+    return id;
   }
 
   /** 期限を過ぎた依頼を外し、その一覧を返す。達成していれば、遅れても報告できる */

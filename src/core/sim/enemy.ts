@@ -4,7 +4,7 @@ import { TILE } from "./tilemap";
 
 export interface EnemyDef {
   name: string;
-  ai: "dog" | "drone" | "raider" | "truck" | "mud" | "bird" | "lurk" | "sorter" | "nest";
+  ai: "dog" | "drone" | "raider" | "truck" | "mud" | "bird" | "lurk" | "sorter" | "returner";
   /** 奥のエリアにいる同じ敵の、毛色や塗装の違い */
   tint?: number;
   /** 一度倒すと、次の出撃からは残骸だけになる */
@@ -24,6 +24,8 @@ export interface EnemyDef {
   damage: number;
   /** 投げた物の傷 */
   shotDamage?: number;
+  /** 高速移動の体と、爪の傷 */
+  dashDamage?: number; clawDamage?: number;
   leapX?: number; leapY?: number; shotSpeed?: number;
   /** 人の敵：保つ間合い [近い, 遠い] */
   keep?: [number, number];
@@ -64,9 +66,9 @@ export interface Enemy extends Box {
   /** 燃えている残り時間と、1秒あたりの傷 */
   burn: number; burnPower: number;
   /** 収集車：今の攻撃、これまでの攻撃の数、エンジンが見えているか、向きを変えている残り時間 */
-  act: "ram" | "throw" | "break"; acts: number; open: boolean; turn: number;
-  /** タナヌシ：刺さった脚が抜けるまでの秒数 */
-  stall: number;
+  act: "ram" | "throw" | "break" | "dash" | "shot" | "claw" | "leap"; acts: number; open: boolean; turn: number;
+  /** カエリビト：膝をついている秒数、走った後につなぐ動き、光り物にだまされなくなっている残り時間 */
+  stall: number; next: "dash" | "shot" | "claw" | null; wary: number;
   /** 収集車：後半の連続突進で、もう1回目を終えたか */
   chained: boolean;
   /** 泥に潜っている深さ。1で背中だけが残り、弾も近接攻撃も当たらない */
@@ -87,21 +89,21 @@ export interface Target { x: number; y: number; h: number; alive: boolean;
   /** 投げられた光り物が、音を立てて転がっている所 */
   lure?: { x: number; y: number };
 }
-export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number; /** 放り投げた物が落ちる速さ */ fall?: number; /** 大きな荷の、中心から左右への幅 */ wide?: number }
+export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number; /** 放り投げた物が落ちる速さ */ fall?: number }
 
 const GRAVITY = 1700;
 /** 狙いを固定してから撃つまでの時間。見てから避けられるようにする */
 export const LOCK_SEC = 0.25;
 
 /** 天井に張りついて待つ敵か */
-const hangs = (def: EnemyDef): boolean => def.ai === "lurk" || def.ai === "nest";
+const hangs = (def: EnemyDef): boolean => def.ai === "lurk";
 
 export function createEnemy(id: string, def: EnemyDef, x: number, y: number, slot = 0, path: [number, number] | null = null): Enemy {
   if (hangs(def)) y += def.h; // 部屋の札は天井の下の面を指す
   return {
     id, slot, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: def.ai === "sorter" ? 1 : -1, hp: def.hp,
     state: "idle", time: 0, homeX: x, homeY: y, path, up: hangs(def), goal: { x, y }, baited: false, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0, burn: 0, burnPower: 0,
-    act: "ram", acts: 0, stall: 0, open: false, turn: 0, chained: false, sunk: def.ai === "mud" ? 1 : 0, gone: false,
+    act: "ram", acts: 0, stall: 0, next: null, wary: 0, open: false, turn: 0, chained: false, sunk: def.ai === "mud" ? 1 : 0, gone: false,
   };
 }
 
@@ -145,7 +147,7 @@ export function stepEnemy(e: Enemy, t: Target, map: TileMap, dt: number): EnemyS
   if (e.def.ai === "bird") return stepBird(e, t, map, dt);
   if (e.def.ai === "lurk") return stepLurk(e, t, map, dt);
   if (e.def.ai === "sorter") return stepSorter(e, t, map, dt);
-  if (e.def.ai === "nest") return stepNest(e, t, map, dt);
+  if (e.def.ai === "returner") return stepReturner(e, t, map, dt);
   e.baited = e.def.ai !== "truck" && (e.state === "idle" || e.state === "chase") && !!t.lure && Math.hypot(t.lure.x - e.x, t.lure.y - e.y) < BAIT_REACH && !(t.alive && Math.hypot(t.x - e.x, t.y - e.y) < BAIT_BREAK);
   if (e.baited && t.lure) return stepBaited(e, t.lure, map, dt);
   if (e.state === "idle" && canSee(e, t, map)) enter(e, "chase");
@@ -335,95 +337,150 @@ function stepTruck(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | n
   return shot;
 }
 
-/** タナヌシが跳ぶ強さ、跳んで着くまでの秒数、床を踏み抜くときの秒数 */
-const NEST_FALL = 1700, NEST_LEAP = 0.8, NEST_STOMP = 1.05;
-/** 狙いを決めてから跳ぶまで。光り物はこれより前に投げれば、そちらへ跳ぶ */
-export const NEST_LOCK = 0.35;
-/** 脚が刺さっている秒数：光り物に飛びついたとき、相手を外したとき、床を踏み抜いて落ちたとき */
-const NEST_STUCK = { lure: 3.2, miss: 2.2, fall: 2.8 };
-/** 荷を落とす間隔と、落ち始める高さ、落ちる速さ、荷の幅の半分 */
-const LOAD_GAP = 0.5, LOAD_RISE = 420, LOAD_FALL = 900;
-export const LOAD_HALF = 34;
+/** カエリビトが落ちる速さと、跳ぶときの最初の勢い */
+const BACK_FALL = 1600, BACK_JUMP = 560;
+/** 跳ぶ先や走る先、撃つ向きを決めてから動くまで。光り物はこれより前に投げれば、そちらへ跳ぶ */
+export const BACK_LOCK = 0.35;
+/** 動きごとの、予備動作の長さ */
+export const BACK_WIND = { dash: 0.5, shot: 0.65, claw: 0.7, leap: 0.9, break: 1.2 } as const;
+/** 膝をついている秒数：光り物に飛びついたとき、大技を外したとき、床を叩き抜いたとき */
+const KNEEL = { lure: 3.2, miss: 2.4, fall: 2.8 };
+/** 光り物に一度だまされてから、次に効くまで */
+const WARY_SEC = 12;
+/** 高速移動の速さ。後半は速くなるが、予備動作は変わらない */
+const DASH = 880, DASH_RAGE = 1040;
+/** 撃つ間隔と弾の数、爪が届く広さ */
+export const VOLLEY_GAP = 0.17;
+const VOLLEY = 3;
+export const CLAW_REACH = 118;
 
-/** タナヌシ。天井から降り、相手か光り物へ跳びかかる。外すと脚が床に刺さり、白い腹が見える。後半は床を踏み抜いて下の階へ移り、2回続けて跳ぶ */
-function stepNest(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | null {
-  const d = e.def, rage = raging(e), side = towards(e, t), { lure } = t;
-  const inside = (x: number): number => Math.max(3 * TILE + d.w / 2, Math.min(map.width - 3 * TILE - d.w / 2, x));
-  const aim = (): void => { e.goal = { x: inside(lure ? lure.x : t.x), y: map.floorBelow(inside(lure ? lure.x : t.x), e.y - 1) }; };
-  let shot: EnemyShot | null = null;
-  e.turn = Math.max(0, e.turn - dt);
-  if (e.state === "idle") {
-    e.vx = e.vy = 0;
-    if (!t.alive || Math.abs(t.x - e.x) > d.near || t.y < e.y) return null;
-    e.goal = { x: e.x, y: map.floorBelow(e.x, e.y) };
+/** カエリビト。異物に体を作り変えられた人。獣のように間合いを詰め、走り抜けて撃つか、爪を振るうか、跳びかかる。大技を外すと膝をつき、背中の結晶がむき出しになる */
+function stepReturner(e: Enemy, t: Target, map: TileMap, dt: number): EnemyShot | null {
+  const d = e.def, rage = raging(e), side = towards(e, t), gap = Math.abs(t.x - e.x), lure = e.wary > 0 ? undefined : t.lure;
+  const solid = (c: number): boolean => map.tile(c, Math.floor((e.y - 20) / TILE)) === "#";
+  const inside = (x: number): number => Math.max((solid(1) ? 3 * TILE : 0) + d.w / 2 + 4, Math.min(map.width - (solid(map.cols - 2) ? 3 * TILE : 0) - d.w / 2 - 4, x));
+  const aimLeap = (): void => { const to = lure ?? t, x = inside(to.x); e.goal = { x, y: map.floorBelow(x, to.y - 1, true) }; };
+  const aimGun = (): void => {
+    const n = Math.max(1, gap), limit = Math.tan((RAIDER_TILT * Math.PI) / 180) * n, dy = Math.max(-limit, Math.min(limit, t.y - t.h * 0.55 - (e.y + (d.muzzle?.[1] ?? 0)))), len = Math.hypot(n, dy);
+    if (gap > 12) e.facing = side;
+    e.aimX = (n / len) * e.facing;
+    e.aimY = dy / len;
+  };
+  /** 走り抜けて、相手の向こう側へ出る。壁が近ければ、手前へ引く */
+  const aimDash = (): void => {
+    const beyond = inside(t.x + side * 330), back = inside(t.x - side * 330), edge = side > 0 ? map.width : 0;
+    e.goal = { x: e.next === "claw" ? inside(t.x - side * 88) : e.next === "dash" || e.next === null ? inside(Math.abs(edge - t.x) > 420 ? t.x + side * 420 : edge) : Math.abs(beyond - t.x) > 230 ? beyond : back, y: e.y };
+    if (Math.abs(e.goal.x - e.x) > 8) e.facing = e.goal.x > e.x ? 1 : -1;
+  };
+  const begin = (act: Enemy["act"], next: Enemy["next"] = null): void => {
+    e.act = act;
+    e.next = next;
+    if (act === "leap") aimLeap();
+    if (act === "dash") aimDash();
+    if (act === "shot") aimGun();
+    if (act === "claw") e.facing = side;
     enter(e, "windup");
-  } else if (e.state === "chase") {
-    const gap = Math.abs(t.x - e.x), wait = e.chained ? 0.25 : rage ? 0.8 : 1.2;
-    if (e.turn <= 0 && e.facing !== side && gap > 30) {
-      e.facing = side;
-      e.turn = 0.3;
-    }
-    e.vx = e.turn <= 0 && gap > 190 ? e.facing * d.speed : 0;
-    if (e.turn <= 0 && e.time > (lure ? Math.min(wait, 0.35) : wait)) {
-      const far = Math.abs(t.x - inside(t.x)) > d.w / 2 - 10; // 出入り口に隠れた相手には、荷を落とすことを増やす
-      e.act = rage && map.room.drop && !map.fallen ? "break" : e.chained || lure || e.acts % (far ? 2 : 3) !== (far ? 0 : 2) ? "ram" : "throw";
-      if (!e.chained) e.acts++;
-      aim();
-      enter(e, "windup");
+  };
+  const kneel = (sec: number): void => {
+    e.open = true;
+    e.stall = sec;
+    enter(e, "recover");
+  };
+  let shot: EnemyShot | null = null;
+  e.wary = Math.max(0, e.wary - dt);
+  if (e.state === "idle") {
+    e.vx = 0;
+    if (t.alive && gap < d.near && Math.abs(t.y - e.y) < 340) enter(e, "chase");
+  } else if (e.state === "chase") { // 四つ足で間合いを計る
+    const wait = e.acts === 0 ? 1.3 : rage ? 0.55 : 0.85;
+    if (gap > 24) e.facing = side;
+    e.vx = e.time > 0.25 && e.acts > 0 && gap > 250 ? e.facing * d.speed : 0;
+    if (!t.alive) e.vx = 0;
+    else if (e.grounded && e.time > (lure ? Math.min(wait, 0.3) : wait)) {
+      const high = Math.abs(t.y - e.y) > 100, n = e.acts++ % 3;
+      if (rage && map.room.drop && !map.fallen) begin("break");
+      else if (lure) begin("leap");
+      else if (high) begin(n === 1 ? "shot" : "leap");
+      else if (n === 2) begin("leap");
+      else if (n === 1) begin("dash", "claw");
+      else begin("dash", rage ? "dash" : "shot");
     }
   } else if (e.state === "windup") {
     e.vx = 0;
-    const sec = e.up ? d.windup * 1.6 : e.chained ? d.windup * 0.75 : e.act === "throw" ? d.windup * 0.8 : e.act === "break" ? d.windup * 1.2 : d.windup;
-    if (!e.up && e.act === "ram" && e.time < sec - NEST_LOCK) aim();
-    if (!e.up && e.act === "ram" && Math.abs(e.goal.x - e.x) > 20) e.facing = e.goal.x > e.x ? 1 : -1;
+    const sec = BACK_WIND[e.act as keyof typeof BACK_WIND];
+    if (e.time < sec - BACK_LOCK) {
+      if (e.act === "leap") aimLeap();
+      if (e.act === "shot") aimGun();
+      if (e.act === "claw" && gap > 12) e.facing = side;
+    }
+    if (e.act === "leap" && Math.abs(e.goal.x - e.x) > 20) e.facing = e.goal.x > e.x ? 1 : -1;
     if (e.time >= sec) {
-      const leap = e.act === "break" ? NEST_STOMP : NEST_LEAP;
       enter(e, "attack");
       e.struck = false;
-      e.baited = !!lure && !e.up && e.act === "ram" && Math.abs(lure.x - e.goal.x) < d.w / 2 + 10;
-      if (e.up) {
-        e.up = false;
-        e.vx = e.vy = 0;
-      } else if (e.act !== "throw") {
-        e.vx = e.act === "ram" ? (e.goal.x - e.x) / leap : 0;
-        e.vy = (-NEST_FALL * leap) / 2;
+      e.homeX = e.x;
+      if (e.act === "leap" || e.act === "break") {
+        const rise = e.act === "leap" ? e.goal.y - e.y : 0;
+        e.vy = -Math.max(BACK_JUMP, Math.sqrt(2 * BACK_FALL * Math.max(0, 70 - rise)));
+        const air = (-e.vy + Math.sqrt(e.vy ** 2 + 2 * BACK_FALL * rise)) / BACK_FALL;
+        e.vx = e.act === "leap" ? (e.goal.x - e.x) / air : 0;
+        e.baited = e.act === "leap" && !!lure && Math.abs(lure.x - e.goal.x) < 90;
         e.grounded = false;
       }
     }
-  } else if (e.state === "attack" && e.act === "throw") {
-    const n = rage ? 3 : 1, before = Math.floor((e.time - dt + 1e-6) / LOAD_GAP), now = Math.floor((e.time + 1e-6) / LOAD_GAP);
-    if (now > before && now <= n) {
-      const roof = map.raycast(t.x, t.y - t.h - 20, t.x, t.y - LOAD_RISE); // 天井の低い所では、天井のすぐ下から落ちる
-      shot = { x: t.x, y: (roof?.y ?? t.y - LOAD_RISE) + 3, vx: 0, vy: 0, damage: d.shotDamage ?? 18, fall: LOAD_FALL, wide: LOAD_HALF };
+  } else if (e.state === "attack" && e.act === "dash") {
+    e.vx = e.facing * (rage ? DASH_RAGE : DASH);
+    if ((e.goal.x - e.x) * e.facing <= Math.abs(e.vx) * dt) { // 急に止まって、次の動きへつなぐ
+      e.vx *= 0.22;
+      enter(e, "recover");
     }
-    if (e.time >= LOAD_GAP * (n + 1)) enter(e, "recover");
+  } else if (e.state === "attack" && e.act === "shot") {
+    e.vx = 0;
+    const before = Math.floor((e.time - dt + 1e-6) / VOLLEY_GAP), now = Math.floor((e.time + 1e-6) / VOLLEY_GAP);
+    if (now > before && now <= VOLLEY) {
+      const m = muzzleOf(e), v = d.shotSpeed ?? 500, y0 = e.y + (d.muzzle?.[1] ?? 0), at = map.raycast(e.x, y0, m.x, m.y) ? { x: e.x, y: y0 } : m, off = (now - 2) * 0.05;
+      shot = { ...at, vx: (e.aimX - e.aimY * off) * v, vy: (e.aimY + Math.abs(e.aimX) * off) * v, damage: d.shotDamage ?? 14 };
+    }
+    if (e.time >= VOLLEY_GAP * (VOLLEY + 0.8)) enter(e, "recover");
+  } else if (e.state === "attack" && e.act === "claw") {
+    e.vx = e.time < 0.1 ? e.facing * 260 : 0;
+    if (e.time >= d.attackSec) enter(e, "recover");
   } else if (e.state === "recover") {
-    e.vx *= 1 - Math.min(1, dt * 6);
-    if (e.time >= (e.open ? e.stall : d.recover)) {
-      e.open = e.baited = false;
-      enter(e, "chase");
+    e.vx *= 1 - Math.min(1, dt * 9);
+    if (e.open) {
+      if (e.time >= e.stall) {
+        e.open = e.baited = false;
+        enter(e, "chase");
+      }
+    } else if (e.act === "dash" && e.next) {
+      if (e.time >= 0.22) {
+        const next = e.next;
+        if (next === "dash") begin("dash"); // 後半は、向き直ってもう一度走り抜ける
+        else begin(next);
+      }
+    } else if (e.act === "dash" && e.struck === false) kneel(KNEEL.miss);
+    else if (e.time >= (rage && e.act === "claw" ? 0.35 : d.recover)) {
+      if (rage && e.act === "claw") begin("shot");
+      else enter(e, "chase");
     }
   }
-  e.vy = Math.min(1000, e.vy + NEST_FALL * dt);
-  if (e.up) e.vy = 0;
-  if (map.moveX(e, e.vx * dt)) e.vx = 0;
-  const hit = e.up ? null : map.moveY(e, e.vy * dt, true); // 大きな体は、薄い足場を素通りする
+  e.vy = Math.min(1700, e.vy + BACK_FALL * dt);
+  if (map.moveX(e, e.vx * dt)) {
+    e.vx = 0;
+    if (e.state === "attack" && e.act === "dash") enter(e, "recover");
+  }
+  const air = e.state === "attack" && e.act === "leap", hit = map.moveY(e, e.vy * dt, air ? e.y < e.goal.y - 10 : e.state === "attack" && map.fallen); // 抜けた床からは、下の足場に引っかからずに底まで落ちる
   if (hit) e.vy = 0;
   e.grounded = hit === "floor";
-  if (!e.grounded || e.state !== "attack" || e.act === "throw") return shot;
+  if (!e.grounded || e.state !== "attack" || (e.act !== "leap" && e.act !== "break")) return shot;
   if (e.act === "break" && map.room.drop && !map.fallen) { // 床ごと下の階へ落ちる。落ちる体には当たらない
     map.open(map.room.drop.id);
     e.struck = true;
     e.grounded = false;
     return null;
   }
-  // 後半の1回目は止まらず、向き直ってもう一度跳ぶ。光り物をつかめば、そこで止まる
-  const first = e.acts === 0;
-  e.chained = rage && !e.chained && !e.baited && e.act === "ram" && !first && !e.struck;
-  e.open = !e.chained && (e.baited || !e.struck || e.act === "break");
-  e.stall = e.baited ? NEST_STUCK.lure : e.act === "break" ? NEST_STUCK.fall : NEST_STUCK.miss;
-  e.acts = Math.max(1, e.acts);
-  enter(e, "recover");
+  if (e.baited) e.wary = WARY_SEC;
+  if (e.baited || e.act === "break" || !e.struck) kneel(e.baited ? KNEEL.lure : e.act === "break" ? KNEEL.fall : KNEEL.miss);
+  else enter(e, "recover");
   return null;
 }
 

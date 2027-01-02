@@ -1,11 +1,12 @@
 import type { Texture } from "pixi.js";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import type { Enemy } from "../core/sim/enemy";
+import { FX_FRAMES } from "./fx-view";
 import { aimRing, ask, bang, foeBar, web } from "./scrawl";
-import { LOCK_SEC, NEST_LOCK, aimPoint, aimTilt, buried, raging, muzzleOf, weakRect } from "../core/sim/enemy";
+import { BACK_LOCK, BACK_WIND, CLAW_REACH, LOCK_SEC, aimPoint, aimTilt, buried, raging, muzzleOf, weakRect } from "../core/sim/enemy";
 import { TILE } from "../core/sim/tilemap";
 import type { World } from "../core/sim/world";
-import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, WHEELS, birdFrame, dogFrame, droneFrame, droneTilt, hasFoeArt, lurkFrame, mudFrame, raiderFrame, sorterFrame } from "./foe-pose";
+import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, WHEELS, birdFrame, dogFrame, droneFrame, droneTilt, hasFoeArt, lurkFrame, mudFrame, raiderFrame, returnerFrame, RETURNER_DROP, sorterFrame } from "./foe-pose";
 
 /** ドロハミが潜ったとき、体が沈む深さ */
 const MUD_DEEP = 31;
@@ -23,11 +24,11 @@ export class FoeView {
   /** 糸に掛かった、死んだドローン */
   private readonly husk = new Sprite();
   private truck: { box: Container; body: Sprite; flash: Sprite; wheels: Sprite[] } | null = null;
-  private nest: { box: Container; body: Sprite; flash: Sprite } | null = null;
+  private back: (Record<"body" | "flash" | "aura" | "haze" | "streak" | "rake", Sprite> & { box: Container; ghosts: Sprite[] }) | null = null;
   /** 「ID.コマ番号」の絵 */
   readonly textures = new Map<string, Texture>();
 
-  constructor() {
+  constructor(/** 効果の絵 */ private readonly glow: Map<string, Texture>) {
     this.root.addChild(this.art, this.husk, this.shapes);
   }
 
@@ -44,7 +45,7 @@ export class FoeView {
     for (const w of world.webs) web(g, w.x, w.y);
     this.drawHusk(world, g);
     this.drawTruck(world, alpha, g);
-    this.drawNest(world, alpha, g);
+    this.drawReturner(world, alpha, g);
     for (const e of world.enemies) {
       if (e.def.boss) continue;
       const x = Math.round(lerp(e.prevX, e.x, alpha));
@@ -196,50 +197,104 @@ export class FoeView {
     else aimRing(g, x, y - e.h / 2, e.w / 2 + 6, e.h / 2 + 10);
   }
 
-  /** タナヌシ。天井から糸で降り、跳ぶときは体を傾ける。刺さっている間は、腹を上げた絵になる */
-  private drawNest(world: World, alpha: number, g: Graphics): void {
-    const e = world.enemies.find((o) => o.def.ai === "nest"), id = "BO-R3-A", wreck = world.wreck?.id === id ? world.wreck : null;
+  /** カエリビト。体の周りに遺物のオーラをまとい、走ると残像を引く。膝をつくとオーラが切れ、背中の結晶がむき出しになる */
+  private drawReturner(world: World, alpha: number, g: Graphics): void {
+    const e = world.enemies.find((o) => o.def.ai === "returner"), id = "BO-R3", wreck = world.wreck?.id === id ? world.wreck : null;
     const on = (e ?? wreck) && this.textures.size > 0;
-    if (this.nest) this.nest.box.visible = !!on;
+    if (this.back) this.back.box.visible = !!on;
+    for (const s of this.back?.ghosts ?? []) s.visible = false;
     if (!on) return;
-    if (!this.nest) {
-      this.nest = { box: new Container(), body: new Sprite(), flash: new Sprite() };
-      this.nest.flash.blendMode = "add";
-      this.nest.box.addChild(this.nest.body, this.nest.flash);
-      this.art.addChildAt(this.nest.box, 0);
+    if (!this.back) {
+      this.back = { box: new Container(), body: new Sprite(), flash: new Sprite(), aura: new Sprite(), haze: new Sprite(), streak: new Sprite(), rake: new Sprite(), ghosts: [new Sprite(), new Sprite(), new Sprite(), new Sprite()] };
+      const { box, body, flash, aura, haze, streak, rake, ghosts } = this.back;
+      for (const s of [flash, aura, haze, streak, rake, ...ghosts]) s.blendMode = "add";
+      box.addChild(aura, streak, body, flash, haze, rake);
+      this.art.addChildAt(box, 0);
+      for (const s of ghosts) this.art.addChildAt(s, 0);
     }
-    const s = this.nest, t = world.time, open = !e || e.open;
+    const { box, body, flash, aura, haze, streak, rake, ghosts } = this.back, t = world.time;
     const x = e ? lerp(e.prevX, e.x, alpha) : wreck?.x ?? 0, y = e ? lerp(e.prevY, e.y, alpha) : wreck?.y ?? 0, facing = e?.facing ?? wreck?.facing ?? 1;
-    const warn = e?.state === "windup", air = !!e && !e.up && !e.grounded, walk = e?.state === "chase" && Math.abs(e.vx) > 5;
-    s.box.position.set(Math.round(x), Math.round(e?.up ? y - e.h : y));
-    s.box.scale.set(facing * (e && e.turn > 0 ? Math.max(0.22, Math.abs(1 - e.turn * 6.6)) : 1), e?.up ? -1 : 1);
-    // 跳ぶ前は身を沈めて震え、跳んでいる間は進む向きへ傾き、着いた瞬間はつぶれる
-    const crouch = warn && !e.up ? Math.min(1, e.time / 0.3) : 0, land = e?.state === "recover" && e.act !== "throw" ? Math.max(0, 0.16 - e.time) * 1.1 : 0;
-    const rear = warn && e.act !== "ram" ? -0.1 * crouch : 0;
-    const lean = air ? Math.max(-0.2, Math.min(0.24, e.vy / 3600)) : walk ? Math.sin(x * 0.07) * 0.014 : 0;
-    const struggle = open && e ? Math.sin(t * 23) * 0.008 * Math.min(1, e.time * 2) : 0;
-    for (const p of [s.body, s.flash]) {
-      this.place(p, `${id}.${open ? 1 : 0}`);
-      p.scale.y *= 1 - crouch * 0.07 - land + Math.sin(t * 2.2) * 0.006;
-      p.position.set(crouch * Math.sin(t * 52) * 1.2, walk ? -Math.abs(Math.sin(x * 0.07)) * 3 : 0);
-      p.rotation = lean + rear + struggle;
+    const n = e ? returnerFrame(e) : 15, warn = e?.state === "windup", dash = e?.state === "attack" && e.act === "dash", rage = !!e && raging(e), low = RETURNER_DROP[n] ?? 0;
+    box.position.set(Math.round(x), Math.round(y));
+    box.scale.x = facing;
+    const shiver = warn && e.act !== "shot" ? Math.sin(t * 58) * Math.min(1, e.time * 3) * 1.3 : e?.open ? Math.sin(t * 31) * 0.7 : 0;
+    for (const p of [body, flash]) {
+      this.place(p, `${id}.${n}`);
+      p.position.set(shiver, low);
+      if (n < 2 || n === 14) p.scale.y *= 1 + Math.sin(t * 3.4) * 0.008;
     }
-    s.body.tint = e ? (e.up ? 0x8f8a84 : warn ? 0xffdcb8 : raging(e) ? 0xf0d0c0 : 0xffffff) : 0x6a625c;
-    s.flash.visible = !!e && e.flash > 0;
-    s.flash.alpha = open ? 0.34 : 0.14;
+    body.tint = e ? (e.state === "idle" ? 0xb9b2c0 : warn && e.time > BACK_WIND[e.act as keyof typeof BACK_WIND] - BACK_LOCK ? 0xffd0ff : 0xffffff) : 0xa9a4a0;
+    flash.visible = !!e && e.flash > 0;
+    flash.alpha = e?.open ? 0.34 : 0.14;
+    // オーラ。眠っている間は薄く、後半は濃く速い。倒れると、上へ抜けて消える
+    const gone = wreck && !e ? Math.min(1, (t - wreck.at) / 1.1) : 0, strong = e ? (e.open ? 0.12 : e.state === "idle" ? 0.35 : rage ? 1 : 0.7) : 0.8 * (1 - gone), size = (rage ? 1.14 : 1) * (n === 6 || n === 13 || n === 2 ? 0.86 : 1) * (1 + gone * 0.5);
+    for (const [i, p] of [aura, haze].entries()) {
+      this.fx(p, `aura.${(Math.floor(t * (rage ? 13 : 9)) + i * 2) % 4}`, size);
+      p.position.set(i ? 4 : -2, -78 * size + low * 0.4 - gone * 50);
+      p.alpha = strong * (i ? 0.3 : 0.9) * (0.85 + Math.sin(t * 9 + i) * 0.15);
+      p.visible = strong > 0.02;
+    }
+    streak.visible = !!dash;
+    if (dash) {
+      this.fx(streak, "streak.0", 1);
+      streak.scale.x *= Math.min(1.6, 0.4 + Math.abs(x - e.homeX) / 180);
+      streak.position.set(-50, -66);
+      streak.alpha = 0.85;
+    }
+    rake.visible = !!e && e.act === "claw" && ((e.state === "attack" && e.time > 0.03) || (e.state === "recover" && e.time < 0.1));
+    if (rake.visible && e) {
+      this.fx(rake, "rake.0", 1.05);
+      rake.position.set(68, -66);
+      rake.alpha = e.state === "attack" ? 1 : 1 - e.time * 10;
+    }
     if (!e) return;
-    const top = y - e.h;
-    if (!e.up && (e.acts === 0 && e.state === "attack")) for (const dx of [-60, 40]) g.moveTo(x + dx * 0.7, e.homeY - e.h).lineTo(x + dx, top).stroke({ width: 1.6, color: 0xdfe2dc, alpha: 0.7 });
-    if (e.act !== "throw" && (warn || e.state === "attack")) { // 跳ぶ先の床に落ちる影。狙いが決まると濃くなる
-      const at = e.act === "break" ? { x: e.x, y: world.map.floorBelow(e.x, e.y - 1) } : e.goal, set = e.state === "attack" || e.time > e.def.windup - NEST_LOCK;
-      g.ellipse(at.x, at.y + 1, e.w / 2 + 6, 12).fill({ color: 0x0c0806, alpha: set ? 0.7 : 0.4 });
-      g.ellipse(at.x, at.y + 1, e.w / 2 + 6, 12).stroke({ width: 2.6, color: 0xd8553a, alpha: set ? 0.9 : 0.4 });
+    if (dash || (e.act === "dash" && e.state === "recover" && e.time < 0.16)) for (const [i, s] of ghosts.entries()) { // 走った道に残る影
+      const gx = x - facing * (i + 1) * 46;
+      if ((gx - e.homeX) * facing < 0) continue;
+      this.place(s, `${id}.6`);
+      s.scale.x *= facing;
+      s.position.set(gx, y);
+      s.tint = 0x9a5cff;
+      s.alpha = (dash ? 0.5 : 0.5 - e.time * 3) * (1 - i * 0.22);
+      s.visible = true;
     }
-    if (warn && !e.up) bang(g, x + facing * 168, y - 196, 36);
+    this.returnerSigns(world, e, x, y, g);
+    if (warn) bang(g, x + facing * 30, y - 196, 36);
     if (world.target !== e) return;
     const at = aimPoint(e);
-    if (e.open) aimRing(g, x + at.x - e.x, at.y, 58, 46);
-    else aimRing(g, x, y - e.h / 2, e.w / 2 + 6, e.h / 2 + 14);
+    if (e.open) aimRing(g, x + at.x - e.x, at.y, 44, 40);
+    else aimRing(g, x, y - e.h / 2, e.w / 2 + 14, e.h / 2 + 12);
+  }
+
+  /** カエリビトの予告。走る道、撃つ線、爪の届く所、跳ぶ先。向きが決まると濃くなる */
+  private returnerSigns(world: World, e: Enemy, x: number, y: number, g: Graphics): void {
+    const warn = e.state === "windup", leap = (e.act === "leap" || e.act === "break") && (warn || e.state === "attack") && !e.struck;
+    if (!warn && !leap) return;
+    const sec = BACK_WIND[e.act as keyof typeof BACK_WIND], set = !warn || e.time > sec - BACK_LOCK, k = Math.min(1, e.time / sec);
+    if (e.act === "dash") {
+      const to = lerp(x, e.goal.x, Math.min(1, k * 1.6));
+      g.moveTo(x, y - 3).lineTo(to, y - 3).stroke({ width: 9, color: 0x8a3dff, alpha: 0.3 }).moveTo(x, y - 3).lineTo(to, y - 3).stroke({ width: 3, color: 0xe3b0ff, alpha: 0.9 });
+      const f = e.facing;
+      g.moveTo(to - 12 * f, y - 13).lineTo(to + 2 * f, y - 3).lineTo(to - 12 * f, y + 5).stroke({ width: 3, color: 0xe3b0ff, alpha: 0.9 });
+    } else if (e.act === "shot") {
+      const m = muzzleOf(e), end = world.map.raycast(m.x, m.y, m.x + e.aimX * 620, m.y + e.aimY * 620) ?? { x: m.x + e.aimX * 620, y: m.y + e.aimY * 620 };
+      g.moveTo(m.x, m.y).lineTo(end.x, end.y).stroke({ width: set ? 3 : 1, color: 0xff6b4a, alpha: set ? 0.9 : 0.55 });
+    } else if (e.act === "claw") {
+      g.moveTo(x, y - 3).lineTo(x + e.facing * CLAW_REACH, y - 3).stroke({ width: 7, color: 0xd8553a, alpha: set ? 0.85 : 0.35 });
+    } else {
+      const at = e.act === "break" ? { x: e.x, y: world.map.floorBelow(e.x, e.y - 1) } : e.goal, w = e.act === "break" ? 66 : e.w / 2 + 10;
+      g.ellipse(at.x, at.y + 1, w, 10).fill({ color: 0x0c0806, alpha: set ? 0.7 : 0.4 });
+      g.ellipse(at.x, at.y + 1, w, 10).stroke({ width: 2.6, color: 0xd8553a, alpha: set ? 0.9 : 0.4 });
+    }
+  }
+
+  /** 効果の絵を、体に重ねる */
+  private fx(p: Sprite, name: string, scale: number): void {
+    const f = FX_FRAMES[name], texture = this.glow.get(name);
+    if (!f || !texture) return;
+    p.texture = texture;
+    p.pivot.set(f[4], f[5]);
+    p.scale.set(scale / FOE_DENSITY);
   }
 
   private place(p: Sprite, name: string): void {

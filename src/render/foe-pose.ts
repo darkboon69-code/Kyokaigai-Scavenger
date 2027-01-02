@@ -1,5 +1,6 @@
 import atlas from "../../assets/foes.json";
 import type { Enemy } from "../core/sim/enemy";
+import { BACK_WIND, VOLLEY_GAP } from "../core/sim/enemy";
 
 export type FoeFrame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
 export const FOE_FRAMES = atlas.frames as unknown as Record<string, FoeFrame>;
@@ -60,6 +61,19 @@ export function raiderFrame(e: Enemy): number {
 }
 
 const cycle = (x: number, step: number): number => ((Math.floor(x / step) % 4) + 4) % 4;
+
+/** カエリビト。コマの並び：0-1 息をする、2-5 四つ足で走る、6 高速移動、7 急に止まる、8 撃つ、9 撃った反動、10 爪を振りかぶる、11 振り抜く、12 跳ぶ、13 叩きつける、14 膝をつく、15 倒れた姿 */
+export function returnerFrame(e: Enemy): number {
+  if (e.open) return e.grounded ? 14 : 12;
+  if (e.state === "windup") return e.act === "shot" ? 8 : e.act === "claw" ? 10 : e.act === "break" ? (e.time < BACK_WIND.break - 0.3 ? 9 : 2) : 2;
+  if (e.state === "attack") return e.act === "dash" ? 6 : e.act === "shot" ? (e.time >= VOLLEY_GAP && e.time % VOLLEY_GAP < 0.09 ? 9 : 8) : e.act === "claw" ? 11 : 12;
+  if (!e.grounded) return 12;
+  if (e.state === "recover") return e.act === "dash" ? 7 : e.act === "shot" ? 8 : e.act === "claw" ? 11 : 13;
+  if (Math.abs(e.vx) > 5) return 2 + cycle(e.x * e.facing, 44);
+  return Math.floor(e.time / (e.state === "idle" ? 0.9 : 0.45)) % 2;
+}
+/** 宙に浮いたコマを、床へ近づける量 */
+export const RETURNER_DROP: Partial<Record<number, number>> = { 3: 4, 4: 40, 12: 30 };
 
 /** ドロハミ。コマの並び：0 伏せる、1 首を上げる、2-5 這う、6 身を引く、7 飛びかかる */
 export function mudFrame(e: Enemy): number {

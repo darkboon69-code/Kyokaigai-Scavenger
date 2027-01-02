@@ -20,6 +20,7 @@ function sign(name: Parameters<typeof uiIcon>[0]): HTMLElement {
 
 function stepText(s: Step): string {
   if (s.kind === "room") return t(s.have ? "quest.been" : "quest.visit", { name: t(HOME.room(s.id).name as TextKey) });
+  if (s.kind === "found") return t("quest.find");
   const name = s.kind === "item" ? itemName(s.id) : t((foes as unknown as Record<string, EnemyDef>)[s.id]?.name as TextKey);
   return t(s.kind === "item" ? "quest.bring" : "quest.beat", { name, have: s.have, n: s.n });
 }
@@ -40,7 +41,7 @@ export function questLines(hub: Hub, done: (note: string) => void, guest = false
     const { credits, items = {} } = def?.reward ?? { credits: 0 };
     const reward = [`${credits}C`, ...Object.entries(items).map(([k, n]) => `${itemName(k)}${n > 1 ? `×${n}` : ""}`)].join("・");
     const limit = on ? (due ? (due > hub.save.day ? t("quest.due", { n: due - hub.save.day }) : t("quest.today")) : "") : def?.days ? t("quest.days", { n: def.days }) : t("quest.once");
-    const act = ready ? button(t("quest.claim"), () => { if (hub.claim(id)) done(t(`quest.thanks.${def?.from ?? "op"}`, { reward })); }, `btn-claim-${id}`, "main")
+    const act = ready ? button(t("quest.claim"), () => { if (hub.claim(id)) done(t(def?.found ? `quest.${id}.thanks` as TextKey : `quest.thanks.${def?.from ?? "op"}`, { reward })); }, `btn-claim-${id}`, "main")
       : on ? button(t("quest.drop"), () => { log.abandon(id); done(""); }, `btn-abandon-${id}`)
       : button(t("quest.accept"), () => { if (log.accept(id)) done(""); }, `btn-accept-${id}`, "main");
     act.disabled = !on && log.full;

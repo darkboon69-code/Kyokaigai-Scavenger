@@ -29,7 +29,7 @@ describe(`エリア3の暮らしの試算（${PEOPLE}人ずつ、${LENGTH}日）
       expect(s.wage(2) / s.wage(1)).toBeLessThan(1.6);
     }
   });
-  it("着いてから1か月ほどでタナヌシを倒し、望遠猟銃を組み立てる。部屋の手入れと検問散弾銃は、その後になる", () => {
+  it("着いてから1か月ほどでカエリビトを倒し、望遠猟銃を組み立てる。部屋の手入れと検問散弾銃は、その後になる", () => {
     for (const s of Object.values(all)) expect([s.lag("nest") <= 35, s.lag("sniper") <= 40, s.lag("room") <= 50, s.lag("nest") >= 7]).toEqual([true, true, true, true]);
     expect(all.expert.lag("toll")).toBeLessThanOrEqual(40);
   });

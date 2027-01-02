@@ -36,7 +36,7 @@ const FOES = enemies as unknown as Record<string, EnemyDef>;
 const R2 = regionData2 as unknown as Region, FOES2 = foesOf(R2, FOES);
 const R3 = regionData3 as unknown as Region, STRONG = [FOES, FOES2, foesOf(R3, FOES)];
 const ROOMS = new Map([...(regionData as unknown as Region).rooms, ...R2.rooms, ...R3.rooms].map((r) => [r.id, r]));
-const BOSS = "BO-R1-A", NEST = "BO-R3-A";
+const BOSS = "BO-R1-A", NEST = "BO-R3";
 
 /** 遊び手の型。数値は仮定で、実機の記録が取れたら置き換える */
 export interface Style {
@@ -87,7 +87,7 @@ const WET = [
   ["r2_inlet", "r2_canal", "r2_sluice", "r2_reeds", "r2_settling", "r2_tower", "r2_spill"],
 ];
 
-/** エリア3の道のり。1回目は放水路から歩いて入り、次からは荷捌き場の昇降機。最後はタナヌシ */
+/** エリア3の道のり。1回目は放水路から歩いて入り、次からは荷捌き場の昇降機。最後はカエリビト */
 const IVY = [
   ["r2_spill", "r3_ramp", "r3_via1", "r3_toll", "r3_via2", "r3_dock"],
   ["r3_dock", "r3_hollow", "r3_under", "r3_via1", "r3_toll", "r3_via2"],
@@ -258,7 +258,7 @@ export function live(style: Style, seed: number, length = 50): Result {
           continue;
         }
         // ボスは、単純な操作の試験（truck.test.ts、初期の銃で約10回受ける）を元に、威力と腕前で割り引く
-        const might = Math.max(k.power, when.rifle ? 26 : 0); // タナヌシは、nest.test.ts の操作（威力31で45発、3回受ける）を元にする
+        const might = Math.max(k.power, when.rifle ? 26 : 0); // カエリビトは、returner.test.ts の操作（威力31で46発、受ける傷は合わせて約80）を元にする
         const got = e.id === NEST ? { shots: Math.ceil((45 * 31) / might / style.hand.aim), hits: times((6 * (1 - style.hand.react) * 31) / might, rng) } : foe.boss ? { shots: Math.ceil((40 * 12) / k.power / style.hand.aim), hits: times((10 * (1 - style.hand.react) * 12) / k.power, rng) } : fight(e.id, style.hand, k, rng, area);
         const short = hub.rounds("hg") < got.shots; // 弾が切れたら殴る。近づくぶん危ない
         save.ammo.hg = Math.max(0, hub.rounds("hg") - got.shots);
@@ -271,7 +271,7 @@ export function live(style: Style, seed: number, length = 50): Result {
         if (down) break;
         if (hp < k.hpMax * style.turn && !foe.boss) { fled = true; break; }
         hub.quests.note("foe", e.id);
-        if (foe.boss) { save.world.bosses.push(e.id); mark(e.id === NEST ? "nest" : "boss", true); }
+        if (foe.boss) { save.world.bosses.push(e.id); mark(e.id === NEST ? "nest" : "boss", true); if (e.id === NEST) hub.quests.discover("relic_r3"); }
         const drop = LOOT.foes[e.id];
         if (drop && rng.next() < drop.rate * (1 + (k.dropRate ?? 0))) for (let i = 0; i < (drop.n ?? 1); i++) pick(roll(drop.table));
       }

@@ -34,10 +34,10 @@
     "sight": 0, "walk": 58, "speed": 58, "near": 130,
     "windup": 0.9, "attackSec": 0.25, "recover": 1.0, "damage": 22
   },
-  "BO-R3-A": {
-    "name": "enemy.nest", "ai": "nest", "boss": true, "armor": 0.4, "w": 270, "h": 140, "hp": 2200, "weak": [-152, -150, 112, 84],
-    "sight": 0, "walk": 0, "speed": 74, "near": 330,
-    "windup": 1.0, "attackSec": 0, "recover": 0.9, "damage": 30, "shotDamage": 18
+  "BO-R3": {
+    "name": "enemy.returner", "ai": "returner", "boss": true, "armor": 0.4, "w": 72, "h": 120, "hp": 2200, "weak": [-54, -112, 66, 66],
+    "sight": 0, "walk": 0, "speed": 230, "near": 380, "muzzle": [102, -87], "pivot": [20, -80],
+    "windup": 0.7, "attackSec": 0.26, "recover": 0.7, "damage": 30, "dashDamage": 22, "clawDamage": 26, "shotDamage": 14, "shotSpeed": 560
   },
   "BO-R1-A": {
     "name": "enemy.truck", "ai": "truck", "boss": true, "armor": 0.5, "w": 376, "h": 156, "hp": 640, "weak": [92, -114, 78, 78],

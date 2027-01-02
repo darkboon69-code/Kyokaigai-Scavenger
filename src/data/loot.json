@@ -229,7 +229,7 @@
   }
  },
  "foes": {
-  "BO-R3-A": {
+  "BO-R3": {
    "rate": 1,
    "table": "r3_relic",
    "n": 4

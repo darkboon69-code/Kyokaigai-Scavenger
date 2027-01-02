@@ -600,7 +600,7 @@ test("放水路の先から、エリア3へ歩いて入れる。昇降機を見�
   await expect.poll(async () => (await state(page)).gates).toContain("r3_gate_a");
 });
 
-test("タナヌシは近づくと天井から降りてくる。棚から空き缶を取って投げると、そちらへ跳ぶ", async ({ page }) => {
+test("カエリビトは近づくと襲ってくる。棚から空き缶を取って投げられる", async ({ page }) => {
   await open(page);
   await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = run("r3_nest", 8.5 * 32, 18 * 32); });
   await page.locator("#btn-start").click();
@@ -618,21 +618,50 @@ test("タナヌシは近づくと天井から降りてくる。棚から空き�
   expect([missing, sound.failed]).toEqual([[], 0]);
 });
 
-test("タナヌシとの戦いの途中で閉じても、床の抜けた下の階から続く。倒した後は箱が開けられる", async ({ page }) => {
+test("カエリビトとの戦いの途中で閉じても、床の抜けた下の階から続く。倒した後は箱が開けられる", async ({ page }) => {
   await open(page);
   await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = run("r3_nest", 41 * 32 + 16, 32 * 32); });
   await page.locator("#btn-start").click();
   await expect.poll(async () => (await state(page)).boss, { timeout: 15000 }).toBeLessThan(0.5);
   expect([(await state(page)).spot, (await state(page)).skills.includes("grapple")]).toEqual([null, false]);
-  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.bosses = ["BO-R3-A"]; d.run = run("r3_nest", 46 * 32 + 16, 32 * 32); });
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.bosses = ["BO-R3"]; d.run = run("r3_nest", 46 * 32 + 16, 32 * 32); });
   await page.locator("#btn-start").click();
   await expect.poll(async () => (await state(page)).spot).toBe("crate");
   expect((await state(page)).boss).toBe(null);
 });
 
-test("巣の箱でワイヤーを得て、折れた高架の向こうへ、フックを伝って渡れる", async ({ page }) => {
+test("カエリビトを倒した後に遺物を見つけ、持ち帰らずに拠点で報告すると、地図で封鎖になる", async ({ page }) => {
   await open(page);
-  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.bosses = ["BO-R3-A"]; d.run = run("r3_nest", 46 * 32 + 16, 32 * 32); });
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.bosses = ["BO-R3"]; d.world.visitedRooms = ["r1_start", "r3_rack2", "r3_nest"]; d.run = run("r3_nest", 30 * 32 + 16, 32 * 32); });
+  await page.locator("#btn-start").click();
+  await expect.poll(async () => (await state(page)).spot).toBe("relic");
+  await page.keyboard.press("KeyE");
+  await expect(page.locator("#relic")).toContainText("触るな");
+  await expect(page.locator("#btn-relic")).toBeInViewport({ ratio: 0.99 });
+  await page.locator("#btn-relic").click();
+  const after = await state(page);
+  expect([after.bag, after.quests.active.map((q: { id: string; progress: number }) => [q.id, q.progress])]).toEqual([[], [["qst_relic", 1]]]);
+  await page.keyboard.press("KeyE"); // 2度目は警告だけ
+  await expect(page.locator("#hud-toast")).toContainText("立入禁止");
+  await expect(page.locator("#relic")).toHaveCount(0);
+  await page.locator("#btn-map").click();
+  await expect(page.locator(".map-panel .legend")).toContainText("封鎖");
+  await expect(page.locator(".map .sealed").first()).toBeAttached();
+  // 拠点で報告する
+  await seed(page, (d) => { d.quests = after.quests; });
+  await page.locator("#btn-start").click();
+  const before = (await state(page)).credits;
+  await page.locator("#btn-quest").click();
+  await expect(page.locator("#quest-qst_relic")).toContainText("遺物の報告");
+  await page.locator("#btn-claim-qst_relic").click();
+  await expect(page.locator("#quest-note")).toContainText("封鎖");
+  const done = await state(page);
+  expect([done.credits - before, done.trust, done.quests.done]).toEqual([1800, 1, ["qst_relic"]]);
+});
+
+test("ねぐらの箱でワイヤーを得て、折れた高架の向こうへ、フックを伝って渡れる", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.bosses = ["BO-R3"]; d.run = run("r3_nest", 46 * 32 + 16, 32 * 32); });
   await page.locator("#btn-start").click();
   await expect.poll(async () => (await state(page)).spot).toBe("crate");
   await page.keyboard.press("KeyE");

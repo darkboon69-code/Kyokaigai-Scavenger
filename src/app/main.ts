@@ -42,6 +42,7 @@ import { ITEMS, loadIcons } from "../ui/icons";
 import { Hud } from "../ui/hud";
 import { HubScreen, loadHubArt } from "../ui/hub-screen";
 import { mapScreen } from "../ui/map-screen";
+import { relicScreen } from "../ui/relic-screen";
 import { noteScreen } from "../ui/note-screen";
 import { questName, questNotes, questRooms } from "../ui/quest-parts";
 import { Screens } from "../ui/screens";
@@ -334,6 +335,24 @@ function openNote(): void {
   noteScreen([id], 0, play, true);
 }
 
+/** 遺物を見つけた。記録と、拠点での報告だけが残る */
+function openRelic(): void {
+  const { relic } = map.room;
+  if (!relic) return;
+  if (world.notes.has(relic.id)) {
+    hud.toast(t("hud.relicKeep"), 2600);
+    return;
+  }
+  audio.play("relic.hum", { v: 0.8, echo: 0.6 });
+  world.notes.add(relic.id);
+  keepNote(save, relic.id);
+  questLog().discover(relic.id);
+  mode = "camp";
+  persist();
+  setPlaying(false);
+  relicScreen(atlasOf(map.room.id).region.id, play);
+}
+
 function drainEvents(): void {
   for (const id of world.slain.splice(0)) advance("foe", id);
   const { gunKey } = world.tune;
@@ -346,6 +365,11 @@ function drainEvents(): void {
     if (e.type === "camp") return openCamp();
     if (e.type === "crate") return openCrate();
     if (e.type === "note") return openNote();
+    if (e.type === "relic") {
+      openRelic();
+      if (mode !== "play") return;
+      continue;
+    }
     if (e.type === "exit") return enterRoom(e.item);
     if (e.type === "valve") { // 水門。同じエリアの、つながった水がまとめて変わる
       const { region } = atlasOf(map.room.id);
@@ -387,7 +411,7 @@ function drainEvents(): void {
         map.open(barrier.id);
         audio.play("gate", { v: 0.6, echo: 0.3, delay: 1.2 });
       }
-      hud.toast(t(barrier ? "hud.bossDown" : "hud.nestDown", { name: t((enemies as unknown as Record<string, EnemyDef>)[e.item]?.name as TextKey) }), 3200);
+      hud.toast(t(barrier ? "hud.bossDown" : "hud.returnerDown", { name: t((enemies as unknown as Record<string, EnemyDef>)[e.item]?.name as TextKey) }), 3200);
       persist();
       continue;
     }
@@ -539,7 +563,7 @@ function frame(now: number): void {
     hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: world.reserve, magazine: world.tune.magazine, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: killed + world.kills, boss: bossOf(), breath: map.room.gas && !world.skills.has("gas") ? world.breath / BREATH_SEC : null,
       guns: world.other && { now: gunLabel(world.tune.gunKey), next: gunLabel(world.other.tune.gunKey), ammo: world.other.ammo, rounds: world.ammo[world.other.tune.cal] ?? 0 }, hold: p.pickHold / world.tune.pickSec,
       bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near, holding: world.holding === null ? null : { item: world.holding, n: world.bag.filter((id) => id === world.holding).length }, quest: world.near ? questItem(world.near.item, 1) : "",
-      spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "camp" && !campBuilt() ? "hud.safe" : world.spot === "locked" && map.room.barrier?.rubble ? "hud.rubble" : world.spot === "locked" && map.room.barrier?.needs ? "hud.noPass" : world.spot === "locked" && map.room.barrier?.from === "boss" ? "hud.sealed" : world.spot === "valve" ? (map.high ? "hud.valveLow" : "hud.valveHigh") : `hud.${world.spot}`) } });
+      spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "relic" && world.notes.has(map.room.relic?.id ?? "") ? "map.sealed" : world.spot === "camp" && !campBuilt() ? "hud.safe" : world.spot === "locked" && map.room.barrier?.rubble ? "hud.rubble" : world.spot === "locked" && map.room.barrier?.needs ? "hud.noPass" : world.spot === "locked" && map.room.barrier?.from === "boss" ? "hud.sealed" : world.spot === "valve" ? (map.high ? "hud.valveLow" : "hud.valveHigh") : `hud.${world.spot}`) } });
     const { gateId } = map.room;
     if (world.spot === "gate" && gateId && !save.world.gates.includes(gateId)) {
       save.world.gates.push(gateId);

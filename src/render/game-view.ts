@@ -91,7 +91,7 @@ export class GameView {
   private readonly hero = new Container();
   private readonly fx = new FxView();
   private readonly water = new WaterView();
-  private readonly foes = new FoeView();
+  private readonly foes = new FoeView(this.fx.textures);
   readonly life = new LifeView(this.foes.textures);
   /** 背中の荷物。段階0は体から切り離した絵、1からは差し替えの絵 */
   private readonly bagBase = new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY });
@@ -168,7 +168,7 @@ export class GameView {
     if (tiles) {
       const { source } = Texture.from(tiles);
       for (const [name, [x, y, w, h]] of Object.entries(TILE_FRAMES)) this.stage.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
-      this.fx.pallet = this.stage.textures.get("r3.prop.0") ?? null;
+      this.fx.relic = this.stage.textures.get("relic.0") ?? null;
     }
     this.app.stage.addChild(this.stage.back, this.world, this.fade);
     const { legs, bag, torso, gun, fists } = this.melee;

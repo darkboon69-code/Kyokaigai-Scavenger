@@ -105,7 +105,7 @@ export class Soundscape {
       });
     }
     if (c.id === "shot") this.out.dip(0.55);
-    else if (c.id === "shot.wide" || c.id === "truck.crash") this.out.dip(0.75);
+    else if (c.id === "shot.wide" || c.id === "shot.pump" || c.id === "shot.heavy" || c.id === "truck.crash") this.out.dip(0.75);
     else if (c.id === "shot.auto") this.out.dip(0.4);
     else if (c.id === "drone.die" || c.id === "hurt") this.out.dip(0.35);
   }

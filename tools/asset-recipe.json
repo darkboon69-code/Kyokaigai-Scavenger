@@ -83,7 +83,7 @@
     "camp": { "sheet": "TL-CM-01", "key": "green", "cols": 4, "rows": 3, "cells": [[8, 135, 267, 0.62], [9, 150, 268, 0.74], [10, 144, 266, 0.42]] },
     "crate": { "sheet": "TL-CM-01", "key": "green", "cols": 4, "rows": 3, "scale": 0.4, "cells": [[4, 146, 267], [5, 151, 267]] }
   },
-  "icons": { "cell": 96, "cols": 8, "scale": 0.4, "sheets": ["IC-ITM-01", "IC-ITM-05", "IC-ITM-07", "IC-ITM-04", "IC-ITM-06", "IC-ITM-02", "IC-ITM-09", "UI-01"], "extra": [{ "sheet": "PL-A0-RLD", "cell": 7, "cols": 4, "rows": 2, "scale": 0.36, "turn": 25 }, { "sheet": "IC-AMM-SG", "cell": 0, "cols": 1, "rows": 1, "scale": 0.056 }, { "sheet": "IC-AMM-02", "cell": 0, "cols": 2, "rows": 2, "scale": 0.19 }] },
+  "icons": { "cell": 96, "cols": 8, "scale": 0.4, "sheets": ["IC-ITM-01", "IC-ITM-05", "IC-ITM-07", "IC-ITM-04", "IC-ITM-06", "IC-ITM-02", "IC-ITM-09", "UI-01"], "extra": [{ "sheet": "PL-A0-RLD", "cell": 7, "cols": 4, "rows": 2, "scale": 0.36, "turn": 25 }, { "sheet": "IC-AMM-SG", "cell": 0, "cols": 1, "rows": 1, "scale": 0.056 }, { "sheet": "IC-AMM-02", "cell": 0, "cols": 2, "rows": 2, "scale": 0.19 }, { "sheet": "IC-AMM-02", "cell": 1, "cols": 2, "rows": 2, "scale": 0.19 }] },
   "fx": {
     "muzzle": { "sheet": "FX-01", "cells": [0, 1], "at": [104, 194], "scale": 0.26, "solid": 170 },
     "blast": { "sheet": "FX-01", "cells": [2, 3], "at": [130, 194], "scale": 0.26, "solid": 170 },
@@ -193,6 +193,8 @@
     "W-HG-1": { "scale": 0.051, "grip": [235, 400], "muzzle": [1250, 248], "hold": "grip", "aim": [35.6, 1.4], "support": [20, 0.5], "sway": 1, "mag": [21, 2], "kick": 2.5, "flash": "muzzle" },
     "W-HG-2": { "scale": 0.058, "grip": [385, 425], "muzzle": [1107, 234], "hold": "grip", "aim": [35.6, 1.4], "support": [20, 0.5], "sway": 1, "mag": [-4, 12], "inside": true, "kick": 3.4, "flash": "muzzle" },
     "W-SG-1": { "scale": 0.065, "grip": [160, 425], "muzzle": [1238, 288], "aim": [18, 2], "low": [5, 21], "lowAngle": -26, "support": [31, -2.4], "sway": 0.6, "kick": 6, "flash": "blast" },
-    "W-AR-1": { "scale": 0.066, "grip": [400, 470], "muzzle": [1292, 328], "clip": [[574, 383], [684, 380], [800, 540], [730, 640], [600, 520]], "aim": [18, 2], "low": [10, 20], "lowAngle": -26, "support": [30.5, -6.3], "sway": 0.6, "kick": 2, "flash": "muzzle" }
+    "W-AR-1": { "scale": 0.066, "grip": [400, 470], "muzzle": [1292, 328], "clip": [[574, 383], [684, 380], [800, 540], [730, 640], [600, 520]], "aim": [18, 2], "low": [10, 20], "lowAngle": -26, "support": [30.5, -6.3], "sway": 0.6, "kick": 2, "flash": "muzzle" },
+    "W-SG-2": {"scale": 0.064, "grip": [357, 425], "muzzle": [1284, 310], "aim": [18, 2], "low": [8, 21], "lowAngle": -26, "support": [32, -3], "sway": 0.6, "kick": 6, "flash": "blast", "cycle": "pump"},
+    "W-SR-1": {"scale": 0.072, "grip": [332, 468], "muzzle": [1288, 361], "aim": [18, 2], "low": [8, 21], "lowAngle": -26, "support": [31, -4.5], "sway": 0.5, "kick": 7, "flash": "muzzle", "cycle": "bolt"}
   }
 }

@@ -513,7 +513,7 @@ const atlas = pack(frames, 2048);
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/player.webp");
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).png().toFile("out/atlas.png").catch(() => {});
 const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) => [id, {
-  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), hold: w.hold, aim: w.aim, low: w.low, lowAngle: w.lowAngle, support: w.support, sway: w.sway, mag: w.mag, inside: w.inside, split: w.clip ? true : undefined, kick: w.kick, flash: w.flash,
+  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), hold: w.hold, aim: w.aim, low: w.low, lowAngle: w.lowAngle, support: w.support, sway: w.sway, mag: w.mag, inside: w.inside, split: w.clip ? true : undefined, kick: w.kick, cycle: w.cycle, flash: w.flash,
 }]));
 const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [id, {
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),
@@ -660,7 +660,7 @@ await sharp(tileAtlas.buf, { raw: { width: tileAtlas.width, height: tileAtlas.he
 await writeFile("assets/tiles.json", JSON.stringify({ density: D, frames: tileAtlas.frames }) + "\n");
 
 // 拠点：部屋の絵、4段階の設備、姉御の表情
-await sharp(`${RAW}/HB-ROOM-1.jpg`).webp({ quality: 82, effort: 6 }).toFile("assets/HB-ROOM-1.webp");
+for (const n of [1, 2]) await sharp(`${RAW}/HB-ROOM-${n}.jpg`).webp({ quality: 82, effort: 6 }).toFile(`assets/HB-ROOM-${n}.webp`);
 await sharp(`${RAW}/HB-OUT.jpg`).webp({ quality: 76, effort: 6 }).toFile("assets/HB-OUT.webp");
 const hub = [];
 for (const id of [...recipe.hub.facilities, ...recipe.hub.people]) {

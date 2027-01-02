@@ -46,9 +46,9 @@ const GUEST = { x: 1020, y: 262 };
 /** どの画面でも必ず見せる横幅 */
 const KEEP_W = 1300;
 
-let room: ImageBitmap | null = null;
+let rooms: (ImageBitmap | null)[] = [];
 export async function loadHubArt(): Promise<void> {
-  [room] = await Promise.all([loadBitmap("HB-ROOM-1.webp"), loadSheet(), loadFonts()]);
+  [rooms] = await Promise.all([Promise.all(["HB-ROOM-1.webp", "HB-ROOM-2.webp"].map(loadBitmap)), loadSheet(), loadFonts()]);
 }
 
 /** できることがある札に、赤い「!」を書き足す */
@@ -89,6 +89,11 @@ export class HubScreen {
 
   constructor(private readonly hub: Hub, private readonly base: PlayerTuning, private readonly act: HubActions, private lapsed: string[] = []) {}
 
+  /** 今の段階の部屋の絵 */
+  private get room(): ImageBitmap | null {
+    return rooms[this.hub.roomStage - 1] ?? null;
+  }
+
   private open(panel: Panel): void {
     this.panel = panel;
     this.picked = null;
@@ -115,7 +120,7 @@ export class HubScreen {
     const left = (W - ROOM.w * scale) / 2, top = Math.min(0, H - ROOM.h * scale) + Math.max(0, H - ROOM.h * scale) / 2;
     this.canvas.width = Math.round(W * dpr);
     this.canvas.height = Math.round(H * dpr);
-    const g = this.canvas.getContext("2d");
+    const g = this.canvas.getContext("2d"), { room } = this;
     if (g) {
       g.setTransform(dpr * scale, 0, 0, dpr * scale, left * dpr, top * dpr);
       if (room) g.drawImage(room, 0, 0, ROOM.w, ROOM.h);
@@ -126,7 +131,7 @@ export class HubScreen {
         if (!f || !sheet) continue;
         const k = p.scale / atlas.scale, y = p.y - (stage === 0 ? p.lift ?? 0 : 0);
         g.drawImage(sheet, f[0], f[1], f[2], f[3], p.x - f[4] * k, y - f[5] * k, f[2] * k, f[3] * k);
-        if (id !== "fac_stove" || !room) continue;
+        if (id !== "fac_stove" || !room || this.hub.roomStage > 1) continue; // 雨漏りが直れば、バケツもない
         g.save();
         g.beginPath();
         for (const [bx, by] of BUCKET) g.lineTo(bx, by);
@@ -145,6 +150,7 @@ export class HubScreen {
 
   /** 飾ってある生活小物。壁の物は設備の奥、床の物は設備の手前に描く */
   private goods(g: CanvasRenderingContext2D, on: string): void {
+    const { room } = this;
     const list = GOODS.list.map((good, i) => ({ ...good, f: FRAMES[`${GOODS.sheet}.${i}`] })).filter((good) => good.on === on && this.hub.shown(good.id)).sort((a, b) => a.y - b.y);
     if (on === "wall") for (const s of GOODS.shelves) if (room && s.holds.some((id) => this.hub.shown(id))) {
       const k = s.w / SHELF.w;
@@ -359,9 +365,18 @@ export class HubScreen {
   }
 
   /** 生活小物。強さは変わらない。買うと部屋に飾られ、あとからしまえる */
+  /** 部屋の手入れ。設備や小物でなく、部屋そのものが良くなる */
+  private repair(): HTMLElement | null {
+    const { hub } = this, { nextRoom: next, roomStage: stage } = hub;
+    if (!next) return stage > 1 ? el("div", { class: "line", id: "room-now" }, el("div", { class: "grow" }, el("b", {}, t(`repair.${stage}` as TextKey)), el("div", { class: "dim" }, t(`repair.${stage}.done` as TextKey))), el("span", { class: "now" }, t("repair.ok"))) : null;
+    return el("div", { class: "line", id: "room-next" }, el("div", { class: "grow" }, el("b", {}, t(`repair.${stage + 1}` as TextKey)),
+      el("div", { class: "dim" }, t("repair.effect", { hp: next.hp, stamina: next.stamina })),
+      costLine(hub, next.cost, t("repair.go"), "btn-repair", () => { if (hub.improveRoom()) this.bought(t(`repair.${hub.roomStage}` as TextKey)); }, null)));
+  }
+
   private goodsList(): HTMLElement {
     const { hub } = this;
-    return el("div", { class: "hub-scroll wide" }, el("p", { class: "dim" }, t("goods.look")), ...GOODS.list.map(({ id, price }, i) => {
+    return el("div", { class: "hub-scroll wide" }, this.repair(), el("p", { class: "dim" }, t("goods.look")), ...GOODS.list.map(({ id, price }, i) => {
       const owned = hub.save.goods.includes(id), name = t(`goods.${id}` as TextKey);
       const act = button(owned ? t(hub.shown(id) ? "goods.away" : "goods.put") : `${price}C`, () => {
         if (owned) { hub.toggleGood(id); this.commit(); } else if (hub.buyGood(id, price)) this.bought(name);
@@ -409,15 +424,15 @@ export class HubScreen {
     const pouch = next ? button(`${next.price}C`, () => { if (hub.buyPouch()) this.bought(t(`pouch.${equipment.pouch}` as TextKey)); }, "buy-pouch", "main") : el("span", { class: "now" }, t("gear.max"));
     if (next) (pouch as HTMLButtonElement).disabled = credits < next.price;
     const bag = hub.eco.bags[equipment.bag], shown = Math.min(hub.eco.bags.length, equipment.bag + 1), size = (n: number): number => hub.bagSize(this.base.bagSize, n);
-    const bagBuy = bag ? button(`${bag.price}C`, () => { if (hub.buyBag()) this.bought(t(`bagpack.${equipment.bag}` as TextKey)); }, "buy-bag", "main") : el("span", { class: "now" }, t("gear.max"));
-    if (bag) (bagBuy as HTMLButtonElement).disabled = credits < bag.price;
+    const bagBuy = bag ? button(`${hub.bagPrice}C`, () => { if (hub.buyBag()) this.bought(t(`bagpack.${equipment.bag}` as TextKey)); }, "buy-bag", "main") : el("span", { class: "now" }, t("gear.max"));
+    if (bag) (bagBuy as HTMLButtonElement).disabled = credits < (hub.bagPrice ?? 0);
     const slot = hub.slotPrice;
     const slotBuy = slot === null ? el("span", { class: "now" }, t("gear.max")) : button(`${slot}C`, () => { if (hub.buySlot()) this.bought(t("slot.name")); }, "buy-slot", "main");
     if (slot !== null) (slotBuy as HTMLButtonElement).disabled = credits < slot;
     return el("div", { class: "hub-scroll wide" },
       el("div", { class: "line" }, picture(`BAG.${shown}`, "arms bagpack"), el("div", { class: "grow" },
         el("b", { id: "bagpack-name" }, t(`bagpack.${shown}` as TextKey)),
-        el("div", { class: "dim" }, bag ? t("bagpack.effect", { a: size(equipment.bag), b: size(shown), n: shown, max: hub.eco.bags.length }) : t("bagpack.have", { n: size(equipment.bag) }))), bagBuy),
+        el("div", { class: "dim" }, bag ? t("bagpack.effect", { a: size(equipment.bag), b: size(shown), n: shown, max: hub.eco.bags.length }) : t("bagpack.have", { n: size(equipment.bag) })), !!bag && hub.bagPrice !== bag.price && el("div", { class: "msg0" }, t("bagpack.half", { price: bag.price }))), bagBuy),
       el("div", { class: "line" }, el("div", { class: "grow" },
         el("b", {}, t(`pouch.${Math.min(3, equipment.pouch + (next ? 1 : 0))}` as TextKey)),
         el("div", { class: "dim" }, next ? hub.cals().map((cal) => t("pouch.effect", { name: ammoName(cal), a: hub.ammoMax(cal), b: hub.ammoMax(cal, equipment.pouch + 1) })).join("・") : ammoAll(hub))), pouch),

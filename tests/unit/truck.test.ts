@@ -80,7 +80,7 @@ describe("回収車", () => {
     expect(hit(false)).toBe(6);
     expect(hit(true)).toBeCloseTo(19.2);
   });
-  it.each(["wpn_hg_1", "wpn_sg_1", "wpn_ar_1"] as const)("%sでエンジンに狙いが付いたら、どこに立っていても、弾はエンジンまで届いて当たる", (gun) => {
+  it.each(["wpn_hg_1", "wpn_sg_1", "wpn_ar_1", "wpn_sg_2", "wpn_sr_1"] as const)("%sでエンジンに狙いが付いたら、どこに立っていても、弾はエンジンまで届いて当たる", (gun) => {
     for (const facing of [1, -1] as const) for (const [y, list] of [[12, [-250, -200, -150, -80, 0, 60, 110, 150]], [6, [-250, -200, -150, -80]]] as const) for (const d of list) {
       const w = safe(make({}, guns[gun].tune as Partial<PlayerTuning>)), e = truck(w), p = w.player;
       e.facing = facing;

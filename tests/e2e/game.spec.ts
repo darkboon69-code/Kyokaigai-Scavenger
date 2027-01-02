@@ -971,6 +971,40 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     expect(now.sound.played["shot.auto"]).toBeGreaterThan(0);
   });
 
+  test(`エリア3の装備：望遠猟銃を組み立てて遠くを撃ち、部屋の雨漏りを直し、リュックが半額になる（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.visitedRooms = ["r1_start", "r2_inlet", "r3_ramp"]; d.credits = 100; d.equipment.bag = 4; d.run = run("r3_rack2", 22 * 32 + 16, 14 * 32)!; });
+    await start(page);
+    await expect.poll(async () => (await state(page)).spot).toBe("crate");
+    await page.keyboard.down("e");
+    await expect.poll(async () => (await state(page)).blueprints, { timeout: 8000 }).toEqual(["key_bagpart"]);
+    await page.keyboard.up("e");
+    await seed(page, (d) => {
+      d.world.visitedRooms = ["r1_start", "r2_inlet", "r3_ramp"]; d.blueprints = ["key_bp_sr", "key_bagpart"]; d.credits = 9100; d.equipment.bag = 3;
+      d.storage.stacks = { itm_frame: 2, itm_scanner: 1, itm_bearing: 1, itm_servo: 2, itm_liftcell: 2, itm_cable: 3 };
+    });
+    await page.locator("#btn-start").click();
+    await page.locator("#btn-shop").click();
+    await page.locator("#tab-gear").click();
+    await expect(page.locator("#buy-bag")).toHaveText("1300C");
+    await page.locator("#buy-bag").click();
+    await page.locator("#tab-room").click();
+    await page.locator("#btn-repair").click();
+    await expect(page.locator("#room-now")).toContainText("済み");
+    await page.locator("#btn-back").click();
+    await page.locator("#hub-fac_bench").click();
+    await page.locator("#btn-build-wpn_sr_1").click();
+    await expect(page.locator("#hub-credits")).toHaveText("0C");
+    await expect(page.locator("#btn-craft-ammo-sr")).toHaveCount(1);
+    await page.locator("#btn-back").click();
+    await depart(page);
+    await page.keyboard.press("j");
+    await expect.poll(async () => (await state(page)).shots).toBe(1);
+    const now = await state(page);
+    expect([now.gunArt, now.ammo, now.hpMax, now.missing]).toEqual(["W-SR-1", 3, 110, []]);
+    expect(now.sound.played["shot.heavy"]).toBe(1);
+  });
+
   test(`闇ブローカーが来た日に、未鑑定品を高く売り、裏の依頼を受ける（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const edit = (d: SaveData): void => { d.day = 3; d.world.visitedRooms = ["r1_start", "r2_inlet"]; d.storage.stacks = { art_unknown_0: 2, itm_can: 1 }; d.credits = 100; };

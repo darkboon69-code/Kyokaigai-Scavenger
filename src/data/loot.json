@@ -155,6 +155,8 @@
    "bio_birdmeat": 1
   },
   "r3": {
+   "amm_rifle": 2,
+   "amm_sniper": 3,
    "itm_servo": 11,
    "itm_bearing": 10,
    "itm_frame": 12,

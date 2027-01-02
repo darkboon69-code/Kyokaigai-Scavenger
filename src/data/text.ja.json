@@ -809,5 +809,22 @@
   "quest.brk_parcel": "宛名のある荷",
   "quest.brk_parcel.note": "「封のまま、二つ。受け取るはずだった方が、お待ちです。」",
   "quest.brk_sorter": "静かな倉庫",
-  "quest.brk_sorter.note": "「夜のうちに、荷を動かします。見ている機械は、少ないほうがよろしい。」"
+  "quest.brk_sorter.note": "「夜のうちに、荷を動かします。見ている機械は、少ないほうがよろしい。」",
+  "item.amm_sniper": "狙撃弾（2発）",
+  "ammo.sr": "狙撃弾",
+  "item.key_bp_sr": "設計図：狙撃銃",
+  "skill.key_bp_sr": "望遠レンズを載せた猟銃の設計図。拠点の作業台で、素材を使って組み立てられる。倒れても失わない",
+  "item.key_bagpart": "背負子の部品",
+  "skill.key_bagpart": "荷運びが使っていた丈夫な枠。4段階目と5段階目のリュックが半額になる。もう買ってある分は、差額が戻る",
+  "gun.wpn_sr_1": "望遠猟銃",
+  "gun.wpn_sr_1.note": "とても遠くまで届き、2体を貫く。止まると前が広く見える",
+  "gun.wpn_sg_2": "検問散弾銃",
+  "gun.wpn_sg_2.note": "威力は2倍。少し遠くまで届く",
+  "hud.refund": "リュックの差額 {n}C が戻った",
+  "bagpack.half": "背負子の部品で半額（元は{price}C）",
+  "repair.2": "雨漏りを直し、壁に断熱材を張る",
+  "repair.2.done": "よく眠れる。最大HP +10・スタミナ +10",
+  "repair.effect": "よく眠れるようになる。最大HP +{hp}・スタミナ +{stamina}",
+  "repair.go": "手入れする",
+  "repair.ok": "済み"
 }

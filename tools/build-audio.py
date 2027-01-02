@@ -369,6 +369,12 @@ add("lure.throw", swish(0.3, 300, 1700))
 add("lure.hit", *[mix((src(I + f"impactTin_medium_00{i}", rate=1.15), 0.9), (src(I + f"impactGlass_light_00{i}", rate=0.9), 0.3, 0.02), (src(F + "casing-3", 0.35, 0.4, 0.8), 0.25, 0.08)) for i in (0, 2, 3)])
 
 
+# ---- 望遠猟銃：大きな一発。山に返ってくる余韻を長く残す。撃った後に槓桿を引く音
+heavy = lambda n, at, d: fade(mix((drive(src(G + n, at - 0.002, d, 0.84), 3.6), 1), (band(src(G + n, at - 0.002, 0.16, 1.2), 1800), 0.5), (thump(92, 28, 0.3), 0.8), (src(G + n, at, d, 0.6), 0.22, 0.11)), 0.0003, d * 0.7)
+add("shot.heavy", heavy("gunshot-1", 2.06, 1.3), heavy("gunshot-1", 3.435, 1.25), heavy("gunshot-1", 0.002, 1.3))
+add("bolt", mix((src(G + "lever-2", 0, 0.3, 1.1), 0.9), (src(G + "reload-4", 0, 0.5, 1.12), 0.9, 0.16), (src(P + "metalClick", 0.13, 0.12, 0.9), 0.6, 0.38)))
+
+
 def encode(item):
     name, x = item
     x = np.atleast_2d(x)

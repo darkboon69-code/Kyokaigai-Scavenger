@@ -35,6 +35,10 @@ export interface Economy {
   /** 弾帯。上の段階を買うと、前の物と入れ替わる */
   pouches: { price: number; add: Rounds }[];
   bags: { price: number; add: number }[];
+  /** 持っていると、from 段階目からのリュックが rate 倍の値段になる部品 */
+  bagPart: { item: string; from: number; rate: number };
+  /** 部屋の手入れ。2段階目から順に。area のエリアへ行くと頼める */
+  rooms: { area: string; hp: number; stamina: number; cost: Cost }[];
   /** 簡易倉庫に入る数 */
   /** sendRate は、保管箱の品を本拠地へ送る代金の、売値に対する割合 */
   camp: { slots: number; sendRate: number };
@@ -131,12 +135,13 @@ export class Hub {
     if (!this.items[id]?.area) return reached(save, "r2") ? sum(this.sewing()) : 0;
     const steps = Object.values(save.gear).filter((g) => guns[g.def]).map((g) => (eco.weapon.next[1] ?? []).slice((guns[g.def]?.stage ?? 1) === 2 ? g.level : 0));
     const builds = Object.keys(guns).filter((g) => !this.hasGun(g)).flatMap((g) => guns[g]?.build ?? []);
-    return Math.max(0, ...steps.map(sum)) + sum(builds) + sum(this.sewing()) + (eco.later[id] ?? 0);
+    const grow = Object.values(guns).flatMap((g) => (g.evolve && !this.hasGun(g.evolve.to) ? [g.evolve.cost] : [])), rooms = eco.rooms.slice(this.roomStage - 1).map((r) => r.cost);
+    return Math.max(0, ...steps.map(sum)) + sum(builds) + sum(grow) + sum(rooms) + sum(this.sewing()) + (eco.later[id] ?? 0);
   }
 
   /** 次の設備と武器の強化と、受けている依頼に使う数 */
   needed(id: string): number {
-    const costs = [...this.worn().map((a) => this.enhanceCost(a)), ...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost(), this.armorCost(), ...this.plans().map((g) => this.guns[g]?.build ?? null)];
+    const costs = [...this.worn().map((a) => this.enhanceCost(a)), ...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost(), this.armorCost(), this.nextRoom?.cost ?? null, ...this.plans().map((g) => this.guns[g]?.build ?? null)];
     return Math.max(this.ahead(id), costs.reduce((n, c) => n + (c?.items[id] ?? 0), 0)) + this.quests.needed(id);
   }
 
@@ -272,10 +277,57 @@ export class Hub {
     return true;
   }
 
+  /** 次のリュックの値段。部品があれば安い。もう上がなければ null */
+  get bagPrice(): number | null {
+    const level = this.save.equipment.bag + 1;
+    return level > this.eco.bags.length ? null : this.bagCost(level, this.save.blueprints.includes(this.eco.bagPart.item));
+  }
+
+  private bagCost(level: number, part: boolean): number {
+    const { from, rate } = this.eco.bagPart;
+    return Math.round((this.eco.bags[level - 1]?.price ?? 0) * (part && level >= from ? rate : 1));
+  }
+
+  /** 背負子の部品を見つけた。もう買ってある分は、差額を返す。返した額を返す */
+  foundBagPart(): number {
+    const { blueprints, equipment } = this.save, { item } = this.eco.bagPart;
+    if (blueprints.includes(item)) return 0;
+    blueprints.push(item);
+    const back = this.eco.bags.slice(0, equipment.bag).reduce((n, _, i) => n + this.bagCost(i + 1, false) - this.bagCost(i + 1, true), 0);
+    this.save.credits += back;
+    return back;
+  }
+
+  // ---- 部屋の手入れ ----
+
+  /** 部屋の段階。1が、雨漏りする最初の部屋 */
+  get roomStage(): number {
+    return 1 + Math.max(0, Math.min(this.eco.rooms.length, Number(this.save.world.flags.room ?? 0)));
+  }
+
+  /** 次の手入れ。まだ頼めないか、もう終わっていれば null */
+  get nextRoom(): Economy["rooms"][number] | null {
+    const next = this.eco.rooms[this.roomStage - 1];
+    return next && reached(this.save, next.area) ? next : null;
+  }
+
+  improveRoom(): boolean {
+    const next = this.nextRoom;
+    if (!next || !this.affordable(next.cost)) return false;
+    this.spend(next.cost);
+    this.save.world.flags.room = this.roomStage;
+    return true;
+  }
+
+  /** 部屋の手入れで増えた、体の強さ */
+  private homely(key: "hp" | "stamina"): number {
+    return this.eco.rooms.slice(0, this.roomStage - 1).reduce((n, r) => n + r[key], 0);
+  }
+
   buyBag(): boolean {
-    const next = this.eco.bags[this.save.equipment.bag];
-    if (!next || this.save.credits < next.price) return false;
-    this.save.credits -= next.price;
+    const price = this.bagPrice;
+    if (price === null || this.save.credits < price) return false;
+    this.save.credits -= price;
     this.save.equipment.bag++;
     return true;
   }
@@ -758,13 +810,13 @@ export class Hub {
     const base = applyAccessories(applyAffixes({ ...raw, defense: raw.defense + this.armorDefense(), suitArt: this.armor.def.art, dodgeCost: this.armor.def.dodgeCost ?? raw.dodgeCost, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * best }, this.affixes(key)), this.eco.accessories, this.worn());
     const meal = this.eco.recipes.find((r) => r.id === state?.meal)?.boost ?? {}, strong = 1 + (meal.power ?? 0);
     const wash = state?.dark ?? save.arrears.power ? 0 : this.effect("fac_shower");
-    const hp = base.hpMax + this.effect("fac_bed") + (meal.hp ?? 0);
+    const hp = base.hpMax + this.effect("fac_bed") + this.homely("hp") + (meal.hp ?? 0);
     return {
       ...base,
       power: base.power * strong,
       basePower: (base.basePower ?? base.power) * strong,
       hpMax: Math.round(hp * (state?.hungry ? 1 - penalty.hungryHp : 1)),
-      staminaMax: Math.round((base.staminaMax + wash + (meal.stamina ?? 0)) * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
+      staminaMax: Math.round((base.staminaMax + wash + this.homely("stamina") + (meal.stamina ?? 0)) * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
       wade: meal.wade ?? false,
       resist: meal.resist ?? 0,
       bagSize: this.bagSize(base.bagSize),

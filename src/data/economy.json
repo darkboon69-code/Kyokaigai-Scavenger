@@ -8,12 +8,15 @@
   "ammo": {
     "hg": { "item": "amm_rounds", "pack": 10, "price": 20, "yield": 20, "items": { "itm_can": 1, "itm_lighter": 1 } },
     "sg": { "item": "amm_shells", "pack": 5, "price": 30, "yield": 8, "items": { "itm_can": 1, "itm_screws": 1 } },
-    "ar": { "item": "amm_rifle", "pack": 20, "price": 30, "yield": 20, "items": { "itm_can": 2, "itm_screws": 1 } }
+    "ar": { "item": "amm_rifle", "pack": 20, "price": 30, "yield": 20, "items": { "itm_can": 2, "itm_screws": 1 } },
+    "sr": { "item": "amm_sniper", "pack": 5, "price": 60, "yield": 5, "items": { "itm_can": 2, "itm_copper": 1 } }
   },
-  "pouches": [{ "price": 250, "add": { "hg": 25, "sg": 8, "ar": 30 } }, { "price": 700, "add": { "hg": 50, "sg": 15, "ar": 60 } }, { "price": 1500, "add": { "hg": 100, "sg": 30, "ar": 120 } }],
+  "pouches": [{ "price": 250, "add": { "hg": 25, "sg": 8, "ar": 30, "sr": 5 } }, { "price": 700, "add": { "hg": 50, "sg": 15, "ar": 60, "sr": 10 } }, { "price": 1500, "add": { "hg": 100, "sg": 30, "ar": 120, "sr": 20 } }],
   "bags": [{ "price": 300, "add": 4 }, { "price": 700, "add": 8 }, { "price": 1400, "add": 12 }, { "price": 2600, "add": 16 }, { "price": 4500, "add": 20 }],
+  "bagPart": { "item": "key_bagpart", "from": 4, "rate": 0.5 },
   "camp": { "slots": 8, "sendRate": 0.2 },
-  "later": { "itm_filter": 1, "itm_bearing": 3, "itm_frame": 4, "itm_scanner": 1, "itm_strap": 2, "itm_cable": 2, "itm_servo": 1, "itm_liftcell": 1 },
+  "later": { "itm_filter": 1, "itm_frame": 2 },
+  "rooms": [{ "area": "r3", "hp": 10, "stamina": 10, "cost": { "credits": 4800, "items": { "itm_servo": 2, "itm_liftcell": 2, "itm_cable": 3 } } }],
   "broker": { "rate": 1.5, "items": ["bio_hide", "bio_lamp", "bio_silk", "bio_spine"] },
   "stock": { "use_canfood": "food", "use_water": "water", "bio_water": "water" },
   "facilities": {

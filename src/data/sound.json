@@ -23,6 +23,8 @@
     "slide": [{"s": "slide", "v": 0.6, "e": 0.2}],
     "shot": [{"s": "shot", "v": 0.95, "e": 0.5}, {"s": "casing", "v": 0.17, "d": 0.42, "e": 0.12}],
     "shot.wide": [{"s": "shot.wide", "v": 1, "e": 0.65}],
+    "shot.pump": [{"s": "shot.wide", "v": 1, "e": 0.65}, {"s": "shell.pump", "v": 0.5, "d": 0.3, "e": 0.12}, {"s": "casing", "v": 0.14, "d": 0.62, "e": 0.12}],
+    "shot.heavy": [{"s": "shot.heavy", "v": 1, "e": 0.85}, {"s": "bolt", "v": 0.55, "d": 0.45, "e": 0.12}, {"s": "casing", "v": 0.17, "d": 0.8, "e": 0.15}],
     "shot.auto": [{"s": "shot.auto", "v": 0.8, "e": 0.4}, {"s": "casing", "v": 0.13, "d": 0.4, "p": 0.5, "e": 0.12}],
     "shell.in": [{"s": "shell.in", "v": 0.5, "e": 0.06}],
     "shell.pump": [{"s": "shell.pump", "v": 0.65, "e": 0.12}, {"s": "casing", "v": 0.14, "d": 0.3, "e": 0.12}],

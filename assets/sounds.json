@@ -222,5 +222,9 @@
   "lure.throw.0": {"at": 3559260, "size": 3441, "sec": 0.3},
   "lure.hit.0": {"at": 3562701, "size": 6315, "sec": 0.58},
   "lure.hit.1": {"at": 3569016, "size": 6315, "sec": 0.58},
-  "lure.hit.2": {"at": 3575331, "size": 6315, "sec": 0.58}
+  "lure.hit.2": {"at": 3575331, "size": 6315, "sec": 0.58},
+  "shot.heavy.0": {"at": 3581646, "size": 23294, "sec": 2.277},
+  "shot.heavy.1": {"at": 3604940, "size": 22249, "sec": 2.193},
+  "shot.heavy.2": {"at": 3627189, "size": 23294, "sec": 2.277},
+  "bolt.0": {"at": 3650483, "size": 5792, "sec": 0.546}
 }

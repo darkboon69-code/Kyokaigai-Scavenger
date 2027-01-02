@@ -38,6 +38,8 @@ export interface PlayerTuning {
   gunArt?: string; gunKey?: string;
   /** 1回の発射で出る弾の数、広がる角度の幅（度） */
   pellets?: number; spread?: number;
+  /** 遠くを狙う銃。構えている間、前を広く見せる */
+  scope?: boolean;
   /** 撃ち続けると散る銃：1発ごとに増えるぶれ、その上限（度）、撃つのをやめたときに1秒で収まる角度 */
   bloom?: { per: number; max: number; calm: number };
   /** 銃口から staggerRange までの間に当たった1粒がためるよろめき（1でよろめく） */

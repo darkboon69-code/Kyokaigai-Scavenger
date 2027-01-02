@@ -70,7 +70,7 @@ export function applyAffixes(k: PlayerTuning, list: Affix[]): PlayerTuning {
     bulletRange: k.bulletRange * (1 + v("afx_speed")),
     hpMax: k.hpMax + v("afx_hp"),
     dodgeCost: k.dodgeCost * (1 - v("afx_dodge")),
-    pierce: v("afx_pierce"),
+    pierce: (k.pierce ?? 0) + v("afx_pierce"),
     burn: v("afx_burn"),
     dropRate: v("afx_drop"),
   };

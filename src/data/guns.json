@@ -13,12 +13,24 @@
     "art": "W-SG-1",
     "blueprint": "key_bp_sg",
     "build": { "credits": 400, "items": { "itm_faucet": 2, "itm_screws": 2, "itm_cord": 1 } },
-    "tune": { "power": 6, "pellets": 8, "spread": 16, "stagger": 0.2, "staggerRange": 110, "cal": "sg", "fireRate": 1.1, "magazine": 5, "reloadSec": 2.0, "bulletRange": 160, "muzzleReach": 105, "muzzleRise": 6, "reloadStyle": "shell", "report": "shot.wide" }
+    "tune": { "power": 6, "pellets": 8, "spread": 16, "stagger": 0.2, "staggerRange": 110, "cal": "sg", "fireRate": 1.1, "magazine": 5, "reloadSec": 2.0, "bulletRange": 160, "muzzleReach": 105, "muzzleRise": 6, "reloadStyle": "shell", "report": "shot.wide" },
+    "evolve": { "to": "wpn_sg_2", "cost": { "credits": 3200, "items": { "itm_bearing": 2, "itm_strap": 2, "itm_cable": 1 } } }
+  },
+  "wpn_sg_2": {
+    "art": "W-SG-2",
+    "stage": 2,
+    "tune": { "power": 12, "pellets": 8, "spread": 14, "stagger": 0.2, "staggerRange": 130, "cal": "sg", "fireRate": 1.2, "magazine": 6, "reloadSec": 2.0, "bulletRange": 190, "muzzleReach": 77, "muzzleRise": 5, "reloadStyle": "shell", "report": "shot.pump" }
   },
   "wpn_ar_1": {
     "art": "W-AR-1",
     "blueprint": "key_bp_ar",
     "build": { "credits": 1400, "items": { "itm_pump": 1, "itm_hose": 2, "itm_rotor": 1 } },
     "tune": { "power": 12, "pellets": 1, "spread": 0, "stagger": 0, "staggerRange": 0, "bloom": { "per": 0.7, "max": 6, "calm": 24 }, "cal": "ar", "fireRate": 9, "magazine": 30, "reloadSec": 1.8, "bulletRange": 380, "muzzleReach": 77, "muzzleRise": 7, "reloadStyle": "mag", "report": "shot.auto" }
+  },
+  "wpn_sr_1": {
+    "art": "W-SR-1",
+    "blueprint": "key_bp_sr",
+    "build": { "credits": 3000, "items": { "itm_frame": 2, "itm_scanner": 1, "itm_bearing": 1 } },
+    "tune": { "power": 80, "pellets": 1, "spread": 0, "stagger": 0, "staggerRange": 0, "scope": true, "pierce": 2, "weakRate": 1.9, "cal": "sr", "fireRate": 0.8, "magazine": 4, "reloadSec": 2.4, "bulletSpeed": 1500, "bulletRange": 600, "muzzleReach": 87, "muzzleRise": 6, "reloadStyle": "shell", "report": "shot.heavy" }
   }
 }

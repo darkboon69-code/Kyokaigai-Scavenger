@@ -66,7 +66,7 @@ function gridGeometry(): MeshGeometry {
 const SUIT = "PL-A0";
 const PISTOL = "W-HG-1";
 /** 銃の絵の設定。hold が grip なら、狙うときは両手で握りを包み、下ろすと片手で持つ。なければ奥の手で銃の前側をつかむ。aim と low は構えたときと下ろしたときの肩から見た握りの位置、support は握りから見た奥の手の位置、sway は走りの揺れの大きさ、kick は反動で下がる長さ、mag は弾倉の位置（なければ弾倉を描かない）、inside なら弾倉は握りの中で、抜いたときだけ見える。split なら、弾倉を外した絵（.open）と弾倉だけの絵（.mag）がある */
-interface Weapon { muzzle: Point; hold?: string; aim: Point; low?: Point; lowAngle?: number; support: Point; sway: number; mag?: Point; inside?: boolean; split?: boolean; kick: number; flash: string }
+interface Weapon { muzzle: Point; hold?: string; aim: Point; low?: Point; lowAngle?: number; support: Point; sway: number; mag?: Point; inside?: boolean; split?: boolean; kick: number; /** 1発ごとの手動の動き */ cycle?: string; flash: string }
 /** 下ろした銃の位置と角度、手前の腕の絵と回す角度、奥の腕 */
 interface Lowered { grip: Point; angle: number; art: string; deg: number; far: ArmPose }
 const WEAPONS = atlas.weapons as unknown as Record<string, Weapon>;
@@ -266,7 +266,7 @@ export class GameView {
     const maxY = Math.max(0, world.map.height - VIEW_H);
     // ボスと戦っている間は、向きではなくボスのいる側を広く見せる。左は、主人公が操作ボタンに隠れない所まで
     const boss = world.enemies.find((e) => e.def.boss && e.state !== "idle");
-    const ahead = boss ? Math.max(-110, Math.min(190, (boss.x - px) * 0.5)) : world.player.facing * 130;
+    const ahead = boss ? Math.max(-110, Math.min(190, (boss.x - px) * 0.5)) : world.player.facing * this.ahead(world);
     const tx = Math.max(minX, Math.min(maxX, px + ahead - this.width / 2));
     const ty = Math.max(this.stage.top, Math.min(maxY, py - 235));
     if (Number.isNaN(this.camX)) {
@@ -332,6 +332,11 @@ export class GameView {
     buffer.update();
   }
 
+  /** 前をどれだけ広く見せるか。遠くを狙う銃を手にして、止まっているか構えている間は、画面の端まで前へ寄せる */
+  private ahead({ player: p, tune }: World): number {
+    return tune.scope && p.mode === "gun" && (p.readyTime > 0 || Math.abs(p.vx) < 20) ? Math.max(130, this.width / 2 - 150) : 130;
+  }
+
   /** 服を替える。初めて着る服は、ここで絵を仕立てる。前の服の絵は捨てて、メモリを空ける */
   private dress(suit: string): void {
     if (suit === this.suit) return;
@@ -389,7 +394,8 @@ export class GameView {
     const [bx, by, deg] = bagPose(name);
     this.putJet(world, x, y, [...(lean ? bendPoint(j, [bx, by], lean) : [bx, by]) as Point, deg + lean]);
     const shoulder = bendPoint(j, [0, j.shoulder], lean);
-    const recoil = p.flashTime > 0 ? weapon.kick : 0;
+    const recoil = p.flashTime > 0 ? weapon.kick : 0, rest = p.fireCooldown * world.tune.fireRate; // 撃った直後は1、次を撃てるとき0
+    const work = weapon.cycle && p.reloadTime <= 0 && rest > 0.15 && rest < 0.7 ? Math.sin((Math.PI * (rest - 0.15)) / 0.55) : 0; // 薬室へ次の弾を送る動き
     // 装填中は銃を胸元へ引き寄せ、奥の手で支えて、手前の手で弾倉を替える
     const r = p.reloadTime > 0 ? reloadPose(1 - p.reloadTime / world.tune.reloadSec, world.tune.reloadStyle) : { arm: null, turn: 0, pump: 0, pull: 0, loaded: true };
     // 撃っていないときは銃を下ろす。拳銃は、狙う間だけ両手で握り、下ろすと片手で持つ
@@ -398,9 +404,9 @@ export class GameView {
     let { grip, angle } = low;
     if (!one) {
       const to = this.from(shoulder, [weapon.aim[0] - recoil, weapon.aim[1]], p.aim), k = clasp ? up * 2 - 1 : up;
-      to[0] += FACE_GAP * Math.max(0, Math.sin((p.aim * Math.PI) / 180)); // 上を狙うとき、銃がマスクに重ならないよう前へ出す
+      to[0] += (FACE_GAP + (world.tune.scope ? 9 : 0)) * Math.max(0, Math.sin((p.aim * Math.PI) / 180)); // 上を狙うとき、銃がマスクに重ならないよう前へ出す
       grip = [lerp(grip[0], to[0], k), lerp(grip[1], to[1], k)];
-      angle = lerp(angle, p.aim, k);
+      angle = lerp(angle, p.aim, k) + (weapon.cycle === "bolt" ? work * 7 : 0);
     }
     grip = [lerp(grip[0], shoulder[0] + 15, r.pull), lerp(grip[1], shoulder[1] + 5, r.pull)];
     angle = lerp(angle, 14, r.pull);
@@ -415,7 +421,7 @@ export class GameView {
     mag.visible = !!weapon.mag && !weapon.inside && r.loaded;
     this.put(gun, weapon.split && !r.loaded ? `${art}.open` : art, grip, angle);
     if (held) this.clasp(shoulder, farRoot, grip, angle);
-    else if (!one || r.pull > 0) this.holdGun(shoulder, farRoot, grip, [front[0] - r.pump * 9, front[1]], angle, r.arm === null);
+    else if (!one || r.pull > 0) this.holdGun(shoulder, farRoot, grip, [front[0] - (weapon.cycle === "bolt" ? 0 : Math.max(r.pump, weapon.cycle === "pump" ? work : 0) * 9), front[1]], angle, r.arm === null);
     if (one && r.pull < 1) { // 片手持ち。奥の手が銃へ伸びるのは装填中だけ
       this.showArms(r.pull > 0, false);
       if (r.pull === 0) this.put(near, low.art, shoulder, low.deg);

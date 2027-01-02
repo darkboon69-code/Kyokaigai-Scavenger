@@ -312,7 +312,9 @@ function openCrate(): void {
   audio.play("crate", { v: 0.6, echo: 0.15 });
   (skill ? world.skills : world.blueprints).add(id);
   const known = skill ? save.skills : save.blueprints;
+  const back = id === economy.bagPart.item ? hubOf().foundBagPart() : 0; // もう買ってあるリュックの差額
   if (!known.includes(id)) known.push(id);
+  if (back > 0) hud.toast(t("hud.refund", { n: back }), 4200);
   mode = "camp";
   persist();
   setPlaying(false);

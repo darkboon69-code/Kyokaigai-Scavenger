@@ -178,7 +178,7 @@ describe("散弾", () => {
   it("1回で8粒が広がり、散弾を1発使う。拳銃弾は減らない", () => {
     const w = make(tune());
     run(w, 1, { fire: true });
-    expect([w.shots, w.bullets.length, w.player.ammo, w.ammo]).toEqual([1, 8, 4, { hg: 50, sg: 14, ar: 60 }]);
+    expect([w.shots, w.bullets.length, w.player.ammo, w.ammo]).toEqual([1, 8, 4, { hg: 50, sg: 14, ar: 60, sr: 10 }]);
     const deg = w.bullets.map((b) => (Math.atan2(b.vy, b.vx) * 180) / Math.PI);
     expect(Math.max(...deg) - Math.min(...deg)).toBeCloseTo(16);
     run(w, 40);
@@ -227,7 +227,7 @@ describe("散弾", () => {
     run(w, 1, { fire: true });
     hub.takeGun("g1");
     w.regun(hub.tune(tuning, null));
-    expect([w.player.ammo, w.ammo, w.tune.pellets, w.tune.bulletRange]).toEqual([12, { hg: 50, sg: 14, ar: 60 }, 1, 360]);
+    expect([w.player.ammo, w.ammo, w.tune.pellets, w.tune.bulletRange]).toEqual([12, { hg: 50, sg: 14, ar: 60, sr: 10 }, 1, 360]);
   });
   it("時間あたりの威力は、近くで全部当てたとき拳銃より少し高い", () => {
     const dps = (k: PlayerTuning): number => (k.power * (k.pellets ?? 1) * k.magazine) / (k.magazine / k.fireRate + k.reloadSec);

@@ -28,6 +28,9 @@ function stepText(s: Step): string {
 export const questNotes = (log: QuestLog, count: (id: string) => number): string[] =>
   log.active.map((q) => `${questName(q.id)}：${log.ready(q.id, count) ? t("quest.ready") : log.steps(q.id, count).map(stepText).join("・")}`);
 
+/** 受けている依頼のうち、まだ行っていない部屋 */
+export const questRooms = (log: QuestLog): string[] => log.active.flatMap((q) => (q.progress ? [] : log.data.list[q.id]?.room ?? []));
+
 /** 依頼の一覧。受けている物が先で、そのあとに今日の依頼 */
 export function questLines(hub: Hub, done: (note: string) => void): HTMLElement[] {
   const log = hub.quests, count = (id: string): number => hub.count(id);

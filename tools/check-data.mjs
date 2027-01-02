@@ -36,6 +36,8 @@ const loot = json("src/data/loot.json");
 for (const [name, t] of Object.entries(loot.tables)) for (const [id, w] of Object.entries(t)) need(id in items && w > 0, `loot.json: ${name} の ${id} が正しくありません`);
 for (const [id, f] of Object.entries(loot.foes)) need(id in foes && f.table in loot.tables, `loot.json: 敵 ${id} が正しくありません`);
 const region = json("src/data/region-r1.json");
+need(region.name in texts, `region-r1.json: 文言 ${region.name} がありません`);
+need(region.depthKm?.[0] >= 0 && region.depthKm[0] < region.depthKm[1], "region-r1.json: 第1隔離壁からの距離が正しくありません");
 const roomFiles = [...readdirSync("src/data").filter((n) => n.startsWith("room-")).map((f) => [f, json(`src/data/${f}`)]), ...region.rooms.map((r) => [`region-r1.json ${r.id}`, r])];
 for (const [f, r] of roomFiles) {
   const w = r.solid[0].length;

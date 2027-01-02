@@ -60,7 +60,7 @@ export class Hud {
     this.bag.setAttribute("aria-label", t("hud.bag"));
     const map = button("", onMap, "btn-map");
     map.append(uiIcon("map"));
-    map.setAttribute("aria-label", t("map.title"));
+    map.setAttribute("aria-label", t("map.open"));
     const pause = button("", onPause, "btn-pause");
     pause.append(uiIcon("pause"));
     pause.setAttribute("aria-label", t("menu.pause"));

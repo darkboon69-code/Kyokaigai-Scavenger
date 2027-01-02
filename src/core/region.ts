@@ -2,7 +2,7 @@ import type { SaveData } from "./save/schema";
 import type { RoomData } from "./sim/tilemap";
 import { TILE } from "./sim/tilemap";
 
-export interface Region { id: string; start: string; rooms: RoomData[] }
+export interface Region { id: string; name: string; /** 第1隔離壁からの距離（km）。入口と、いちばん奥 */ depthKm: [number, number]; start: string; rooms: RoomData[] }
 
 /** 部屋のつながりと、昇降機・近道の状態。地図の画面もここから描く */
 export class Atlas {
@@ -32,11 +32,28 @@ export class Atlas {
     return { room, x: exit.side === "l" ? inset : (room.solid[0]?.length ?? 0) * TILE - inset, y: exit.at * TILE };
   }
 
+  /** 第1隔離壁からの距離（km）。部屋の地図での横の位置から決める */
+  depth(roomId: string, x = 0): number {
+    const room = this.room(roomId), [from, to] = this.region.depthKm;
+    const left = Math.min(...this.region.rooms.map((r) => r.map?.[0] ?? 0)), right = Math.max(...this.region.rooms.map((r) => (r.map ? r.map[0] + r.map[2] : 0)));
+    const [mx, , mw] = room.map ?? [left, 0, 0, 0];
+    return from + ((to - from) * (mx + (mw * x) / ((room.solid[0]?.length ?? 1) * TILE) - left)) / (right - left);
+  }
+
+  /** 歩いた部屋の数。0なら、まだ来ていないエリア */
+  walked(save: SaveData): number {
+    return save.world.visitedRooms.filter((id) => this.has(id)).length;
+  }
+
   /** 開通した昇降機。最初の1つは、いつでも使える */
   gates(save: SaveData): { id: string; room: RoomData }[] {
     return this.region.rooms.flatMap((room) => (room.gateId && (room.id === this.region.start || save.world.gates.includes(room.gateId)) ? [{ id: room.gateId, room }] : []));
   }
 }
+
+/** これまでに着いた、いちばん奥の距離（km）。記録がない古いセーブは、歩いた部屋の入口から求める */
+export const deepest = (atlases: Atlas[], save: SaveData): number =>
+  Math.max(save.world.bestDepth, ...atlases.flatMap((a) => save.world.visitedRooms.filter((id) => a.has(id)).map((id) => a.depth(id))));
 
 const KEY = "open:";
 /** 開けた近道。倒れても残る */

@@ -395,7 +395,7 @@ test("隣の部屋へ歩いて移り、倒した敵と置いた品は、戻っ�
   await page.keyboard.down("d");
   await expect.poll(async () => (await state(page)).room).toBe("r1_street");
   await page.keyboard.up("d");
-  await expect(page.locator("#hud-toast")).toHaveText("シャッター通り");
+  await expect(page.locator("#hud-toast")).toHaveText("シャッター通り　0.2km");
   let s = await state(page);
   expect(s).toMatchObject({ enemies: 1, drops: 0, visited: ["r1_street"], missing: [] });
   expect(s.x).toBeLessThan(200);
@@ -448,12 +448,43 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await seed(page, (d) => { d.world.visitedRooms = ["r1_start", "r1_street", "r1_plaza"]; d.run = run("r1_plaza", 800); });
     await start(page);
     await page.locator("#btn-map").click();
-    await expect(page.locator("#map-here")).toContainText("自販機の広場　歩いた部屋 3/13");
+    await expect(page.locator("#map-here")).toContainText("自販機の広場　第1隔離壁から 0.6km　歩いた部屋 3/13");
     await expect(page.locator(".map .known, .map .here")).toHaveCount(3);
     await expect(page.locator(".map .unknown")).toHaveCount(3);
     for (const sel of ["#btn-map-close", ".map", ".legend"]) await expect(page.locator(sel)).toBeInViewport({ ratio: 0.99 });
     await page.locator("#btn-map-close").click();
     expect((await state(page)).mode).toBe("play");
+  });
+}
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`広域地図から、歩いたエリアの地図を開ける（${width}×${height}）`, async ({ page }) => {
+    const whole = async (...list: string[]): Promise<void> => { for (const sel of list) await expect(page.locator(sel)).toBeInViewport({ ratio: 0.99 }); };
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => { d.world.visitedRooms = ["r1_start", "r1_street", "r1_plaza"]; d.quests = { active: [{ id: "qst_office", progress: 0, dueDay: 0 }], done: [] }; d.run = run("r1_plaza", 800); });
+    await start(page);
+    await page.locator("#btn-map").click();
+    await page.locator("#btn-map-wide").click();
+    await expect(page.locator("#wide-depth")).toContainText("第1隔離壁から 0.6km");
+    await whole("#btn-wide-back", "#btn-map-close", ".wide-strip", "#area-r1", ".beyond");
+    await page.locator("#area-r1").click();
+    await expect(page.locator("#map-here")).toContainText("自販機の広場");
+    await page.locator("#btn-map-close").click();
+    expect((await state(page)).mode).toBe("play");
+    // 拠点の無線からも開ける。今いる所は出ない
+    await seed(page, (d) => { d.world.visitedRooms = ["r1_start", "r1_street", "r1_plaza"]; d.world.bestDepth = 0.7; });
+    await page.locator("#btn-start").click();
+    await page.locator("#hub-fac_pc").click();
+    await page.locator("#btn-wide").click();
+    await expect(page.locator("#wide-depth")).toContainText("いちばん奥　第1隔離壁から 0.7km");
+    await whole("#btn-back", ".wide-strip", "#area-r1", ".beyond");
+    await page.locator("#area-r1").click();
+    await expect(page.locator("#map-here")).toHaveText("歩いた部屋 3/13");
+    await expect(page.locator(".map .me")).toHaveCount(0);
+    await whole("#btn-back", ".map", ".legend");
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-back").click();
+    await expect(page.locator("#btn-wide")).toBeVisible();
   });
 }
 

@@ -3,13 +3,15 @@ import { oddsFor, RARITIES, sure } from "../core/craft";
 import type { Roll } from "../core/save/schema";
 import type { Boost, FacilityId, Finding, Hub, Need, Pay, Plan, Recipe } from "../core/hub";
 import { cutRate, FACILITIES } from "../core/hub";
+import type { Atlas } from "../core/region";
 import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap, loadFonts } from "../platform/assets";
 import { accText, itemName } from "./bag-screen";
 import { button, byId, el } from "./dom";
 import { accLines, armorLine, ammoAll, ammoLines, ammoName, costLine, craftLines, FRAMES, gunLines, gunNote, gunPower, loadSheet, picture, sheet } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
-import { questLines, questName } from "./quest-parts";
+import { areaPanel, widePanel } from "./map-screen";
+import { questLines, questName, questRooms } from "./quest-parts";
 import type { TextKey } from "./text";
 import { t } from "./text";
 
@@ -45,7 +47,7 @@ function marked(b: HTMLButtonElement, on: boolean): HTMLButtonElement {
 }
 
 type ShopTab = "sell" | "buy" | "gear" | "repay";
-type Panel = "room" | "quest" | ShopTab | "store" | "wear" | "go" | "forge" | FacilityId;
+type Panel = "room" | "quest" | "wide" | "area" | ShopTab | "store" | "wear" | "go" | "forge" | FacilityId;
 type Face = 0 | 1 | 2 | 3; // 普通、笑顔、不機嫌、心配
 
 export interface HubActions {
@@ -55,6 +57,8 @@ export interface HubActions {
   /** 出撃地点に選べる昇降機 */
   gates(): { id: string; name: string }[];
   toTitle(): void;
+  /** 広域地図に載せるエリア。手前から順に */
+  atlases: Atlas[];
 }
 
 /** 拠点の画面。部屋の絵の上に、設備の札と操作の枠を重ねる */
@@ -64,6 +68,8 @@ export class HubScreen {
   /** 再構築に入れた素材 */
   private mats: string[] = [];
   private from: string | null = null;
+  /** 部屋の地図を開いているエリア */
+  private area: Atlas | null = null;
   private want: Partial<Record<Need, Pay>> = {};
   /** さっき調べた品の中身か、作った料理 */
   private done = "";
@@ -187,6 +193,8 @@ export class HubScreen {
     if (panel === "wear") return this.wear();
     if (panel === "quest") return this.quest();
     if (panel === "go") return this.go();
+    if (panel === "wide") return widePanel(this.act.atlases, this.hub.save, null, (a) => { this.area = a; this.open("area"); }, button(t("common.back"), () => this.open("fac_pc"), "btn-back"));
+    if (panel === "area" && this.area) return areaPanel(this.area, this.hub.save, null, questRooms(this.hub.quests), button(t("common.back"), () => this.open("wide"), "btn-back"));
     if (panel === "forge") return this.hub.gun?.pending ? this.compare(this.hub.gun, this.hub.gun.pending) : this.forge();
     return this.facility(panel as FacilityId);
   }
@@ -428,6 +436,7 @@ export class HubScreen {
     }
     if (id === "fac_pc") {
       const hot = hub.hot();
+      parts.push(el("div", { class: "line", id: "pc-map" }, el("div", { class: "grow" }, el("b", {}, t("map.wide")), el("div", { class: "dim" }, t("map.wideNote"))), button(t("map.look"), () => this.open("wide"), "btn-wide")));
       parts.push(el("div", { class: "sub" }, el("b", {}, t(hot.length ? "fac.hot" : "fac.noPower")),
         el("div", { class: "costs", id: "hot-list" }, ...hot.map((k) => el("span", {}, itemIcon(k), `${itemName(k)} ${hub.price(k)}C`)))));
     }

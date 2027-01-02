@@ -1,5 +1,7 @@
 {
   "id": "r1",
+  "name": "region.r1",
+  "depthKm": [0, 2.4],
   "start": "r1_start",
   "rooms": [
     {

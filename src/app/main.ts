@@ -42,7 +42,7 @@ import { ITEMS, loadIcons } from "../ui/icons";
 import { Hud } from "../ui/hud";
 import { HubScreen, loadHubArt } from "../ui/hub-screen";
 import { mapScreen } from "../ui/map-screen";
-import { questName, questNotes } from "../ui/quest-parts";
+import { questName, questNotes, questRooms } from "../ui/quest-parts";
 import { Screens } from "../ui/screens";
 import type { TextKey } from "../ui/text";
 import { t } from "../ui/text";
@@ -127,6 +127,7 @@ function persist(): TextKey {
   if (mode === "down" || mode === "home" || mode === "hub") save.run = null;
   else if (mode !== "title") {
     save.ammo = world.ammo;
+    save.world.bestDepth = Math.max(save.world.bestDepth, atlas.depth(map.room.id, world.player.x));
     save.run = {
       room: map.room.id, x: world.player.x, y: world.player.y, hp: world.player.hp, ammo: world.player.ammo, ammo2: world.other?.ammo ?? 0,
       bag: [...world.bag], rooms: { ...save.run?.rooms, [map.room.id]: { drops: world.drops.map(({ item, x, y }) => ({ item, x, y })), dead: [...world.dead] } },
@@ -175,7 +176,7 @@ function goHub(): void {
   setPlaying(false);
   const hub = hubOf(), lapsed = hub.quests.lapse((id) => hub.count(id));
   if (lapsed.length) persist();
-  hubScreen = new HubScreen(hub, tuning, { changed: persist, depart, toTitle: showTitle, gates: () => atlas.gates(save).map(({ id, room }) => ({ id, name: t(room.name as TextKey) })) }, lapsed);
+  hubScreen = new HubScreen(hub, tuning, { changed: persist, depart, toTitle: showTitle, atlases: [atlas], gates: () => atlas.gates(save).map(({ id, room }) => ({ id, name: t(room.name as TextKey) })) }, lapsed);
   hubScreen.draw();
 }
 
@@ -204,7 +205,7 @@ function enterRoom(exit: string): void {
   killed = kills;
   discover();
   persist();
-  hud.toast(t(map.room.name as TextKey));
+  hud.toast(`${t(map.room.name as TextKey)}　${t("map.km", { n: atlas.depth(map.room.id, to.x).toFixed(1) })}`);
 }
 
 /** 1日分の支払いを済ませて、選んだ昇降機から出撃する */
@@ -353,7 +354,7 @@ function openMap(): void {
   mode = "map";
   persist();
   setPlaying(false);
-  mapScreen(atlas, save, { room: map.room.id, x: world.player.x, y: world.player.y }, play, questLog().active.flatMap((q) => (q.progress ? [] : QUESTS.list[q.id]?.room ?? [])));
+  mapScreen([atlas], atlas, save, { room: map.room.id, x: world.player.x, y: world.player.y }, play, questRooms(questLog()));
 }
 
 function pause(): void {

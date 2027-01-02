@@ -5,7 +5,7 @@ import { rectOf, segmentRect, touches } from "./geom";
 import type { Drop, LootData } from "./loot";
 import { fall, makeDrop, rollTable } from "./loot";
 import type { Rng } from "../rng";
-import type { Box, TileMap } from "./tilemap";
+import type { Box, Surge, TileMap } from "./tilemap";
 import { TILE } from "./tilemap";
 
 export interface PlayerTuning {
@@ -103,12 +103,14 @@ export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; 
   bosses?: string[];
   /** もう1丁の銃と、その装填済みの弾 */
   second?: { tune: PlayerTuning; ammo?: number };
+  /** 途中で部屋を出た放水の、始まってからの秒数 */
+  surge?: number | null;
   /** 前の部屋から引き継ぐ動き */
   carry?: Partial<Pick<Player, "facing" | "vx" | "vy" | "stamina" | "mode" | "runTime" | "aim">>;
 }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit" | "gun" | "valve" | "gas" | "note"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit" | "gun" | "valve" | "surge" | "gas" | "note"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
 
 /** 音を鳴らすための出来事。1計算ごとに作り直す。v は強さ */
 export interface Cue { id: string; x: number; y: number; v: number }
@@ -186,6 +188,8 @@ const WADE_RUN = 0.7, WADE_JUMP = 0.8;
 export const FLOAT_DEPTH = 52;
 /** 浮き上がる速さと、水位が変わるのにかかる時間 */
 const RISE_SPEED = 110, LEVEL_SEC = 2.4;
+/** 放水で、水槽が空になるまでと、足元の水がたまるまでの時間。落ちる水に押される速さ */
+const TANK_SEC = 7, SWELL_SEC = 5, FALL_PUSH = 330;
 /** 防毒フィルタなしで息が続く時間。過ぎると、CHOKE_SEC ごとに傷を受ける */
 export const BREATH_SEC = 6;
 const CHOKE_SEC = 0.5, CHOKE_HP = 4;
@@ -197,6 +201,13 @@ const approach = (v: number, to: number, by: number): number =>
 export function turnUp(x: number, y: number, deg: number): [number, number] {
   const r = (deg * Math.PI) / 180;
   return [x * Math.cos(r) + y * Math.sin(r), y * Math.cos(r) - x * Math.sin(r)];
+}
+
+/** 水の柱の今の様子。off 止まっている → warn しずくが落ちる → on 落ちている */
+export function fallNow(s: Surge, i: number, t: number): "off" | "warn" | "on" {
+  const [all, warn, on] = s.cycle, k = t - (s.falls[i]?.phase ?? 0);
+  if (k < 0 || t >= s.sec) return "off";
+  return k % all < warn ? "warn" : k % all < warn + on ? "on" : "off";
 }
 
 export class World {
@@ -223,7 +234,9 @@ export class World {
   /** 手の届く所にある品 */
   near: Drop | null = null;
   /** 目の前にある物。品が手元にあるときは、先に品を拾う */
-  spot: "gate" | "camp" | "crate" | "barrier" | "locked" | "valve" | "note" | null = null;
+  spot: "gate" | "camp" | "crate" | "barrier" | "locked" | "valve" | "surge" | "note" | null = null;
+  /** 放水が始まってからの秒数。落ちていなければ null */
+  surge: number | null = null;
   /** 毒の中で、あと何秒息が続くか */
   breath = BREATH_SEC;
   private choke = 0;
@@ -294,6 +307,10 @@ export class World {
     this.bag.push(...at?.bag ?? []);
     if (at?.drops) this.drops.push(...at.drops.map((d) => makeDrop(d.item, d.x, d.y)));
     else for (const s of map.room.loot ?? []) if (this.present(s.rate ?? this.loot?.spots?.[s.table] ?? 1)) this.scatter(s.table, (s.at[0] + 0.5) * TILE, s.at[1] * TILE);
+    if (at?.surge != null && map.room.surge && map.high) {
+      this.surge = at.surge;
+      map.swell = 1;
+    }
     this.spawnEnemies();
   }
 
@@ -318,7 +335,8 @@ export class World {
         this.wreck ??= { id: e.id, x: (e.at[0] + 0.5) * TILE, y: e.at[1] * TILE, facing: -1, at: -99 };
         continue;
       }
-      if (this.dead.includes(slot)) continue;
+      if (this.dead.includes(slot) || (e.late && this.surge === null)) continue;
+      if (this.enemies.some((o) => o.slot === slot)) continue;
       if (!def) throw new Error(`敵の定義がありません: ${e.id}`);
       this.enemies.push(createEnemy(e.id, def, (e.at[0] + 0.5) * TILE, e.at[1] * TILE, slot));
     }
@@ -391,7 +409,8 @@ export class World {
     }
     if (!this.dodging) p.stamina = Math.min(k.staminaMax, p.stamina + k.staminaRegen * dt);
 
-    this.map.level = approach(this.map.level, this.map.high ? 1 : 0, dt / LEVEL_SEC);
+    this.map.level = approach(this.map.level, this.map.high ? 1 : 0, dt / (this.map.room.surge ? TANK_SEC : LEVEL_SEC));
+    this.updateSurge(dt);
     this.updateStance(input);
     this.updateDodge(input);
     this.updateMove(input, dt);
@@ -561,6 +580,46 @@ export class World {
     if (top === null || p.vy < 0 || p.y <= top + FLOAT_DEPTH) return null;
     this.map.moveY(p, Math.max(top + FLOAT_DEPTH, Math.min(p.y, p.prevY - RISE_SPEED * dt)) - p.y, false);
     return "floor";
+  }
+
+  /** 弁を開けた。水槽の水が落ち始め、音に引かれて集まってくる */
+  private startSurge(): void {
+    this.surge = 0;
+    this.quake = 1;
+    this.map.high = true;
+    this.spawnEnemies();
+  }
+
+  /** 落ちる水。柱の下に入ると、足場から洗い流される。転がって抜けている間は流されない */
+  private updateSurge(dt: number): void {
+    const s = this.map.room.surge, p = this.player;
+    this.map.swell = approach(this.map.swell, this.surge === null ? 0 : 1, dt / SWELL_SEC);
+    if (!s || this.surge === null) return;
+    const before = this.surge;
+    this.surge += dt;
+    for (const [i, f] of s.falls.entries()) {
+      const now = fallNow(s, i, this.surge), x = ((f.at[0] + f.at[1] + 1) / 2) * TILE;
+      if (now !== fallNow(s, i, before) && now !== "off") {
+        this.cue(now === "warn" ? "fall.warn" : "fall.on", { x, y: this.map.surface(x, p.y) ?? p.y });
+        if (now === "on") this.quake = Math.max(this.quake, 0.35);
+      }
+      if (now !== "on" || (this.dodging && !p.sliding) || !this.alive) continue;
+      if (Math.abs(p.x - x) > ((f.at[1] - f.at[0] + 1) * TILE) / 2 || p.y < f.from * TILE || this.depth > 5) continue;
+      if (p.grounded) this.sparks.push({ x: p.x, y: p.y - 60, time: 0.4, kind: "splash" });
+      p.dropTimer = Math.max(p.dropTimer, 0.1);
+      p.coyote = p.jumpBuffer = 0;
+      p.vy = Math.max(p.vy, FALL_PUSH);
+      p.grounded = false;
+    }
+    if (this.surge >= s.sec) this.surge = null;
+  }
+
+  /** いま落ちている水の、いちばん近い落ち口 */
+  private roar(): number | undefined {
+    const s = this.map.room.surge;
+    if (!s || this.surge === null) return undefined;
+    const t = this.surge, on = s.falls.filter((_, i) => fallNow(s, i, t) === "on");
+    return on.length ? ((on[0]!.at[0] + on[0]!.at[1] + 1) / 2) * TILE : undefined;
   }
 
   /** 毒の中では息を止める。続かなくなると傷を受け、外へ出れば戻る */
@@ -791,13 +850,14 @@ export class World {
       p.pickHold = 0;
       return;
     }
-    const { gate, safe, crate, barrier, valve, note } = this.map.room;
+    const { gate, safe, crate, barrier, valve, surge, note } = this.map.room;
     const by = (at: [number, number] | undefined, reach: number): boolean => !!at && p.grounded && !p.sliding && Math.abs((at[0] + 0.5) * TILE - p.x) < reach && Math.abs(at[1] * TILE - p.y) < 1;
     if (by(gate, 60)) this.spot = "gate";
     else if (by(safe?.at, 80)) this.spot = "camp";
     else if (crate && !this.crateDone && by(crate.at, 50)) this.spot = "crate";
     else if (barrier && !this.map.barrierOpen && by(barrier.at, 64)) this.spot = barrier.from === (p.x > (barrier.at[0] + 0.5) * TILE ? "r" : "l") && (!barrier.needs || this.skills.has(barrier.needs)) ? "barrier" : "locked";
     else if (by(valve?.at, 50)) this.spot = "valve";
+    else if (surge && !this.map.high && by(surge.at, 50)) this.spot = "surge";
     else if (note && !this.notes.has(note.id) && by(note.at, 50)) this.spot = "note";
     let best = Infinity;
     for (const d of this.drops) {
@@ -817,6 +877,7 @@ export class World {
     if (this.tap === null) return;
     if (!this.near || !input.useHeld) {
       if (this.spot && this.spot !== "locked") this.events.push({ type: this.spot, item: "" });
+      if (this.spot === "surge") this.startSurge();
       this.tap = null;
     } else if ((this.tap += dt) >= TAP_SEC) this.tap = null;
   }
@@ -1038,7 +1099,7 @@ export class World {
       this.dead = [];
       this.spawnEnemies();
     }
-    const seen = { x: p.x, y: p.y, h: p.h, alive, wet: this.wet, quiet: p.crouching || Math.abs(p.vx) < 20, loud: this.noise > 2.5 };
+    const seen = { x: p.x, y: p.y, h: p.h, alive, wet: this.wet, quiet: p.crouching || Math.abs(p.vx) < 20, loud: this.noise > 2.5, roar: this.roar() };
     for (const e of this.enemies) {
       if (e.burn > 0) {
         e.burn = Math.max(0, e.burn - dt);

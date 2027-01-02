@@ -6,7 +6,7 @@ import { TILE, TileMap } from "../../src/core/sim/tilemap";
 import { NO_INPUT, World } from "../../src/core/sim/world";
 
 export interface Spot { x: number; y: number }
-interface Walk { spots: Spot[]; exits: Set<string>; opens: boolean; valve: boolean }
+interface Walk { spots: Spot[]; exits: Set<string>; opens: boolean; valve: boolean; surge: boolean }
 
 /** 1つの入口から、走る・跳ぶ・降りる（覚えていれば滑る）で行ける場所をすべて調べる */
 function walk(room: RoomData, from: Spot, skills: string[], opened: Set<string>, high: boolean): Walk {
@@ -14,7 +14,7 @@ function walk(room: RoomData, from: Spot, skills: string[], opened: Set<string>,
   const seen = new Map<string, Spot>();
   const exits = new Set<string>();
   let opens = room.barrier?.from === "boss"; // ボスは必ず倒せるものとして調べる
-  let valve = false;
+  let valve = false, surge = false;
   const queue = [from];
   const moves = [{ jump: false, y: 0 }, { jump: true, y: 0 }, { jump: true, y: 0.7 }, ...(skills.includes("slide") ? [{ jump: false, y: 0.8, dodge: true }] : []), ...(skills.includes("double_jump") ? [{ jump: true, y: 0, again: 22 }] : [])];
   for (let at = queue.pop(); at; at = queue.pop()) {
@@ -26,6 +26,7 @@ function walk(room: RoomData, from: Spot, skills: string[], opened: Set<string>,
       w.step(NO_INPUT, STEP);
       if (w.spot === "barrier") opens = true;
       if (w.spot === "valve") valve = true;
+      if (w.spot === "surge") surge = true;
       for (let i = 0; i < 90; i++) {
         w.step({ ...NO_INPUT, x: i < hold ? x : 0, y: move.y, jump: (move.jump && i === 0) || ("again" in move && i === move.again), dodge: "dodge" in move && i === 0, jumpHeld: true }, STEP);
         const out = w.events.find((e) => e.type === "exit");
@@ -34,14 +35,14 @@ function walk(room: RoomData, from: Spot, skills: string[], opened: Set<string>,
       }
     }
   }
-  return { spots: [...seen.values()], exits, opens, valve };
+  return { spots: [...seen.values()], exits, opens, valve, surge };
 }
 
 const cache = new Map<string, Walk>();
 const enter = (key: string, skills: string[], opened: Set<string>, high: boolean): Walk => {
   const [roomId = "", at = ""] = key.split(":");
   const room = HOME.room(roomId);
-  const id = [key, skills.filter((s) => ["slide", "double_jump"].includes(s) || s === room.barrier?.needs), room.barrier && opened.has(room.barrier.id), high && room.water?.some((w) => w.high)].join("|");
+  const id = [key, skills.filter((s) => ["slide", "double_jump"].includes(s) || s === room.barrier?.needs), room.barrier && opened.has(room.barrier.id), room.surge && opened.has(room.surge.id), high && room.water?.some((w) => w.high)].join("|");
   const exit = room.exits?.find((e) => e.id === at);
   const inset = tuning.width / 2 + 6;
   const from = exit ? { x: exit.side === "l" ? inset : (room.solid[0]?.length ?? 0) * TILE - inset, y: exit.at * TILE } : { x: ((room.spawn?.[0] ?? 0) + 0.5) * TILE, y: (room.spawn?.[1] ?? 0) * TILE };
@@ -71,6 +72,7 @@ export function explore(start: string, opened0: string[] = [], skills0: string[]
       for (const e of w.exits) queue.push(`${room.exits?.find((o) => o.id === e)?.to}|${level}`);
       if (w.valve) queue.push(`${door}|${high ? 0 : 1}`);
       if (w.opens && room.barrier && !opened.has(room.barrier.id)) { opened.add(room.barrier.id); changed = true; }
+      if (w.surge && room.surge && !opened.has(room.surge.id)) { opened.add(room.surge.id); changed = true; }
       const { crate } = room;
       if (learn && crate?.skill && !skills.includes(crate.skill) && near(w.spots, crate.at, 50)) { skills.push(crate.skill); changed = true; }
     }

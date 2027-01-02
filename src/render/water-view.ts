@@ -2,6 +2,7 @@ import { Graphics } from "pixi.js";
 import type { TileMap } from "../core/sim/tilemap";
 import { TILE } from "../core/sim/tilemap";
 import type { World } from "../core/sim/world";
+import { fallNow } from "../core/sim/world";
 import { MARGIN } from "./stage";
 
 const WAVE = 12;
@@ -30,6 +31,7 @@ export class WaterView {
         deep = wet;
       }
     }
+    this.falls(g, world);
     for (const s of world.sparks) {
       if (s.kind !== "splash") continue;
       const t = 0.4 - s.time;
@@ -66,6 +68,47 @@ export class WaterView {
       if (x < left - 120 || x > left + width + 120) continue;
       for (const r of [1, 0.72, 0.45]) g.ellipse(x, y, 96 * r, 34 * r).fill({ color: 0xbcc05a, alpha: 0.06 });
     }
+  }
+
+  /** 放水。前ぶれのしずくと、落ちる水の柱、足元のしぶき */
+  private falls(g: Graphics, world: World): void {
+    const s = world.map.room.surge, t = world.surge, { time, map } = world;
+    if (!s || t === null) return;
+    for (const [i, f] of s.falls.entries()) {
+      const now = fallNow(s, i, t);
+      const x0 = f.at[0] * TILE, w = (f.at[1] - f.at[0] + 1) * TILE, y0 = f.from * TILE, y1 = map.surface(x0 + w / 2, y0) ?? map.height;
+      if (now === "off") continue;
+      if (now === "warn") {
+        for (let n = 0; n < 16; n++) { // しずくが、だんだん増える
+          const k = (time * (1.1 + (n % 3) * 0.2) + n * 0.37) % 1, x = x0 + 8 + ((n * 41) % (w - 16)), y = y0 + (y1 - y0) * k * k;
+          g.rect(x, y, 2, 10 + 16 * k).fill({ color: 0xd9e8e2, alpha: 0.75 });
+        }
+        continue;
+      }
+      const [all, warn, on] = s.cycle, k = ((t - f.phase) % all) - warn, head = Math.min(y1, y0 + 1500 * k * (0.35 + k)), tail = Math.min(y1, k > on - 0.35 ? y0 + 1500 * (k - on + 0.35) * (k - on + 0.7) * 2.2 : y0);
+      if (head <= tail) continue;
+      const edge = (y: number, side: number): number => Math.sin(y * 0.031 - time * 21 + side * 2) * 2.6 + Math.sin(y * 0.083 - time * 34 + side) * 1.6 + (y - y0) * 0.012;
+      const left: number[] = [], right: number[] = [];
+      for (let y = tail; ; y = Math.min(head, y + 18)) {
+        left.push(x0 + 7 - edge(y, 0), y);
+        right.unshift(x0 + w - 7 + edge(y, 3), y);
+        if (y >= head) break;
+      }
+      g.poly([...left, ...right]).fill({ color: 0x8fb0ab, alpha: 0.5 });
+      g.rect(x0 + 18, tail, w - 42, head - tail).fill({ color: 0xc8dbd5, alpha: 0.2 });
+      for (let n = 0; n < 26; n++) { // 流れ落ちる白いすじ
+        const long = 50 + ((n * 37) % 90), y = y0 - long + ((time * (820 + ((n * 71) % 300)) + n * 211) % (y1 - y0 + long)), a = Math.max(tail, y), b = Math.min(head, y + long);
+        if (b > a) g.rect(x0 + 8 + ((n * 47) % (w - 18)), a, 1.5 + (n % 3), b - a).fill({ color: n % 4 ? 0xeaf4ef : 0x5d7f7c, alpha: 0.5 });
+      }
+      if (head < y1) continue;
+      for (const [r, h, a] of [[78, 15, 0.16], [58, 22, 0.22], [38, 28, 0.3]] as const) g.ellipse(x0 + w / 2, y1, r + Math.sin(time * 17 + r) * 4, h).fill({ color: 0xe3efea, alpha: a });
+      for (let n = 0; n < 22; n++) { // 跳ね返るしぶき
+        const q = (time * 2.1 + n * 0.618) % 1, side = ((n * 53) % 100) / 50 - 1, up = 90 + ((n * 29) % 110);
+        g.circle(x0 + w / 2 + side * (26 + 78 * q), y1 - up * q * 1.9 + up * 2.1 * q * q, 2.8 * (1 - q) + 0.6).fill({ color: 0xedf6f2, alpha: 0.85 * (1 - q) });
+      }
+    }
+    // 落ち口の鉄の枠
+    for (const f of s.falls) g.rect(f.at[0] * TILE - 4, f.from * TILE - 5, (f.at[1] - f.at[0] + 1) * TILE + 8, 9).fill(0x3a3229).rect(f.at[0] * TILE - 4, f.from * TILE - 5, (f.at[1] - f.at[0] + 1) * TILE + 8, 2).fill(0x7a5f45);
   }
 
   private pool(g: Graphics, x0: number, x1: number, top: number, deep: number, t: number): void {

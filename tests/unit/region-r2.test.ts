@@ -12,7 +12,7 @@ describe("エリア2の地図", { timeout: 120_000 }, () => {
     const got = explore(START, [], BASE);
     expect([...got.rooms].sort()).toEqual(all);
     expect(got.skills.slice(2).sort()).toEqual(["gas", "r2_pass"]);
-    expect([...got.opened].sort()).toEqual(["r2_short_a", "r2_wall"]);
+    expect([...got.opened].sort()).toEqual(["r2_short_a", "r2_tank", "r2_wall"]);
     for (const r of region.rooms) for (const at of [r.gate, r.safe?.at, r.crate?.at, r.valve?.at]) if (at) expect(near(got.spots.get(r.id), at, 50), r.id).toBe(true);
   });
   it("品はすべて手が届く", () => {

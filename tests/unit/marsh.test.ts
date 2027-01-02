@@ -130,7 +130,7 @@ describe("エリア2の敵と音", () => {
     expect([b[MUD], b["BO-R1-A"]]).toEqual([DEFS[MUD], DEFS["BO-R1-A"]]);
   });
   it("敵の数は設計図のとおり", () => {
-    const n = (id: string): number[] => ["canal", "sluice", "culvert", "reeds", "settling", "filter", "chlor", "tower", "spill"].map((r) => REGIONS[1]?.rooms.find((v) => v.id === `r2_${r}`)?.enemies?.filter((e) => e.id === id).length ?? 0);
+    const n = (id: string): number[] => ["canal", "sluice", "culvert", "reeds", "settling", "filter", "chlor", "tower", "spill"].map((r) => REGIONS[1]?.rooms.find((v) => v.id === `r2_${r}`)?.enemies?.filter((e) => e.id === id && !e.late).length ?? 0);
     expect(n(MUD)).toEqual([0, 0, 3, 1, 2, 0, 0, 2, 0]);
     expect(n(BIRD)).toEqual([2, 0, 0, 4, 0, 0, 0, 0, 0]);
   });

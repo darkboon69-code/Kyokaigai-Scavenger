@@ -96,7 +96,7 @@
   },
   "armor": {
     "arm_0": { "art": "PL-A0", "defense": 0, "perLevel": 0, "up": [], "next": { "def": "arm_1", "cost": { "credits": 400, "items": { "itm_cloth": 4, "itm_screws": 3, "itm_chain": 1 } } } },
-    "arm_1": { "art": "PL-A1", "defense": 15, "perLevel": 5, "next": { "def": "arm_2", "area": "r2", "cost": { "credits": 1800, "items": { "bio_hide": 2, "itm_cloth": 4, "itm_hose": 1 } } }, "up": [
+    "arm_1": { "art": "PL-A1", "defense": 15, "perLevel": 5, "next": { "def": "arm_2", "area": "r2", "from": 3, "cost": { "credits": 1800, "items": { "bio_hide": 2, "itm_cloth": 4, "itm_hose": 1 } } }, "up": [
       { "credits": 150, "items": { "itm_cloth": 2 } },
       { "credits": 260, "items": { "itm_umbrella": 1, "itm_screws": 1 } },
       { "credits": 420, "items": { "itm_cloth": 2, "itm_chain": 1 } },

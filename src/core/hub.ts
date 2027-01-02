@@ -69,7 +69,7 @@ export interface GunDef {
 }
 
 /** 防具。up は強化の費用、next は上の防具に仕立て直す費用 */
-export interface ArmorDef { art: string; defense: number; perLevel: number; /** 回避で減るスタミナ。書かなければ、もとの値 */ dodgeCost?: number; up: Cost[]; next: { def: string; /** そのエリアへ行くまで、仕立て直せない */ area?: string; cost: Cost } | null }
+export interface ArmorDef { art: string; defense: number; perLevel: number; /** 回避で減るスタミナ。書かなければ、もとの値 */ dodgeCost?: number; up: Cost[]; next: { def: string; /** そのエリアへ行くまで、仕立て直せない */ area?: string; /** 仕立て直せる強化の段階。書かなければ、いちばん上 */ from?: number; cost: Cost } | null }
 /** 防御の値から、減る傷の割合（%）を出す */
 export const cutRate = (defense: number): number => Math.round(100 - 10000 / (100 + defense));
 
@@ -123,15 +123,14 @@ export class Hub {
     return Math.round((this.items[id]?.value ?? 0) * (this.hot().includes(id) ? this.eco.hotRate : 1) * (1 + bonus));
   }
 
-  /** 奥のエリアの品は、まだ先の強化に使う分まで数える。めったに行けず、売ると集め直しが大変なため */
+  /** 奥のエリアの品は、まだ先の強化に使う分まで数える。めったに行けず、売ると集め直しが大変なため。エリア2に着いたら、手前のエリアの品も、服の分は数える */
   private ahead(id: string): number {
     const { eco, guns, save } = this;
-    if (!this.items[id]?.area) return 0;
-    const steps = Object.values(save.gear).filter((g) => guns[g.def]).map((g) => (eco.weapon.next[1] ?? []).slice((guns[g.def]?.stage ?? 1) === 2 ? g.level : 0));
     const sum = (list: Cost[]): number => list.reduce((n, c) => n + (c.items[id] ?? 0), 0);
-    const { level, def } = this.armor, clothes = [...def.up.slice(level), ...(def.next ? [def.next.cost] : [])]; // 今の服の残りの強化と、次の服
+    if (!this.items[id]?.area) return reached(save, "r2") ? sum(this.sewing()) : 0;
+    const steps = Object.values(save.gear).filter((g) => guns[g.def]).map((g) => (eco.weapon.next[1] ?? []).slice((guns[g.def]?.stage ?? 1) === 2 ? g.level : 0));
     const builds = Object.keys(guns).filter((g) => !this.hasGun(g)).flatMap((g) => guns[g]?.build ?? []);
-    return Math.max(0, ...steps.map(sum)) + sum(builds) + sum(clothes) + (eco.later[id] ?? 0);
+    return Math.max(0, ...steps.map(sum)) + sum(builds) + sum(this.sewing()) + (eco.later[id] ?? 0);
   }
 
   /** 次の設備と武器の強化と、受けている依頼に使う数 */
@@ -541,13 +540,19 @@ export class Hub {
   /** 仕立て直せるなら、次の防具のID */
   get nextArmor(): string | null {
     const { level, def } = this.armor;
-    return level >= def.up.length && reached(this.save, def.next?.area) ? def.next?.def ?? null : null;
+    return level >= (def.next?.from ?? def.up.length) && reached(this.save, def.next?.area) ? def.next?.def ?? null : null;
   }
 
   /** 次の強化か仕立て直しの費用。終わりなら null */
   armorCost(): Cost | null {
     const { level, def } = this.armor;
-    return def.up[level] ?? (this.nextArmor ? def.next?.cost ?? null : null);
+    return (this.nextArmor ? def.next?.cost : def.up[level]) ?? null;
+  }
+
+  /** 次の服に着くまでの費用すべて。今の服の残りの強化と、仕立て直し */
+  private sewing(): Cost[] {
+    const { level, def } = this.armor, next = reached(this.save, def.next?.area) ? def.next : null;
+    return [...def.up.slice(level, next ? next.from ?? def.up.length : def.up.length), ...(next ? [next.cost] : [])];
   }
 
   /** 強化の上限は、武器と同じく作業台の段階で決まる */

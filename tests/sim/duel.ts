@@ -14,9 +14,9 @@ export interface Duel { sec: number; hits: number; shots: number }
 /** react は攻撃を見て避けられる割合、late は敵に気づかれてから撃ち返すまでの平均の秒数（拾っている最中や、よそ見）、aim は撃つべきときに撃てている割合 */
 export interface Hand { react: number; late: number; aim: number }
 
-export function duel(id: string, tune: PlayerTuning, { react, late, aim }: Hand, seed: number): Duel {
+export function duel(id: string, tune: PlayerTuning, { react, late, aim }: Hand, seed: number, defs = enemies as unknown as Record<string, EnemyDef>): Duel {
   const rng = new Rng(seed * 991 + 7);
-  const w = new World(new TileMap({ id: "t", name: "t", spawn: [10, 12], solid: FLAT, enemies: [{ id, at: [28, 12] }] }), { ...tune, hpMax: 1e6, ammoMax: { hg: 999, sg: 999 } }, enemies as unknown as Record<string, EnemyDef>, { x: 320, y: 384 });
+  const w = new World(new TileMap({ id: "t", name: "t", spawn: [10, 12], solid: FLAT, enemies: [{ id, at: [28, 12] }] }), { ...tune, hpMax: 1e6, ammoMax: { hg: 999, sg: 999 } }, defs, { x: 320, y: 384 });
   let hits = 0, hp = w.player.hp, sec = 0, state = "", wait = -1, asleep = rng.next() * late * 2, trigger = true;
   const seen = new Set<object>();
   for (; w.enemies.length && sec < 120; sec += STEP) {

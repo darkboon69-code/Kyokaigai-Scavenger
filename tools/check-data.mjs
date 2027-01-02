@@ -63,6 +63,13 @@ for (const [f, r] of roomFiles) {
   if (r.safe) standing(r.safe.at, "セーフゾーン");
   if (r.crate) { standing(r.crate.at, "箱"); const got = r.crate.blueprint ?? r.crate.skill; need((r.crate.blueprint ?? `key_${got}`) in items && `skill.${got}` in texts, `${f}: 箱の ${got} の品か文言がありません`); }
   if (r.valve) standing(r.valve.at, "水門");
+  if (r.surge) {
+    const { at, sec, cycle, falls } = r.surge;
+    standing(at, "排水弁");
+    need(r.water?.some((p) => p.swell) && cycle[0] >= (cycle[1] + cycle[2]) && cycle[1] >= 1 && sec >= cycle[0] * 2, `${f}: 放水の水か時間が正しくありません`);
+    for (const v of falls) need(r.water?.some((p) => p.swell && v.at[0] >= p.at[0] && v.at[1] <= p.at[1]) && v.phase < cycle[0], `${f}: 放水の柱 ${v.at} の下に、増える水がありません`);
+  }
+  need(r.surge || !(r.enemies ?? []).some((e) => e.late), `${f}: late の敵は、放水のある部屋にだけ置けます`);
   if (r.note) { standing(r.note.at, "書き置き"); need(`note.${r.note.id}` in texts && `note.${r.note.id}.body` in texts, `${f}: 書き置き ${r.note.id} の文言がありません`); }
   for (const s of r.loot ?? []) need(s.table !== "bio_glow" || r.life?.some((l) => s.at[0] >= l.at[0] - 1 && s.at[0] <= l.at[1] + 1), `${f}: 飲める水 ${s.at} は、ミズアカリのいる所に置いてください`);
   for (const v of r.water ?? []) for (const y of [v.low, v.high ?? v.low]) for (let c = v.at[0]; c <= v.at[1]; c++) need(r.solid.slice(Math.ceil(y)).some((l) => l[c] === "#"), `${f}: 水 ${v.at} の下に底がありません`);

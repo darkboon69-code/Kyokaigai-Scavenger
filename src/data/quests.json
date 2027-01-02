@@ -33,6 +33,7 @@
     "qst_canal": { "from": "op", "area": "r2", "trust": 4, "once": true, "room": "r2_pump", "reward": { "credits": 300, "items": { "use_campkit": 1 } } },
     "qst_reader": { "from": "op", "area": "r2", "trust": 5, "once": true, "room": "r2_office", "reward": { "credits": 350, "items": { "use_medkit": 1 } } },
     "qst_tower": { "from": "op", "area": "r2", "trust": 7, "once": true, "room": "r2_tower", "reward": { "credits": 600, "items": { "art_unknown_1": 1 } } },
+    "qst_spill": { "from": "op", "area": "r2", "trust": 8, "once": true, "room": "r2_spill", "reward": { "credits": 500, "items": { "art_unknown_2": 1 } } },
     "qst_gauge": { "from": "op", "area": "r2", "trust": 4, "days": 5, "items": { "itm_gauge": 1, "itm_hose": 2 }, "reward": { "credits": 340 } },
     "qst_rotor": { "from": "op", "area": "r2", "trust": 4, "days": 5, "items": { "itm_rotor": 2, "itm_bvalve": 1 }, "reward": { "credits": 360 } },
     "qst_clean": { "from": "op", "area": "r2", "trust": 4, "days": 5, "items": { "bio_water": 3 }, "reward": { "credits": 200 } },

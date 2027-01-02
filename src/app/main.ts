@@ -109,6 +109,9 @@ function advance(kind: "foe" | "room", id: string): void {
 const campId = (): string => map.room.safe?.id ?? "";
 const campBuilt = (): boolean => campId() in save.world.camps;
 
+/** 放水の途中で出た部屋と、そのときの秒数。戻ると続きから落ちる */
+let surging: { room: string; at: number } | null = null;
+
 /** 今の部屋を組み立てる。carry は、前の部屋から歩いて入ったときの動き */
 function newWorld(carry?: WorldStart["carry"]): void {
   if (save.run && !atlasOf(save.run.room).has(save.run.room)) save.run = { ...save.run, ...entrance(START), rooms: {} };
@@ -117,7 +120,7 @@ function newWorld(carry?: WorldStart["carry"]): void {
   if (!carry) killed = 0;
   rng = new Rng(save.rng.loot ?? 1);
   const second = hubOf().tuneSecond(tuning, save.run);
-  world = new World(map, hubOf().tune(tuning, save.run), foesOf(region, enemies as unknown as Record<string, EnemyDef>), at && { ...at, rounds: save.ammo, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), ...(second ? { second: { tune: second, ammo: at.ammo2 } } : {}), skills: save.skills, blueprints: save.blueprints, notes: readNotes(save), bosses: save.world.bosses }, { ...tables, items: ITEMS, rng } as unknown as LootData & { rng: Rng });
+  world = new World(map, hubOf().tune(tuning, save.run), foesOf(region, enemies as unknown as Record<string, EnemyDef>), at && { ...at, rounds: save.ammo, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), surge: surging?.room === room ? surging.at : null, ...(second ? { second: { tune: second, ammo: at.ammo2 } } : {}), skills: save.skills, blueprints: save.blueprints, notes: readNotes(save), bosses: save.world.bosses }, { ...tables, items: ITEMS, rng } as unknown as LootData & { rng: Rng });
   view.setWorld(world);
   downSec = 0;
 }
@@ -205,6 +208,7 @@ function enterRoom(exit: string): void {
   if (!save.run) return;
   save.run = { ...save.run, room: to.room.id, x: to.x, y: to.y };
   const kills = killed + world.kills;
+  if (map.room.surge) surging = world.surge === null ? null : { room: map.room.id, at: world.surge };
   newWorld({ facing: p.facing, vx: p.vx, stamina: p.stamina, mode: p.mode, runTime: p.runTime, aim: p.aim });
   killed = kills;
   discover();
@@ -217,6 +221,7 @@ function enterRoom(exit: string): void {
 function depart(plan: Plan, gate: string): void {
   const hub = hubOf();
   const state = hub.settle(plan);
+  surging = null;
   drain(save);
   const tune = hub.tune(tuning, state), second = hub.tuneSecond(tuning, state);
   save.run = {
@@ -342,6 +347,13 @@ function drainEvents(): void {
       flood(save, region.id, map.high);
       audio.play("valve", { v: 0.7, echo: 0.3 });
       hud.toast(t(map.high ? "hud.flood" : "hud.drain"), 3200);
+      persist();
+      continue;
+    }
+    if (e.type === "surge" && map.room.surge) { // 一度きり。途中で閉じても、次は水槽が空のまま
+      openBarrier(save, map.room.surge.id);
+      audio.play("valve", { v: 0.8, echo: 0.35, rate: 0.85 });
+      hud.toast(t("hud.surged"), 4200);
       persist();
       continue;
     }

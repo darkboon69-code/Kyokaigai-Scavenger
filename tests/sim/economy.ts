@@ -3,6 +3,7 @@ import type { Cost, Economy, FacilityId, GunDef } from "../../src/core/hub";
 import { FACILITIES, Hub } from "../../src/core/hub";
 import type { QuestData } from "../../src/core/quests";
 import type { Region } from "../../src/core/region";
+import { foesOf } from "../../src/core/region";
 import { Rng } from "../../src/core/rng";
 import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
@@ -22,6 +23,7 @@ import melee from "../../src/data/melee.json";
 import tuning from "../../src/data/player.json";
 import quests from "../../src/data/quests.json";
 import regionData from "../../src/data/region-r1.json";
+import regionData2 from "../../src/data/region-r2.json";
 
 // 暮らしの自動試算。店・設備・依頼・支払い・抽選は本番の処理とデータをそのまま使い、
 // 「歩いて戦う」ところだけを、遊び手の型ごとの割合に置き換える。
@@ -30,7 +32,8 @@ export const eco = economy as unknown as Economy;
 const ITEMS = withLevels(itemData as unknown as Record<string, ItemDef>, eco.accessories);
 const LOOT = lootData as unknown as LootData;
 const FOES = enemies as unknown as Record<string, EnemyDef>;
-const ROOMS = new Map((regionData as unknown as Region).rooms.map((r) => [r.id, r]));
+const R2 = regionData2 as unknown as Region, FOES2 = foesOf(R2, FOES);
+const ROOMS = new Map([...(regionData as unknown as Region).rooms, ...R2.rooms].map((r) => [r.id, r]));
 const BOSS = "BO-R1-A";
 
 /** 遊び手の型。数値は仮定で、実機の記録が取れたら置き換える */
@@ -50,6 +53,10 @@ export interface Style {
   saves: boolean;
   /** 銃と作業台を、ほかより先に育てる */
   gunFirst?: boolean;
+  /** 回収車を倒したら、エリア2へ進むか */
+  onward?: boolean;
+  /** エリア2に着いたら、小銃と軽装タクティカルを先にそろえる */
+  gear?: boolean;
 }
 export const STYLES = {
   standard: { name: "標準", find: 0.75, hand: { react: 0.5, late: 1.5, aim: 0.7 }, bold: 2, limit: 3, turn: 0.4, saves: true },
@@ -65,8 +72,16 @@ const FAR = [...NEAR, "r1_under", "r1_apt1", "r1_roof", "r1_apt2", "r1_parking",
 /** 昇降機Bから。近道を抜けて隠れ家まで行き、戻る */
 const BACK = ["r1_north", "r1_parking", "r1_apt2", "r1_tunnel", "r1_depot"];
 
-export interface Day { day: number; credits: number; debt: number; found: number; spent: number; down: boolean; free: number; dark: boolean; route: number }
+export interface Day { day: number; credits: number; debt: number; found: number; spent: number; down: boolean; fled: boolean; far: boolean; free: number; dark: boolean; route: number }
 export interface Result { days: Day[]; save: SaveData; /** 起きた日。なければ 0 */ when: Record<string, number>; /** 残っている強化の費用 */ left: number }
+
+/** エリア2の道のり。取水口の昇降機から出て、帰りは来た道か、奥の昇降機 */
+const WET = [
+  ["r2_inlet", "r2_canal", "r2_sluice", "r2_pump"],
+  ["r2_inlet", "r2_canal", "r2_sluice", "r2_reeds", "r2_settling", "r2_filter", "r2_office"],
+  ["r2_inlet", "r2_canal", "r2_sluice", "r2_culvert", "r2_settling", "r2_filter", "r2_chlor"],
+  ["r2_inlet", "r2_canal", "r2_sluice", "r2_reeds", "r2_settling", "r2_tower", "r2_spill"],
+];
 
 /** ポアソン分布 */
 function times(mean: number, rng: Rng): number {
@@ -78,10 +93,10 @@ function times(mean: number, rng: Rng): number {
 const SAMPLES = 40;
 const fights = new Map<string, Duel[]>();
 /** その腕前と威力で、1体と戦った結果の1つ */
-function fight(id: string, hand: Hand, k: PlayerTuning, rng: Rng): Duel {
-  const power = Math.round(k.power * 2) / 2, key = [id, power, hand.react, hand.late, hand.aim].join("|");
+function fight(id: string, hand: Hand, k: PlayerTuning, rng: Rng, far = false): Duel {
+  const power = Math.round(k.power * 2) / 2, key = [id, far, power, hand.react, hand.late, hand.aim].join("|");
   let list = fights.get(key);
-  if (!list) fights.set(key, list = Array.from({ length: SAMPLES }, (_, i) => duel(id, { ...(tuning as unknown as PlayerTuning), power }, hand, i)));
+  if (!list) fights.set(key, list = Array.from({ length: SAMPLES }, (_, i) => duel(id, { ...(tuning as unknown as PlayerTuning), power }, hand, i, far ? FOES2 : FOES)));
   return list[rng.int(0, SAMPLES - 1)] as Duel;
 }
 
@@ -89,7 +104,8 @@ export function live(style: Style, seed: number, length = 50): Result {
   const save = newSave(seed), rng = new Rng(seed * 7727 + 11), base = tuning as unknown as PlayerTuning;
   const hub = new Hub(save, eco, ITEMS, melee as unknown as Record<string, MeleeDef>, base.ammoMax, guns as unknown as Record<string, GunDef>, quests as unknown as QuestData);
   let reach = 0, safe = 0;
-  const days: Day[] = [], when: Record<string, number> = { gate: 0, boss: 0, shotgun: 0, gun2: 0, allFacilities: 0, allGoods: 0 };
+  const days: Day[] = [], when: Record<string, number> = { gate: 0, boss: 0, shotgun: 0, gun2: 0, allFacilities: 0, allGoods: 0, r2: 0, gas: 0, pass: 0, rifle: 0, light: 0, bag3: 0 };
+  let wet = 0;
   const mark = (key: string, on: boolean): void => { if (on && !when[key]) when[key] = save.day; };
 
   const list = (): [Cost | null, () => unknown][] => [
@@ -108,6 +124,7 @@ export function live(style: Style, seed: number, length = 50): Result {
     log.lapse((id) => hub.count(id));
     for (const q of [...log.active]) hub.claim(q.id);
     for (const id of log.offers()) log.accept(id);
+    if (style.onward && hub.brokerHere) for (const id of [...Object.keys(eco.lab), ...eco.broker.items]) hub.sellBroker(id, Math.max(0, hub.count(id) - Math.max(hub.needed(id), hub.isMaterial(id) ? 2 : 0)));
     for (const id of Object.keys(eco.lab)) {
       while (hub.scansLeft > 0 && hub.count(id) > 0) hub.scan(id);
       if (hub.stage("fac_lab") === 0) while (hub.count(id) > 3) hub.sell([[id, 1]]);
@@ -134,6 +151,12 @@ export function live(style: Style, seed: number, length = 50): Result {
         if (!hub.weaponCapped && hub.affordable(hub.weaponCost()) && save.credits - (hub.weaponCost()?.credits ?? 0) >= keep && hub.upgradeWeapon()) continue;
         if (hub.weaponCapped && hub.affordable(hub.facilityCost("fac_bench")) && save.credits - (hub.facilityCost("fac_bench")?.credits ?? 0) >= keep && hub.upgrade("fac_bench")) continue;
       }
+      const goals: [Cost | null, () => unknown][] = style.gear && when.r2 && !(when.rifle && when.light)
+        ? [...(when.light ? [] : [hub.armorCapped ? [hub.facilityCost("fac_bench"), () => hub.upgrade("fac_bench")] : [hub.armorCost(), () => hub.improveArmor()]] as [Cost | null, () => unknown][]),
+          ...(when.rifle || !hub.plans().includes("wpn_ar_1") ? [] : [[hub.guns.wpn_ar_1?.build ?? null, () => { const held = save.equipment.weapon; hub.assemble("wpn_ar_1"); hub.takeGun(held); }]] as [Cost | null, () => unknown][])] : [];
+      const goal = goals.find(([c]) => hub.affordable(c) && save.credits - (c?.credits ?? 0) >= keep);
+      if (goal) { goal[1](); mark("light", hub.armor.id === "arm_2"); mark("rifle", hub.owned().some(([, def]) => def === "wpn_ar_1")); continue; }
+      if (goals.length) break;
       const next = list().filter((v): v is [Cost, () => unknown] => hub.affordable(v[0]) && save.credits - (v[0]?.credits ?? 0) >= keep && (!style.gunFirst || hub.gun?.def === "wpn_hg_2" || (v[0]?.credits ?? 0) <= 300)).sort((a, b) => a[0].credits - b[0].credits)[0];
       if (!next) break;
       next[1]();
@@ -141,6 +164,14 @@ export function live(style: Style, seed: number, length = 50): Result {
     const good = goods.list.filter((g) => !save.goods.includes(g.id)).sort((a, b) => a.price - b.price)[0];
     if (good && save.credits - good.price >= keep + 300) hub.buyGood(good.id, good.price);
     for (const id of ["use_medkit", "use_bandage"]) while (save.pack.length < 3 && hub.packItem(id, 3));
+    if (style.onward) {
+      const dish = hub.recipes().known.find((r) => r.area && r.boost && hub.canCook(r));
+      if (dish) hub.cook(dish);
+      for (const id of ["bio_fish", "bio_birdmeat", "bio_shoot", "bio_moss", "bio_clam"]) if (hub.count(id) > 1) hub.sell([[id, hub.count(id) - 1]]);
+    }
+    mark("rifle", hub.owned().some(([, def]) => def === "wpn_ar_1"));
+    mark("light", hub.armor.id === "arm_2");
+    mark("bag3", save.equipment.bag >= 3);
     mark("gun2", hub.gun?.def === "wpn_hg_2");
     mark("shotgun", hub.owned().length > 1);
     mark("allFacilities", FACILITIES.every((f) => hub.stage(f) === 3));
@@ -152,10 +183,13 @@ export function live(style: Style, seed: number, length = 50): Result {
     const plan = hub.plan(), free = plan.lines.filter((l) => l.pay === "free").length, state = hub.settle(plan), k = hub.tune(base, state);
     const beaten = save.world.bosses.includes(BOSS), opened = when.gate !== 0;
     const ready = opened && !beaten && hub.weaponLevel >= 3;
-    const route = reach >= 3 && opened ? (ready || beaten ? ["r1_north", "r1_yard", ...BACK.slice(1)] : BACK) : [NEAR, MID, FAR, FAR][reach] ?? NEAR;
+    // 金はあるのに、エリア1でしか拾えない材料が足りない日は、エリア1へ戻る
+    const home = list().some(([c]) => c && c.credits <= save.credits + 500 && Object.entries(c.items).some(([i, n]) => hub.count(i) < n && !LOOT.tables.r2?.[i] && LOOT.tables.r1?.[i]));
+    const far = !!style.onward && beaten && reach >= 3 && !(home && save.day % 2);
+    const route = far ? WET[wet] ?? NEAR : reach >= 3 && opened ? (ready || beaten ? ["r1_north", "r1_yard", ...BACK.slice(1)] : BACK) : [NEAR, MID, FAR, FAR][reach] ?? NEAR;
     const bag = save.pack.splice(0);
     let hp = k.hpMax, down = false, fled = false, steps = 0;
-    const worth = (id: string): number => ITEMS[id]?.use ? 1000 : hub.price(id) * (hub.needed(id) > hub.count(id) + bag.filter((v) => v === id).length ? 2 : 1);
+    const worth = (id: string): number => ITEMS[id]?.use ? 1000 : style.gear && hub.isMaterial(id) && hub.needed(id) > hub.count(id) + bag.filter((v) => v === id).length ? 400 : hub.price(id) * (hub.needed(id) > hub.count(id) + bag.filter((v) => v === id).length ? 2 : 1);
     const pick = (id: string): void => {
       const { cal, rounds } = ITEMS[id] ?? {};
       if (cal) { save.ammo[cal] = Math.min(hub.ammoMax(cal), hub.rounds(cal) + (rounds ?? 0)); return; }
@@ -171,10 +205,22 @@ export function live(style: Style, seed: number, length = 50): Result {
       if (!save.world.visitedRooms.includes(id)) save.world.visitedRooms.push(id);
       hub.quests.note("room", id);
       for (const e of room.enemies ?? []) {
-        const foe = FOES[e.id];
+        const foe = (far ? FOES2 : FOES)[e.id];
         if (!foe || (foe.boss && beaten)) continue;
+        if (foe.ai === "bird" || foe.ai === "mud") { // 鳥は半分だけ狩る。ドロハミは、水に入ったときだけ飛びかかってくる
+          if (rng.next() > (foe.ai === "bird" ? 0.5 : 0.4)) continue;
+          const shots = Math.ceil(foe.hp / k.power / style.hand.aim);
+          save.ammo.hg = Math.max(0, hub.rounds("hg") - shots);
+          if (foe.ai === "mud" && rng.next() > style.hand.react) hp -= (foe.damage * 100) / (100 + k.defense);
+          down = hp <= 0;
+          if (down) break;
+          hub.quests.note("foe", e.id);
+          const drop = LOOT.foes[e.id];
+          if (drop && rng.next() < drop.rate) pick(roll(drop.table));
+          continue;
+        }
         // ボスは、単純な操作の試験（truck.test.ts、初期の銃で約10回受ける）を元に、威力と腕前で割り引く
-        const got = foe.boss ? { shots: Math.ceil((40 * 12) / k.power / style.hand.aim), hits: times((10 * (1 - style.hand.react) * 12) / k.power, rng) } : fight(e.id, style.hand, k, rng);
+        const got = foe.boss ? { shots: Math.ceil((40 * 12) / k.power / style.hand.aim), hits: times((10 * (1 - style.hand.react) * 12) / k.power, rng) } : fight(e.id, style.hand, k, rng, far);
         const short = hub.rounds("hg") < got.shots; // 弾が切れたら殴る。近づくぶん危ない
         save.ammo.hg = Math.max(0, hub.rounds("hg") - got.shots);
         for (let n = got.hits + (short ? 1 : 0); n > 0 && !down; n--) {
@@ -202,12 +248,16 @@ export function live(style: Style, seed: number, length = 50): Result {
       if (id === "r1_north") mark("gate", true);
     }
     safe = down ? 0 : safe + 1;
-    if (down) reach = Math.max(0, reach - 1);
+    mark("r2", far);
+    mark("gas", save.skills.includes("gas"));
+    mark("pass", save.skills.includes("r2_pass"));
+    if (far) wet = down || fled ? Math.max(0, wet - 1) : safe >= style.bold ? (safe = 0, (wet + 1) % WET.length) : wet;
+    else if (down) reach = Math.max(0, reach - 1);
     else if (safe >= style.bold && reach < style.limit && (reach < 2 || when.gate)) { reach++; safe = 0; }
     if (when.gate && !save.world.gates.includes("r1_gate_b")) save.world.gates.push("r1_gate_b");
     const found = down ? 0 : bag.reduce((n, id) => n + (ITEMS[id]?.value ?? 0), 0);
     if (!down) for (const id of bag) hub.add(id, 1);
-    days.push({ day: save.day, credits: save.credits, debt: save.debt, found, spent: plan.total, down, free, dark: save.arrears.power, route: steps });
+    days.push({ day: save.day, credits: save.credits, debt: save.debt, found, spent: plan.total, down, fled, far, free, dark: save.arrears.power, route: steps });
     save.day++;
   }
   evening();
@@ -249,7 +299,7 @@ export function survey(style: Style, people: number, length = 50) {
     freeDays: mean(runs.map((r) => r.days.filter((d) => d.free > 0).length)),
     credits: middle(runs.map((r) => r.save.credits)),
     left: middle(runs.map((r) => r.left)),
-    events: Object.fromEntries(["gate", "boss", "shotgun", "gun2", "allFacilities", "allGoods"].map((k) => [k, event(k)])),
+    events: Object.fromEntries(["gate", "boss", "shotgun", "gun2", "allFacilities", "allGoods", "r2", "gas", "pass", "rifle", "light", "bag3"].map((k) => [k, event(k)])),
     gun: mean(runs.map((r) => (r.save.gear.g1?.def === "wpn_hg_2" ? 6 : 0) + (r.save.gear.g1?.level ?? 0))),
   };
 }

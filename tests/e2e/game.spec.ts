@@ -585,6 +585,31 @@ test("水門で水位が変わり、中断しても残る。次の出撃では�
   expect(await state(page)).toMatchObject({ room: "r2_inlet", high: false });
 });
 
+for (const [width, height] of [[844, 390], [568, 320]] as const) test(`高架水槽の弁を開けると水が落ち、底の箱から通行証が取れる。開けた記録は残る（${width}×${height}）`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = run("r2_tower", 18 * 32 + 16, 4 * 32); });
+  await page.locator("#btn-start").click();
+  await expect(page.locator("#hud-near")).toContainText("排水弁");
+  await page.keyboard.press("KeyE");
+  await expect.poll(async () => (await state(page)).opened).toContain("r2_tank");
+  await page.keyboard.down("KeyD"); // 水槽へ。水が抜けるまでは浮いている
+  await expect.poll(async () => (await state(page)).x, { timeout: 8000 }).toBeGreaterThan(26 * 32);
+  await page.keyboard.up("KeyD");
+  for (let i = 0; i < 60 && (await state(page)).spot !== "crate"; i++) { // 少しずつ寄せながら、水が抜けるのを待つ
+    const { x } = await state(page);
+    await page.keyboard.press(x < 31.5 * 32 ? "KeyD" : "KeyA", { delay: 60 });
+    await page.waitForTimeout(150);
+  }
+  await expect.poll(async () => (await state(page)).spot, { timeout: 10_000 }).toBe("crate");
+  await page.keyboard.press("KeyE");
+  await expect.poll(async () => (await state(page)).skills).toContain("r2_pass");
+  expect((await state(page)).sound.played["fall.on"]).toBeGreaterThan(0);
+  await page.reload();
+  await page.locator("#btn-start").click();
+  expect(await state(page)).toMatchObject({ room: "r2_tower", missing: [] });
+  expect((await state(page)).opened).toContain("r2_tank");
+});
+
 test("薬品庫では息の残りが出る。防毒フィルタを取ると出なくなる", async ({ page }) => {
   await open(page);
   await seed(page, (d) => { d.run = run("r2_chlor", 12 * 32); });

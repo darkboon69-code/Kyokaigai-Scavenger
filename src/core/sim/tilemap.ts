@@ -1,6 +1,19 @@
 export const TILE = 32;
 
-export interface Water { at: [number, number]; low: number; high?: number }
+export interface Water { at: [number, number]; low: number; high?: number; /** 放水の間だけ high になり、終わると引く */ swell?: true }
+
+/** 一度きりの放水。弁を開けると、水槽（high のある水）が空になり、水の柱が順に落ちる */
+export interface Surge {
+  id: string;
+  /** 弁の位置 */
+  at: [number, number];
+  /** 続く秒数 */
+  sec: number;
+  /** 水の柱。at は左右の列、from は落ち始める行、phase は始まりのずれ（秒） */
+  falls: { at: [number, number]; from: number; phase: number }[];
+  /** 柱が1回りする秒数、前ぶれの秒数、落ちている秒数 */
+  cycle: [all: number, warn: number, on: number];
+}
 
 export interface RoomData {
   /** 環境の生き物。襲わず、倒せない。at は水面の上にいる範囲、n は数 */
@@ -25,10 +38,11 @@ export interface RoomData {
   water?: Water[];
   /** 水門のハンドル */
   valve?: { at: [number, number] };
+  surge?: Surge;
   /** 毒の漂う列の範囲。防毒フィルタがないと、長くはいられない */
   gas?: [number, number];
-  /** 奥の壁を描く屋内の範囲（左上と右下のマス）。最後に "hall" を付けると、床から天井までを廊下の絵にする */
-  walls?: [number, number, number, number, "hall"?][];
+  /** 奥の壁を描く屋内の範囲（左上と右下のマス）。最後に "hall" を付けると、床から天井までを廊下の絵に、"post" を付けると、上の物を支える柱にする */
+  walls?: [number, number, number, number, ("hall" | "post")?][];
   /** 屋外の地面の行。背景の高さをここに合わせる。なければ、下から2行目 */
   ground?: number;
   /** 地図での位置と大きさ */
@@ -44,7 +58,7 @@ export interface RoomData {
   /** 品の置き場所と抽選表 */
   loot?: { at: [number, number]; table: string; /** 品がある確率。表の値より優先する */ rate?: number; /** 今はまだ届かない品が必要とするスキル */ needs?: string }[];
   /** 敵のIDと、足元のマス */
-  enemies?: { id: string; at: [number, number] }[];
+  enemies?: { id: string; at: [number, number]; /** 放水が始まってから、水音に寄ってくる */ late?: true }[];
 }
 
 export interface Box {
@@ -65,9 +79,12 @@ export class TileMap {
 
   /** 水位。0が低い、1が高い。high へ向かって少しずつ動く */
   level: number;
+  /** 放水で、足元にたまった水。0から1 */
+  swell = 0;
 
   constructor(readonly room: RoomData, private readonly opened = new Set<string>(), public high = false) {
-    this.level = high ? 1 : 0;
+    if (room.surge) this.high = opened.has(room.surge.id);
+    this.level = this.high ? 1 : 0;
     this.rows = room.solid.length;
     this.cols = room.solid[0]?.length ?? 0;
     this.width = this.cols * TILE;
@@ -76,7 +93,7 @@ export class TileMap {
 
   /** 今の水位での、水面の高さ */
   top(w: Water): number {
-    return (w.low + ((w.high ?? w.low) - w.low) * this.level) * TILE;
+    return (w.low + ((w.high ?? w.low) - w.low) * (w.swell ? this.swell : this.level)) * TILE;
   }
 
   /** その位置から見て、足の届く水の水面。水がなければ null。上下に重なる水は、底が足より下にある方を選ぶ */

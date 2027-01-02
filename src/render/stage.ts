@@ -72,7 +72,7 @@ export class Stage {
     this.gate = this.crate = this.barrier = null;
     this.ground = (map.room.ground ?? map.rows - 2) * TILE;
     this.camp = [];
-    const high = map.room.solid.findIndex((l) => l.includes("="));
+    const high = map.room.solid.findIndex((l, r) => l.includes("=") || (r > 0 && [...l].some((t, c) => t === "#" && map.room.solid[r - 1]?.[c] === ".")));
     this.top = high < 0 ? 0 : Math.max(-ABOVE * TILE, Math.min(0, high * TILE - 176));
     for (const l of layers) {
       const texture = this.textures.get(l.id);
@@ -88,13 +88,17 @@ export class Stage {
     for (const [a, r0, b, r1, hall] of map.room.walls ?? []) {
       const c0 = a === 0 ? -MARGIN.l : a, c1 = b === map.cols - 1 ? b + MARGIN.r : b;
       const [x, y, width, height] = [c0 * TILE, r0 * TILE, (c1 - c0 + 1) * TILE, (r1 - r0 + 1) * TILE];
-      const texture = this.textures.get(hall ? inner.id : wall);
+      const post = hall === "post", texture = this.textures.get(hall && !post ? inner.id : wall);
       if (!texture) continue;
       const view = this.front.addChild(new TilingSprite({ texture, width, height }));
-      view.tileScale.set(hall ? inner.scale : 0.5);
-      if (hall) view.tilePosition.set(-r0 * inner.shift, height - inner.floor * inner.scale); // 階ごとに戸の位置をずらす
+      view.tileScale.set(hall && !post ? inner.scale : 0.5);
+      if (hall && !post) view.tilePosition.set(-r0 * inner.shift, height - inner.floor * inner.scale); // 階ごとに戸の位置をずらす
       view.position.set(x, y);
-      view.tint = hall ? 0xa09d98 : 0x8a8884;
+      view.tint = post ? 0xb4b2aa : hall ? 0xa09d98 : 0x8a8884;
+      if (post) { // 丸い柱に見えるよう、左右のふちを暗くする
+        const edge = this.front.addChild(new Graphics());
+        for (let i = 0; i < 8; i++) edge.rect(x, y, 4 + i * 3, height).rect(x + width - 8 - i * 5, y, 8 + i * 5, height).fill({ color: 0x14181a, alpha: 0.1 });
+      }
       // 天井の下と足元を暗くして、奥まった感じを出す
       const shade = this.front.addChild(new Graphics());
       for (let i = 0; i < 6; i++) shade.rect(x, y, width, 10 + i * 12).fill({ color: 0x0c0e10, alpha: 0.07 });

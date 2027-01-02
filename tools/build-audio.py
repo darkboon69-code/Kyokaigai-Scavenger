@@ -254,6 +254,10 @@ add("step.water", mix((wade("splash-2", 0.14, 0.34, 0.9), 1), (sole(0), 0.16)), 
 add("splash", mix((fade(band(src(G + "splash-3", 0.75, 1.3), 90), 0.01, 0.6), 1), (src(G + "splash-1"), 0.6), (thump(120, 50, 0.18), 0.4)), mix((fade(band(src(G + "splash-3", 0.35, 1.1, 0.9), 90), 0.01, 0.5), 1), (src(G + "splash-5"), 0.6), (thump(120, 50, 0.18), 0.4)))
 add("valve", mix((src(G + "wrench-2", 0.05, 0.9, 0.7), 0.6), (src(P + "creak2", rate=0.7), 0.7, 0.25), (src(P + "creak3", rate=0.7), 0.6, 0.75), (src(F + "gate-1", 0.42, 1.4, 0.8), 0.6, 1.0), (fade(band(src(G + "water_flow-2", 0.2, 3.6, 0.8), 60, 5000), 1.0, 1.6), 0.8, 1.1)))
 add("choke", mask(src(F + "gasp-1", 0.05)), mask(src(F + "gasp-2")))
+# 放水：管が鳴り、しずくが増え、水の柱が落ちて水面を叩く
+add("fall.warn", fade(mix((band(src(P + "creak3", rate=0.45), 40, 1600), 0.9), (cave(src(F + "drip-2", 1.55, 0.3)), 0.7, 0.15), (cave(src(F + "drip-4", 2.81, 0.5)), 0.7, 0.45), (fade(band(src(G + "water_flow-1", 0.3, 1.2, 0.9), 200, 5000), 1.0, 0.1), 0.5)), 0.02, 0.25))
+deluge = lambda r, a: fade(mix((band(src(G + "water_flow-3", 0.2, 3.2 * r, r), 60, 7000), 1), (band(src(G + "water_flow-2", a, 3.2 * r * 0.8, r * 0.8), 50, 3800), 1), (band(rng.standard_normal(int(SR * 3.0)), 45, 420) * 0.35, 0.8), (band(src(G + "splash-3", 0.35, 1.3, 0.6), 50, 5000), 1.1, 0.18), (thump(90, 32, 0.5), 0.9, 0.18)), 0.08, 0.7)
+add("fall.on", deluge(0.75, 0.3), deluge(0.68, 1.6))
 S["stream"] = norm(loop(band(src(G + "water_flow-2", 0.2, 8.2), 90, 6500), 1.2), 0.85)
 
 # ---- 水辺の生き物：泡、ドロハミ、ドロツツキ、遠くの気配

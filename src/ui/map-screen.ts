@@ -72,6 +72,7 @@ function draw(atlas: Atlas, save: SaveData, at: Spot | null, goals: string[]): S
     }
     if (r.gate) mark(r, r.gate, "昇", save.world.gates.includes(r.gateId ?? "") || r.id === atlas.region.start ? "gate" : "gate off");
     if (r.valve) mark(r, r.valve.at, "水", "valve");
+    if (r.surge && !opened.has(r.surge.id)) mark(r, r.surge.at, "弁", "valve");
     if (r.safe) mark(r, r.safe.at, "休", r.safe.id in save.world.camps ? "camp" : "camp off");
   }
   for (const r of rooms) if (goals.includes(r.id) && (seen.has(r.id) || next.has(r.id))) mark(r, [(r.solid[0]?.length ?? 1) / 2, r.solid.length * 0.72], "依", "goal");

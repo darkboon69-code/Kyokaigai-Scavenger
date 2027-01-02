@@ -74,6 +74,8 @@ export interface Target { x: number; y: number; h: number; alive: boolean;
   quiet?: boolean;
   /** 銃を撃ったばかりか */
   loud?: boolean;
+  /** 落ちてくる水の、大きな音のする所 */
+  roar?: number;
 }
 export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number; /** 放り投げた物が落ちる速さ */ fall?: number }
 
@@ -221,17 +223,25 @@ function walkOn(e: Enemy, map: TileMap, dt: number): boolean {
 
 /** ドロハミが届く高さの差と、狙う相手を見失う距離の割合 */
 const MUD_RISE = 120, MUD_LOSE = 1.3;
+/** 水音のそばでは、この割合の距離まで近づかないと、相手の足音に気づかない */
+const MUD_DEAF = 0.5;
 
 /** ドロハミ。泥に潜って待ち、水に入った相手の下へ寄って飛びかかる。水の外の相手には何もしない */
 function stepMud(e: Enemy, t: Target, map: TileMap, dt: number): null {
   const d = e.def, gap = Math.abs(t.x - e.x);
   const inWater = (dx: number): boolean => map.surface(e.x + dx, e.y) !== null;
-  const feels = (range: number): boolean => t.alive && !!t.wet && gap < range && Math.abs(t.y - e.y) < MUD_RISE && !map.raycast(e.x, e.y - e.h / 2, t.x, t.y - 20);
+  const call = t.roar !== undefined && Math.abs(t.roar - e.x) < 1100 ? t.roar - e.x : null;
+  const feels = (by: number, range = call !== null && Math.abs(call) < 200 ? by * MUD_DEAF : by): boolean => t.alive && !!t.wet && gap < range && Math.abs(t.y - e.y) < MUD_RISE && !map.raycast(e.x, e.y - e.h / 2, t.x, t.y - 20);
   const down = e.state === "windup" ? 0.55 : e.state === "idle" || e.state === "chase" ? 1 : 0;
   e.sunk = down > e.sunk ? Math.min(down, e.sunk + dt / 0.6) : Math.max(down, e.sunk - dt / (e.state === "windup" ? d.windup * 1.2 : 0.06));
   if (e.state === "idle") {
     e.vx = 0;
     if (feels(d.sight)) enter(e, "chase");
+    else if (call !== null && Math.abs(call) > 40 + (e.slot % 4) * 22) { // 水の落ちる音へ寄っていく
+      e.facing = call > 0 ? 1 : -1;
+      if (inWater(e.facing * (e.w / 2 + 6))) e.vx = e.facing * d.speed;
+      e.homeX = e.x;
+    }
   } else if (e.state === "chase") { // 潜ったまま、泡を立てて寄る
     if (gap > 12) e.facing = towards(e, t);
     e.vx = gap > d.near * 0.5 && inWater(e.facing * (e.w / 2 + 6)) ? e.facing * d.speed : 0;

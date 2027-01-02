@@ -2,19 +2,21 @@
 
 | 項目 | 内容 |
 | :--- | :--- |
-| 版 | v0.1 |
+| 版 | v0.2（エリア1〜5の構成に改訂） |
 | 関連文書 | [01 企画書](01_PROPOSAL.md) ／ [02 設計書](02_ARCHITECTURE_DESIGN.md) ／ [03 開発計画書](03_DEVELOPMENT_PLAN.md) |
-| 総数 | **150枚**（うちMVPに必要なのはB0とB1の**31枚**。近接武器6枚、両手の近接攻撃3枚、リュックの段階1枚、銃を持つ腕3枚と拾う動き1枚、散弾のアイコン1枚、補強作業服の部品1枚を追加） |
+| 総数 | **142枚**（受け取り済み57枚、これから頼む分85枚。うち次に頼むエリア2は18枚） |
 
 ---
 
 ## 1. 使い方
 
-**1枚ずつそのまま貼れる完成文は [`gemini/`](gemini/B0.md) にバッチ別でまとめてある**（B0〜B5）。本書はその元になる仕様。
+**1枚ずつそのまま貼れる完成文は `gemini/` にエリア別でまとめてある**（[エリア1の残りと拠点](gemini/P2-REST.md)、[エリア2](gemini/AREA2.md)、[エリア3](gemini/AREA3.md)、[エリア4](gemini/AREA4.md)、[エリア5](gemini/AREA5.md)）。スマホからは、同じ内容を1枚ずつコピーできる「Geminiに渡すもの」のページを使う。本書は全体の決まりと一覧。
 
-1. **B0から順に**作る。B0の2枚が決まるまで先へ進まない。以後の全画像の基準になる。
-2. 下の「共通プロンプト」＋「型の指示」＋各表の「SUBJECT」をつなげてGeminiに渡す。
-3. 毎回 `ST-00` を参照画像として添付する。同じキャラクターの続きなら、その `-REF` 画像も添付する。
+> 以前のB2〜B5（工業プラント、第3監視区画、境界のほころび）のうち、まだ頼んでいなかった分は取り下げ、エリア2〜5の構成に合わせて選び直した。
+
+1. **エリア2から順に**作る。1つのエリアの絵がそろったら、次のエリアへ進む。
+2. 依頼書の英文を、1回に1枚ずつGeminiに渡す。
+3. 1枚目に `ST-00`（絵柄の基準）、2枚目に「もう出来ている同じ種類の絵」を付ける。エリア1と並べても同じゲームに見えるようにするため。
 4. 出てきた画像は加工せず `assets-raw/<アセットID>.png` という名前で保存する。例：`assets-raw/PL-A0-RUN.png`。
 5. キー抜き、切り出し、縮小、減色、WebP化は**開発側のツールが行う**。手作業で縮小や背景消しをしなくてよい。
 
@@ -46,7 +48,7 @@
 | 人の暮らしの光 | `#F2B45A` `#FFE0A0` |
 | 未知・結晶 | `#1D3A4A` `#2FA7B5` `#8FF0E6` `#7A5BC0` |
 
-**未知の色（青緑・紫）は、浅層の素材には使わない**。奥へ進むほど混ざる割合を増やす：R1は0%、R2は約5%、R3は約25%、R4は約45%。
+**未知の色（青緑・紫）は、浅層の素材には使わない**。奥へ進むほど混ざる割合を増やす：エリア1と3は0%、エリア2は光る虫だけ、エリア4は約1%、エリア5は約10%（結晶と未知の物質だけ）。一面の青緑や紫は、エリア6以降に取っておく。
 
 ### 2.3 背景と透過
 
@@ -150,7 +152,7 @@ sprites; show a clean cloth-covered shoulder), cell 1 idle, cell 2 idle breathin
 | 先頭 | 分類 | 例 |
 | :--- | :--- | :--- |
 | `ST` | 画風の基準 | `ST-00` |
-| `PL` | 主人公（防具A0〜A5） | `PL-A0-RUN` |
+| `PL` | 主人公（A0が素体。A1〜A5は肩当てと膝当ての `-PRT` だけ） | `PL-A0-RUN` |
 | `W` | 武器（分類-段階） | `W-HG-1` |
 | `EN` ／ `BO` | 敵 ／ ボス | `EN-R1-01` |
 | `BG` ／ `TL` | 背景 ／ 地形・小物 | `BG-R1-FAR` |
@@ -159,7 +161,7 @@ sprites; show a clean cloth-covered shoulder), cell 1 idle, cell 2 idle breathin
 | `IC` ／ `UI` | 品物アイコン ／ 操作アイコン | `IC-ITM-01` |
 | `FX` ／ `KV` | エフェクト ／ キービジュアル | `FX-01` |
 
-R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監視区画、R4＝境界のほころび。
+R1〜R5＝エリア1〜5（錆びたベッドタウン、枯れた運河・旧給水区、ツタの高架・物流倉庫跡、旧観測所・無線中継塔、外縁防壁・最果ての検問）。エリア6以降は、エリア5が完成してからIDを決める。
 
 ## 5. 優先順（バッチ）
 
@@ -168,12 +170,14 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | **B0** | 画風の確定 | 2 | 2枚を並べて「この絵で全部作る」と決められる |
 | **B1** | MVP（縦切り） | 29 | 実機で走る・撃つ・拾う・帰るが違和感なく見える |
 | **ML** | 近接武器 | 6 | 5種類を持ち替えて、手と武器がずれない |
-| **MM** | 両手の近接攻撃 | 3 | 踏み込んで打つ動きが、武器5種類とも手とずれない |
+| **MM** | 両手の近接攻撃、銃を持つ腕、拾う動き、服の部品、散弾のアイコン | 9 | 済み |
 | **BG** | リュックの段階 | 1 | 5段階が背中で見分けられる（[`gemini/BAG-DOG.md`](gemini/BAG-DOG.md)。同じ文書で、野犬の描き直しも頼む） |
-| **B2** | R1の完成と拠点の設備 | 24 | R1を最初からボスまで仮図形なしで遊べる |
-| **B3** | R2 | 32 | 同上 |
-| **B4** | R3 | 26 | 同上 |
-| **B5** | R4と仕上げ | 21 | 仮図形が残っていない |
+| **B2** | エリア1の奥と拠点の設備（受け取り済みの分） | 10 | 済み |
+| **P2** | [エリア1の残りと拠点](gemini/P2-REST.md) | 7 | 拠点の小物が置ける。エリア1の屋内が専用の背景になる |
+| **A2** | [エリア2「枯れた運河・旧給水区」](gemini/AREA2.md) | 18 | エリア2を仮図形なしで遊べる |
+| **A3** | [エリア3「ツタの高架・物流倉庫跡」](gemini/AREA3.md) | 16 | 同上 |
+| **A4** | [エリア4「旧観測所・無線中継塔」](gemini/AREA4.md) | 18 | 同上 |
+| **A5** | [エリア5「外縁防壁・最果ての検問」と、エリア6以降の専用武器・防具](gemini/AREA5.md) | 26 | 同上。第一部に仮図形が残っていない |
 
 **B1の途中で一度止める**。`PL-A0` 系4枚と `W-HG-1` ができたら開発側で合成を試し、方式に問題がないと確認してから残りを作る。
 
@@ -189,26 +193,21 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 
 ### 6.2 主人公
 
-防具1種につき6枚。**先に `-REF` を作り、残り5枚の参照に使う**。`-REF` は装備画面の立ち絵にもなる。
+素体のA0だけを全部の動きで描く。**上の段階の服（A1〜A5）は、A0を染め直して肩当てと膝当て（`-PRT`、1枚に2つ）を重ねて作る**ので、1種につき1枚で足りる。
 
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
 | `PL-A0-REF` | S23・KG | 256×384 | B0 | full body, side view facing right, standing: strict side profile, chibi proportions about 2.5 heads tall with a big head, empty hands relaxed at the sides, no walking stick; scavenger in ragged patched work clothes, hood, old gas mask, tattered red scarf, taped boots, small worn backpack (仮称：ボロ作業服) |
-| `PL-A1-REF` | S23・KG | 256×384 | B2 | same person, reinforced work suit with scrap-metal knee and shoulder pads, leather straps, better gloves (仮称：補強作業服) |
-| `PL-A2-REF` | S23・KG | 256×384 | B3 | same person, light tactical vest over jacket, utility pouches, cleaned gas mask with new filter (仮称：軽装タクティカル) |
-| `PL-A3-REF` | S23・KG | 256×384 | B3 | same person, heavy hazmat-style protective suit in faded olive and gray, sealed mask, twin filters, hose to a back unit (仮称：防護服) |
-| `PL-A4-REF` | S23・KG | 256×384 | B4 | same person, layered composite armor plates, sealed helmet with narrow visor, mechanical joints at the knees (仮称：複合装甲) |
-| `PL-A5-REF` | S23・KG | 256×384 | B5 | same person, powered exoskeleton with exposed actuators and inlaid teal crystal parts, helmet with lit visor, still visibly hand-repaired (仮称：強化外骨格) |
 
-残り5枚は6種とも同じ指示。**A0はB1、A1はB2、A2とA3はB3、A4はB4、A5はB5**。
+動きの5枚。
 
-| ID | 型・背景 | 最終寸法 | SUBJECT（防具ごとに共通） |
+| ID | 型・背景 | 最終寸法 | SUBJECT |
 | :--- | :--- | :--- | :--- |
-| `PL-A{0-5}-RUN` | G32・KG | 160×160 | 6-cell half run cycle WITHOUT ARMS, tracing the poses of a guide sheet. A0は `docs/gemini/RUN.md`、A1〜A5は `PL-A0-RUN` を1枚目、各 `-REF` を2枚目に添付する（文は `docs/gemini/B2.md` 以降）。反対の足の6コマは加工で作る |
-| `PL-A{0-5}-ACT` | G42・KG | 160×160 | same, WITHOUT ARMS: cell 1 idle, cell 2 idle breathing, cell 3 jump rising, cell 4 falling, cell 5 landing, cell 6 crouching, cell 7 sliding low on the ground, cell 8 recoiling from a hit |
-| `PL-A{0-5}-ROL` | G42・KG | 160×160 | same, WITH ARMS, no weapon: cells 1-4 forward dodge roll, cell 5 reaching forward to interact, cell 6 hanging with one hand raised overhead (do not draw any wire or rope), cell 7 collapsing to knees, cell 8 lying on the ground |
-| `PL-A{0-5}-ARM` | G22・KG | 96×96 | only detached arms of this character pointing straight right, no body, no weapon: cell 1 near arm with one-handed pistol grip, cell 2 near arm bent for a two-handed rifle grip, cell 3 far arm with one-handed support, cell 4 far arm reaching forward to hold a rifle barrel |
-| `PL-A{0-5}-RLD` | G42・KG | 96×96 | near arm only, reload sequence tracing the poses of a guide sheet: cells 1-2 pulling out a magazine, cells 3-4 empty hand reaching to the belt, cell 5 lifting a new magazine, cell 6 pushing it in, cell 7 pulling a lever, cell 8 the magazine alone. A0は `RELOAD-GUIDE` と `PL-A0-ARM`、A1〜A5は `PL-A0-RLD` と各 `-ARM` を添付する。全武器で共用 |
+| `PL-A0-RUN` | G32・KG | 160×160 | 6-cell half run cycle WITHOUT ARMS, tracing the poses of a guide sheet. 文は `docs/gemini/RUN.md`。反対の足の6コマは加工で作る |
+| `PL-A0-ACT` | G42・KG | 160×160 | same, WITHOUT ARMS: cell 1 idle, cell 2 idle breathing, cell 3 jump rising, cell 4 falling, cell 5 landing, cell 6 crouching, cell 7 sliding low on the ground, cell 8 recoiling from a hit |
+| `PL-A0-ROL` | G42・KG | 160×160 | same, WITH ARMS, no weapon: cells 1-4 forward dodge roll, cell 5 reaching forward to interact, cell 6 hanging with one hand raised overhead (do not draw any wire or rope), cell 7 collapsing to knees, cell 8 lying on the ground |
+| `PL-A0-ARM` | G22・KG | 96×96 | only detached arms of this character pointing straight right, no body, no weapon: cell 1 near arm with one-handed pistol grip, cell 2 near arm bent for a two-handed rifle grip, cell 3 far arm with one-handed support, cell 4 far arm reaching forward to hold a rifle barrel |
+| `PL-A0-RLD` | G42・KG | 96×96 | near arm only, reload sequence tracing the poses of a guide sheet: cells 1-2 pulling out a magazine, cells 3-4 empty hand reaching to the belt, cell 5 lifting a new magazine, cell 6 pushing it in, cell 7 pulling a lever, cell 8 the magazine alone. `RELOAD-GUIDE` と `PL-A0-ARM` を添付する。全武器で共用 |
 
 ### 6.3 武器
 
@@ -217,20 +216,7 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
 | `W-HG-1` | S169・KG | 192×96 | B1 | crude pipe pistol made of junk, tape-wrapped grip (仮称：廃材拳銃) |
-| `W-HG-2` | S169・KG | 192×96 | B2 | practical custom pistol, machined slide, compact sight, worn finish (仮称：改修拳銃) |
-| `W-HG-3` | S169・KG | 192×96 | B5 | hybrid pistol, military frame grown together with teal crystal along the barrel (仮称：晶銃) |
 | `W-SG-1` | S169・KG | 192×96 | B2 | homemade pump-action shotgun of water pipes and wood scrap (水道管散弾銃。文と見本は `docs/gemini/SHOTGUN.md`) |
-| `W-SG-2` | S169・KG | 192×96 | B4 | pump-action combat shotgun with shell holder and patched stock (仮称：検問散弾銃) |
-| `W-SG-3` | S169・KG | 192×96 | B5 | heavy shotgun with a split crystal chamber, black resin reinforcement (仮称：破晶砲) |
-| `W-AR-1` | S169・KG | 192×96 | B2 | improvised automatic rifle of mismatched parts, bent magazine (仮称：寄せ集め小銃) |
-| `W-AR-2` | S169・KG | 192×96 | B4 | refurbished military assault rifle, rail, foregrip, faded paint (仮称：旧軍小銃) |
-| `W-AR-3` | S169・KG | 192×96 | B5 | assault rifle with floating barrel segments held by unknown material (仮称：浮鳴銃) |
-| `W-SR-1` | S169・KG | 192×96 | B3 | long hunting rifle with a taped camera lens as scope (仮称：望遠猟銃) |
-| `W-SR-2` | S169・KG | 192×96 | B4 | coil-assisted sniper rifle with exposed copper coils and battery pack (仮称：電磁狙撃銃) |
-| `W-SR-3` | S169・KG | 192×96 | B5 | railgun, two long rails around a thin line of violet crystal (仮称：境界砲) |
-| `W-SP-1` | S169・KG | 192×96 | B3 | odd device built from a microwave emitter and car battery, pistol grip (仮称：電子レンジ銃) |
-| `W-SP-2` | S169・KG | 192×96 | B4 | arc projector with ceramic insulators and a caged glass tube (仮称：放電機) |
-| `W-SP-3` | S169・KG | 192×96 | B5 | weapon that seems grown rather than built, seamless dark metal, one teal core (仮称：名前のない銃) |
 
 **近接武器**（5種類、各1枚）と、握る腕。貼り付ける文は [`gemini/MELEE.md`](gemini/MELEE.md)。右向き・柄が左・刃は下。段階2以降の絵は、近接武器の進化を作るときに決める。
 
@@ -261,28 +247,17 @@ R1＝錆びたベッドタウン、R2＝旧重工業プラント、R3＝第3監�
 | `EN-R1-01` | G42・KG | 160×160 | B1 | ordinary lean stray dog, dusty tan-brown fur, worn red collar, realistic animal, not a monster (野犬。変異野犬から描き直し。文は [`gemini/BAG-DOG.md`](gemini/BAG-DOG.md)) |
 | `EN-R1-02` | G42・KG | 160×160 | B1 | small rusty hovering security drone with cracked lens and dangling cable (暴走警備ドローン) |
 | `EN-R1-03` | G42・KG | 160×160 | B2 | hostile scavenger in a slate-gray hooded raincoat and dust mask holding a crude pipe gun, realistic person (敵対スカベンジャー。文と見本は [`gemini/RAIDER.md`](gemini/RAIDER.md)) |
-| `EN-R2-01` | G42・KG | 160×160 | B3 | heavy bipedal security robot, riot shield arm, hazard paint worn away (強化警備ロボ) |
-| `EN-R2-02` | G42・KG | 160×160 | B3 | armored scavenger with welded plates and a heavy machine gun (重装スカベンジャー) |
-| `EN-R2-03` | G42・KG | 160×160 | B3 | early mutant, hunched, factory uniform fused to skin, one swollen arm, no gore (初期変異体) |
-| `EN-R3-01` | G42・KG | 160×160 | B4 | amorphous dark liquid creature with small crystals floating inside (滲み) |
-| `EN-R3-02` | G42・KG | 160×160 | B4 | floating cluster of teal crystal shards orbiting an empty center (晶片) |
-| `EN-R3-03` | G42・KG | 160×160 | B4 | four-legged beast of translucent crystal, no face, too many joints (晶獣) |
-| `EN-R4-01` | G42・KG | 160×160 | B5 | tall thin silhouette that resembles a person only from far away, folded like paper, violet edges (似姿) |
 
-R4の他の敵はR3の3種を色替えして使うため、注文しない。
+エリア2〜5の敵と環境の生き物は §6.14。同じ仲間の上位の個体は、ゲーム側の色替えで作る（注文しない）。
 
 ### 6.5 ボス
 
-`-A` を参照画像として `-B` を作る。
+`-A` を参照画像として `-B` を作る。エリア3と5のボスは §6.14。
 
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
 | `BO-R1-A` | 1枚・KG | 全長380 | B2 | ordinary driverless Japanese municipal garbage truck, side view, real machine with no face or mouth（回収車。依頼文は [TRUCK.md](gemini/TRUCK.md)） |
 | `BO-R1-B` | 1枚・KG | 全長380 | B2 | the same garbage truck after a crash, cab tipped forward, engine exposed |
-| `BO-R2-A` | G32・KG | 320×320 | B3 | multi-legged autonomous checkpoint defense machine with a gate-barrier arm and twin cannons: cells 1-2 idle, cells 3-4 walking, cell 5 lowering cannons, cell 6 cannons in firing pose (検問の番人) |
-| `BO-R2-B` | G32・KG | 320×320 | B3 | same machine: cell 1 raising the barrier arm, cell 2 slamming it down, cell 3 bracing legs, cell 4 scanning eye open and exposed, cell 5 damaged, cell 6 wrecked |
-| `BO-R3-A` | G32・KG | 320×320 | B4 | several observers and their instruments fused into one large crystal mass, dials and lab coats visible inside, solemn, no gore: cells 1-2 idle, cells 3-4 drifting, cell 5 dials turning to one side, cell 6 releasing crystal spikes (観測者) |
-| `BO-R3-B` | G32・KG | 320×320 | B4 | same crystal mass: cell 1 folding inward, cell 2 splitting into halves, cell 3 reaching limbs of lenses, cell 4 core exposed, cell 5 fractured, cell 6 dim and still |
 
 ### 6.6 背景
 
@@ -293,18 +268,6 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | `BG-R1-FAR` | S219・OP | 1008×432 | B1 | hazy ochre sky, the inner face of a colossal containment wall filling the horizon, tiny faded apartment blocks |
 | `BG-R1-MID` | S219・KG | 1008×432 | B1 | row of abandoned apartment buildings with laundry still on balconies, water tanks, power poles |
 | `BG-R1-NEAR` | S219・KG | 1008×432 | B1 | overpass pillars, dead vending machines, a ruined convenience store front, bicycles, lower half only |
-| `BG-R1-IN` | S219・OP | 1008×432 | B2 | dim apartment corridor interior, rows of doors, mailboxes, peeling paint |
-| `BG-R2-FAR` | S219・OP | 1008×432 | B3 | heavy industrial skyline in yellow-gray smog, cooling towers, chimneys, second containment wall |
-| `BG-R2-MID` | S219・KG | 1008×432 | B3 | pipelines, tanks, gantry cranes, military watchtowers |
-| `BG-R2-NEAR` | S219・KG | 1008×432 | B3 | checkpoint barriers, sandbags, valves and leaking pipes, lower half only |
-| `BG-R2-IN` | S219・OP | 1008×432 | B3 | factory interior, stopped conveyor lines, hanging chains, dead warning lamps |
-| `BG-R3-FAR` | S219・OP | 1008×432 | B4 | dark teal sky over a plain, an impossibly large geometric silhouette beyond the horizon, no explanation |
-| `BG-R3-MID` | S219・KG | 1008×432 | B4 | observation domes, antenna arrays, buildings half swallowed by crystal |
-| `BG-R3-NEAR` | S219・KG | 1008×432 | B4 | broken fences, instrument tripods, crystal growths, lower half only |
-| `BG-R3-IN` | S219・OP | 1008×432 | B4 | abandoned research station interior, monitors, paper records, frost-like crystal on walls |
-| `BG-R4-FAR` | S219・OP | 1008×432 | B5 | sky with no clear up or down, layers of land folded over each other, violet and teal dusk |
-| `BG-R4-MID` | S219・KG | 1008×432 | B5 | fragments of familiar buildings floating at wrong angles, joined by crystal |
-| `BG-R4-NEAR` | S219・KG | 1008×432 | B5 | twisted railings, stairs leading nowhere, thin crystal threads, lower half only |
 
 ### 6.7 地形・小物
 
@@ -318,20 +281,7 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | `TL-R1-WAL` | S11・OP | 256×256 | B1 | dark stained apartment wall, low contrast |
 | `TL-R1-EDG` | G42・KM | 64×64 | B1 | concrete floor edges with weeds, thin rusty scaffold platform, metal ladder |
 | `TL-R1-PRP` | G43・KM | 160×160 | B1 | vending machine; bicycle; washing machine; mailbox cluster; street sign without text; plastic chair; garbage bags; potted dead plant; shopping cart; laundry line; phone booth; stacked crates |
-| `TL-R2-GND` | S11・OP | 256×256 | B3 | riveted steel plates over concrete, oil stains |
-| `TL-R2-WAL` | S11・OP | 256×256 | B3 | dark factory wall with pipes, low contrast |
-| `TL-R2-EDG` | G42・KG | 64×64 | B3 | steel floor edges with worn hazard stripes, grated catwalk platform, industrial ladder |
-| `TL-R2-PRP` | G43・KG | 160×160 | B3 | oil drum; control panel; valve wheel; tool cabinet; sandbag wall; military crate; broken forklift; gas cylinder rack; warning lamp; helmet on a pole; cable reel; checkpoint booth |
-| `TL-R3-GND` | S11・OP | 256×256 | B4 | pale composite panels and frozen soil invaded by thin teal crystal veins |
-| `TL-R3-WAL` | S11・OP | 256×256 | B4 | dark laboratory wall with faint crystal frost, low contrast |
-| `TL-R3-EDG` | G42・KG | 64×64 | B4 | white composite floor edges cracked by crystal, thin lab walkway platform, aluminum ladder |
-| `TL-R3-PRP` | G43・KG | 160×160 | B4 | telescope mount; server rack; sample case; tripod sensor; lab desk; fallen antenna; coat on a hook; cot bed; crystal cluster small; crystal cluster large; whiteboard without writing; oxygen tank |
-| `TL-R4-GND` | S11・OP | 256×256 | B5 | compressed layers of concrete, soil, furniture and crystal, twisted together |
-| `TL-R4-WAL` | S11・OP | 256×256 | B5 | dark surface that looks like folded wallpaper and stone, low contrast |
-| `TL-R4-EDG` | G42・KG | 64×64 | B5 | floor edges of mismatched fragments bound by crystal, floating slab platform, thread-like ladder |
-| `TL-R4-PRP` | G43・KG | 160×160 | B5 | door standing alone; upside-down streetlight; frozen clock without numbers; melted vending machine; floating stairs piece; crystal tree; half a car; row of empty chairs; hanging shoes; mirror with no reflection; bent rail; stone sphere |
 | `TL-CM-01` | G43・KG | 160×160 | B1 | escape elevator closed; escape elevator open; metal door closed; metal door open; loot crate closed; loot crate open; locker closed; locker open; safe zone marker post; deployed camp with tarp and lamp; camp storage box; control switch |
-| `TL-CM-02` | G43・KG | 160×160 | B3 | cracked wall intact; cracked wall broken; grapple anchor ring; narrow duct opening; toxic vent; toxic puddle; radiation hazard barrel; crystal barrier; power generator; card reader; cargo lift platform; blueprint case |
 
 ### 6.8 拠点
 
@@ -341,9 +291,6 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
 | `HB-ROOM-1` | S219・OP | 840×360 | B1 | interior cutaway of a poor leaking shipping container home, side view, rust, bare bulb, bucket under a leak, mostly empty floor |
-| `HB-ROOM-2` | S219・OP | 840×360 | B3 | same container interior, same layout: leaks patched, insulation boards, better wiring, a small rug, mostly empty floor |
-| `HB-ROOM-3` | S219・OP | 840×360 | B5 | same container interior, same layout: warm lamps, wood panels, curtains, still humble, mostly empty floor |
-| `HB-OUT` | S219・OP | 840×360 | B2 | slum of stacked containers at the foot of a colossal wall at dusk, small warm windows, laundry, steam |
 | `HB-BNC` | G22・KG | 160×160 | B1 | workbench in 4 upgrade stages: cardboard box desk; scrap wood bench; steel bench with vise; advanced bench with arm and lamp |
 | `HB-BED` | G22・KG | 160×160 | B1 | bed in 4 upgrade stages: torn sleeping bag; mattress on pallets; simple pipe bed; comfortable bed with blanket |
 | `HB-PCR` | G22・KG | 160×160 | B1 | radio and PC in 4 upgrade stages: cheap old radio; radio transceiver set; old CRT computer; multi-monitor station with antenna |
@@ -352,7 +299,6 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | `HB-FRG` | G22・KG | 160×160 | B2 | refrigerator in 4 stages: empty marked spot with a crate; dented mini fridge; old household fridge; large clean fridge |
 | `HB-SHW` | G22・KG | 160×160 | B2 | shower in 4 stages: bucket and hose; curtain shower; metal shower booth; clean shower booth with heater |
 | `HB-ANL` | G22・KG | 160×160 | B2 | artifact analyzer in 4 stages: empty cable-covered stand; crude scanner from junk; medical-like scanner; advanced analyzer with teal chamber |
-| `HB-GDS` | G43・KM | 64×64 | B2 | potted plant; coffee maker; record player; floor lamp; wall clock without numbers; poster of a landscape; string lights; cat-shaped cushion; bookshelf; electric fan; tea kettle; framed photo with a faded image |
 
 設備の1コマ目は初期状態。`FRG`・`SHW`・`ANL` の1コマ目は未購入時の見た目として使う。
 
@@ -365,9 +311,6 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
 | `NP-SIS` | G22・KG | 320×320 | B1 | tough junk dealer woman in her forties, rolled sleeves, work apron, short tied hair, cigarette-shaped candy; cell 4 a rare worried look (ジャンク屋の姉御) |
-| `NP-OPR` | G22・KG | 320×320 | B2 | young adult radio operator with large headphones, messy hair, tired friendly eyes, oversized jacket; cell 4 serious, hand on the headset (情報屋) |
-| `NP-BRK` | G22・KG | 320×320 | B3 | slender black-market broker in an immaculate old suit and half mask, gloves, polite; cell 4 examining something with a loupe (闇ブローカー) |
-| `NP-COL` | G22・KG | 320×320 | B4 | eccentric elderly collector, thick glasses, cardigan covered with old badges; cell 4 delighted, nearly in tears (コレクター) |
 
 ### 6.10 品物アイコン
 
@@ -376,8 +319,6 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | ID | 内容 | 順 |
 | :--- | :--- | :-- |
 | `IC-ITM-01` | 生活廃品 | B1 |
-| `IC-ITM-02` | 工業・軍用部品 | B3 |
-| `IC-ITM-03` | 未知の物質 | B4 |
 | `IC-ITM-04` | アーティファクト | B2 |
 | `IC-ITM-05` | 旧時代品・消耗品 | B1 |
 | `IC-ITM-06` | アクセサリー | B2 |
@@ -407,48 +348,6 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | 14 | `itm_purse` | 小銭入れ | small coin purse |
 | 15 | `itm_cloth` | 布の切れ端 | folded cloth scraps |
 | 16 | `itm_lighter` | 空のライター | empty lighter |
-
-**`IC-ITM-02` 工業・軍用部品**
-
-| # | ID | 名称 | 英語 |
-| --: | :--- | :--- | :--- |
-| 1 | `itm_pcb` | 精密基板 | precision circuit board |
-| 2 | `itm_connector` | 軍用コネクタ | military cable connector |
-| 3 | `itm_plate` | 装甲板の破片 | broken armor plate |
-| 4 | `itm_servo` | サーボモーター | servo motor |
-| 5 | `itm_lens` | 光学レンズ | optical lens |
-| 6 | `itm_spring` | 強化バネ | heavy spring |
-| 7 | `itm_cable` | 耐熱ケーブル | heat-resistant cable |
-| 8 | `itm_cell` | 小型電池セル | compact power cell |
-| 9 | `itm_fin` | 冷却フィン | metal heat sink |
-| 10 | `itm_valve` | 圧力弁 | pressure valve |
-| 11 | `itm_bearing` | ベアリング | ball bearing |
-| 12 | `itm_aramid` | 防弾繊維 | roll of ballistic fabric |
-| 13 | `itm_igniter` | 点火装置の残骸 | broken ignition module |
-| 14 | `itm_sensor` | センサーユニット | sensor unit |
-| 15 | `itm_ingot` | 合金インゴット | alloy ingot |
-| 16 | `itm_grease` | 軍用潤滑油 | tin of military grease |
-
-**`IC-ITM-03` 未知の物質**
-
-| # | ID | 名称 | 英語 |
-| --: | :--- | :--- | :--- |
-| 1 | `itm_glint` | 微光の欠片 | small faintly bright teal shard |
-| 2 | `itm_dust` | 結晶粉 | vial of crystal powder |
-| 3 | `itm_warped` | 歪んだ鉄片 | iron piece bent into an impossible loop |
-| 4 | `itm_resin` | 黒い樹脂 | lump of glossy black resin |
-| 5 | `itm_fiber` | 脈打つ繊維 | bundle of vein-like violet fiber |
-| 6 | `itm_floatstone` | 浮く小石 | pebble floating above a tray |
-| 7 | `itm_core` | 結晶核 | dense teal crystal core |
-| 8 | `itm_water` | 反転した水 | jar with water resting at the top |
-| 9 | `itm_bone` | 鳴る骨 | hollow flute-like pale bone |
-| 10 | `itm_leaf` | 透明な葉 | transparent glass-like leaf |
-| 11 | `itm_ember` | 冷えない火種 | small ember in a metal cage |
-| 12 | `itm_sphere` | 継ぎ目のない球 | seamless dark metal sphere |
-| 13 | `itm_shadow` | 影の染み | flat shadow sealed between glass plates |
-| 14 | `itm_purecrystal` | 高純度結晶 | flawless tall crystal |
-| 15 | `itm_thread` | 境界の糸 | spool of thin violet thread |
-| 16 | `itm_nameless` | 名前のない金属 | ingot of strange iridescent metal |
 
 **`IC-ITM-04` アーティファクト**
 
@@ -534,6 +433,92 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | 15 | `key_map` | 測量図の断片 | torn survey map piece |
 | 16 | `key_log` | 観測記録 | sealed old data recorder |
 
+**`IC-ITM-02` エリア2・3の品**
+
+| # | ID | 名称 | 英語 |
+| --: | :--- | :--- | :--- |
+| 1 | `itm_gauge` | 水圧計 | brass water pressure gauge with a blank dial |
+| 2 | `itm_bvalve` | 真鍮の弁 | brass pipe valve with a small handle |
+| 3 | `itm_pump` | 小型ポンプ | small electric water pump |
+| 4 | `itm_filter` | 浄水カートリッジ | cylindrical water filter cartridge |
+| 5 | `itm_hose` | 耐圧ホース | coiled thick rubber hose with metal ends |
+| 6 | `itm_meter` | 検針器 | old handheld meter reader with a dark blank screen |
+| 7 | `itm_tablet` | 塩素の錠剤 | small plastic jar of white tablets with a blank label |
+| 8 | `itm_rotor` | 水車の羽根 | bent metal impeller wheel |
+| 9 | `itm_servo` | サーボモーター | small servo motor with a gear |
+| 10 | `itm_bearing` | ベアリング | steel ball bearing ring |
+| 11 | `itm_frame` | アルミの骨組み | light aluminum frame tube with brackets |
+| 12 | `itm_strap` | 荷締めベルト | orange-gray cargo strap with a ratchet buckle |
+| 13 | `itm_scanner` | 荷札の読み取り機 | handheld barcode scanner gun, no text |
+| 14 | `itm_liftcell` | 搬送機の電池 | boxy rechargeable battery pack with a handle |
+| 15 | `itm_parcel` | 未開封の小包 | small unopened cardboard parcel tied with string, blank label |
+| 16 | `itm_cable` | 耐熱ケーブル | bundle of thick heat-resistant cable |
+
+**`IC-ITM-08` エリア4・5の品**
+
+| # | ID | 名称 | 英語 |
+| --: | :--- | :--- | :--- |
+| 1 | `itm_tube` | 真空管 | glass vacuum tube |
+| 2 | `itm_lens` | 光学レンズ | thick round optical lens in a metal ring |
+| 3 | `itm_osc` | 水晶発振子 | small metal-cased quartz oscillator with two pins |
+| 4 | `itm_reel` | 記録の磁気テープ | reel of magnetic recording tape |
+| 5 | `itm_coil` | 高圧コイル | copper high-voltage coil on a ceramic core |
+| 6 | `itm_horn` | アンテナの芯 | small metal feed horn of a dish antenna |
+| 7 | `itm_gyro` | ジャイロ | precision gyroscope in a round metal cage |
+| 8 | `itm_goldpcb` | 金メッキの基板 | circuit board with gold-plated contacts |
+| 9 | `itm_plate` | 装甲板の破片 | broken thick armor plate with a bolt hole |
+| 10 | `itm_aramid` | 防弾繊維 | roll of woven ballistic fabric |
+| 11 | `itm_ingot` | 合金のかたまり | dull gray alloy ingot |
+| 12 | `itm_optic` | 哨兵の照準眼 | round red-glass machine eye with a torn cable |
+| 13 | `itm_muscle` | 人工筋の束 | bundle of black artificial muscle cords with metal clamps |
+| 14 | `itm_fuelcell` | 燃料電池 | compact gray fuel cell block |
+| 15 | `itm_cipher` | 暗号チップ | small black chip in a clear hard case |
+| 16 | `itm_ceramic` | 耐熱陶板 | thick off-white ceramic tile with a chipped corner |
+
+**`IC-ITM-09` 採れる物・食べ物**
+
+| # | ID | 名称 | 英語 |
+| --: | :--- | :--- | :--- |
+| 1 | `bio_birdmeat` | ドロツツキの肉 | raw bird thigh wrapped in a broad leaf |
+| 2 | `bio_fish` | 川の魚 | small plain silver river fish |
+| 3 | `bio_water` | 澄んだ水 | clear water in a canvas water bag |
+| 4 | `bio_lamp` | ミズアカリの瓶 | glass jar with three tiny glowing teal water insects |
+| 5 | `bio_hide` | ドロハミの皮 | folded dark leathery hide with mud-brown mottling |
+| 6 | `bio_shoot` | 葦の芽 | bundle of pale reed shoots |
+| 7 | `bio_moss` | 水苔 | handful of soft yellow-brown moss |
+| 8 | `bio_clam` | 淡水の貝 | three brown freshwater clams |
+| 9 | `bio_silk` | カゲバリの糸 | spool of pale gray spider-like silk |
+| 10 | `bio_spine` | カゲバリの脚棘 | long curved dark insect leg spine |
+| 11 | `bio_root` | 甘い根 | knobbly reddish-brown edible root |
+| 12 | `bio_berry` | ツタの実 | small bunch of dark red berries |
+| 13 | `bio_syrinx` | コエマネの鳴管 | small dried branching tube like a bird's voice organ |
+| 14 | `bio_scale` | ネジツミの殻 | pile of overlapping metallic gray beetle shells |
+| 15 | `bio_film` | キリオヨギの膜 | folded translucent milky film with faint violet edges |
+| 16 | `bio_floss` | ガケワタの綿 | tuft of pale floating seed fluff tied with thread |
+
+**`IC-ITM-03` 未知の物質（エリア5）**
+
+| # | ID | 名称 | 英語 |
+| --: | :--- | :--- | :--- |
+| 1 | `unk_glint` | 微光の欠片 | small faintly bright teal shard |
+| 2 | `unk_dust` | 結晶粉 | corked vial of pale teal crystal powder |
+| 3 | `unk_resin` | 黒い樹脂 | lump of glossy black resin |
+| 4 | `unk_leaf` | 透明な葉 | transparent glass-like leaf |
+| 5 | `unk_fiber` | 脈打つ繊維 | bundle of vein-like violet fiber |
+| 6 | `unk_float` | 浮く小石 | pebble floating above a small metal tray |
+| 7 | `unk_thread` | 境界の糸 | spool of thin violet thread |
+| 8 | `unk_water` | 反転した水 | sealed jar with water resting at the top |
+| 9 | `unk_tack` | 留め石 | rough dark iron-gray stone pinned in the middle of a small wire frame, with one thin teal line |
+| 10 | `unk_hum` | 鳴り骨 | hollow flute-like pale bone with fine parallel grooves |
+| 11 | `unk_ember` | 冷えない火種 | small amber ember in a round metal cage |
+| 12 | `unk_shadow` | 影の染み | flat black shadow sealed between two glass plates |
+| 13 | `unk_glass` | 遅れて映る硝子 | rippled hand-sized piece of mirror glass |
+| 14 | `unk_nameless` | 名前のない金属 | ingot of strange iridescent dark metal |
+| 15 | `unk_core` | 結晶核 | dense teal crystal core |
+| 16 | `unk_sphere` | 継ぎ目のない球 | seamless dark metal sphere |
+
+売値と使い道は [エリア設計図](06_AREA_BLUEPRINT.md) §5。エリア6専用の図面と、小銃・狙撃銃・電池の弾は `IC-AMM-02`。
+
 ### 6.11 操作アイコン
 
 ボタンの枠やゲージはCSSで作るため注文しない。**白一色の太い線画**で、色はゲーム側で付ける。
@@ -541,7 +526,6 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
 | :--- | :--- | :--- | :-- | :--- |
 | `UI-01` | G44・KG | 64×64 | B1 | 16 bold flat white pictograms, one per cell: crosshair; upward jump arrow; dodge roll figure; reload arrows with magazine; medical cross; hand touching; backpack; map; pause bars; gear; coin; food bowl; water drop; lightning bolt; house; exit door with arrow |
-| `UI-02` | G44・KG | 64×64 | B2 | 16 bold flat white pictograms, one per cell: grappling hook; bomb; double upward arrow; sliding figure; gas mask; radiation trefoil; flame; poison droplet with bubbles; crystal; heart; shield; wrench; magnifier over cube; padlock; crossed-out circle; skull |
 
 ### 6.12 エフェクト
 
@@ -551,18 +535,125 @@ R4の他の敵はR3の3種を色替えして使うため、注文しない。
 | :--- | :--- | :--- | :-- | :--- |
 | `FX-01` | G42・BK | 96×96 | B1 | muzzle flashes pointing right: cells 1-2 small pistol, cells 3-4 wide shotgun, cells 5-6 rifle, cells 7-8 teal energy |
 | `FX-02` | G42・BK | 96×96 | B1 | impact effects: cells 1-4 yellow sparks on metal growing then fading, cells 5-8 dusty hit burst growing then fading |
-| `FX-03` | G42・BK | 96×96 | B2 | 8-frame explosion sequence from flash to fading embers |
-| `FX-04` | G42・BK | 96×96 | B4 | 8-frame teal and violet crystal shatter burst |
-| `FX-05` | G42・BK | 96×96 | B3 | 8-frame pale gray smoke puff expanding and thinning |
 | `FX-06` | G42・BK | 96×96 | B1 | projectiles and pickups: bullet tracer; heavy slug; drone laser bolt; teal orb; violet spike; throwing scrap glow; small pickup sparkle; large pickup light pillar |
 
 ### 6.13 キービジュアル
 
-| ID | 型・背景 | 最終寸法 | 順 | SUBJECT |
-| :--- | :--- | :--- | :-- | :--- |
-| `KV-01` | S169・OP | 960×540 | B5 | the scavenger seen small from behind, standing at an open gate in a colossal wall, beyond it an endless hazy land with shapes too large to understand, empty sky at the upper left for a title |
+`KV-01` は §6.14（エリア5）。タイトルロゴは文字の乱れを避けるため、画像生成では作らない。
 
-タイトルロゴは文字の乱れを避けるため、画像生成では作らない。
+### 6.14 エリア2〜5と、残りの素材
+
+英文のSUBJECTは各依頼書にある。最終寸法は加工後のゲーム内サイズ（px）。
+
+**エリア1の残りと拠点**（[`P2-REST.md`](gemini/P2-REST.md)）
+
+| ID | 型・背景 | 最終寸法 | 中身 |
+| :--- | :--- | :--- | :--- |
+| `W-HG-2` | S169・KG | 192×96 | 改修拳銃 |
+| `NP-OPR` | G22・KG | 320×320 | オペレーター（無線の相棒） |
+| `HB-GDS` | G43・KM | 64×64 | 部屋に置く小物（12種） |
+| `HB-OUT` | S219・OP | 840×360 | 拠点の外の景色 |
+| `BG-R1-IN` | S219・OP | 1008×432 | エリア1の屋内 |
+| `UI-02` | G44・KG | 64×64 | 力と状態の印（16種） |
+| `FX-03` | G42・BK | 96×96 | 爆発 |
+
+**エリア2「枯れた運河・旧給水区」**（[`AREA2.md`](gemini/AREA2.md)）
+
+| ID | 型・背景 | 最終寸法 | 中身 |
+| :--- | :--- | :--- | :--- |
+| `EN-R2-01` | G42・KG | 160×160 | ドロハミ（浅瀬に潜む敵） |
+| `EN-R2-02` | G42・KG | 160×160 | ドロツツキ（食べられる鳥） |
+| `EN-R2-03` | G42・KG | 48×48 | ミズアカリ（光る水生虫） |
+| `BG-R2-FAR` | S219・OP | 1008×432 | 背景：遠景 |
+| `BG-R2-MID` | S219・KG | 1008×432 | 背景：中景 |
+| `BG-R2-NEAR` | S219・KG | 1008×432 | 背景：近景 |
+| `BG-R2-IN` | S219・OP | 1008×432 | 背景：屋内 |
+| `TL-R2-GND` | S11・OP | 256×256 | 地面の中身 |
+| `TL-R2-WAL` | S11・OP | 256×256 | 奥の壁 |
+| `TL-R2-EDG` | G42・KM | 64×64 | 床のふちと足場 |
+| `TL-R2-PRP` | G43・KM | 160×160 | 小物（12種） |
+| `W-AR-1` | S169・KG | 192×96 | 寄せ集め小銃 |
+| `PL-A2-PRT` | G21・KG | 40×40 | 軽装タクティカルの肩当てと膝当て |
+| `IC-ITM-02` | G44・KG | 48×48 | エリア2・3の品（16種） |
+| `IC-ITM-09` | G44・KG | 48×48 | 採れる物・食べ物（16種） |
+| `TL-CM-02` | G43・KM | 160×160 | 仕掛け（12種） |
+| `IC-AMM-02` | G22・KG | 48×48 | 弾と図面のアイコン（4種） |
+| `NP-BRK` | G22・KG | 320×320 | 闇ブローカー |
+
+**エリア3「ツタの高架・物流倉庫跡」**（[`AREA3.md`](gemini/AREA3.md)）
+
+| ID | 型・背景 | 最終寸法 | 中身 |
+| :--- | :--- | :--- | :--- |
+| `EN-R3-01` | G42・KG | 160×160 | カゲバリ（待ち伏せする虫） |
+| `EN-R3-02` | G42・KG | 160×160 | 仕分け機（倉庫の機械） |
+| `EN-R3-03` | G42・KG | 64×64 | ヌケミチ（根の穴へ逃げる小動物） |
+| `BG-R3-FAR` | S219・OP | 1008×432 | 背景：遠景 |
+| `BG-R3-MID` | S219・KG | 1008×432 | 背景：中景 |
+| `BG-R3-NEAR` | S219・KG | 1008×432 | 背景：近景 |
+| `BG-R3-IN` | S219・OP | 1008×432 | 背景：屋内 |
+| `TL-R3-GND` | S11・OP | 256×256 | 地面の中身 |
+| `TL-R3-WAL` | S11・OP | 256×256 | 奥の壁 |
+| `TL-R3-EDG` | G42・KM | 64×64 | 床のふちと足場 |
+| `TL-R3-PRP` | G43・KM | 160×160 | 小物（12種） |
+| `BO-R3-A` | S169・KG | 380×214 | ボス「タナヌシ」（構え） |
+| `BO-R3-B` | S169・KG | 380×214 | ボス「タナヌシ」（腹を見せて止まった姿） |
+| `W-SR-1` | S169・KG | 192×96 | 望遠猟銃 |
+| `W-SG-2` | S169・KG | 192×96 | 検問散弾銃 |
+| `HB-ROOM-2` | S219・OP | 840×360 | 拠点の部屋・2段階目 |
+
+**エリア4「旧観測所・無線中継塔」**（[`AREA4.md`](gemini/AREA4.md)）
+
+| ID | 型・背景 | 最終寸法 | 中身 |
+| :--- | :--- | :--- | :--- |
+| `EN-R4-01` | G42・KG | 160×160 | コエマネ（声をまねる鳥） |
+| `EN-R4-02` | G42・KG | 96×96 | ネジツミ（金物を集める虫） |
+| `EN-R4-03` | G42・KG | 48×48 | ホシムシ（電気に集まる羽虫） |
+| `BG-R4-FAR` | S219・OP | 1008×432 | 背景：遠景 |
+| `BG-R4-MID` | S219・KG | 1008×432 | 背景：中景 |
+| `BG-R4-NEAR` | S219・KG | 1008×432 | 背景：近景 |
+| `BG-R4-IN` | S219・OP | 1008×432 | 背景：屋内 |
+| `TL-R4-GND` | S11・OP | 256×256 | 地面の中身 |
+| `TL-R4-WAL` | S11・OP | 256×256 | 奥の壁 |
+| `TL-R4-EDG` | G42・KM | 64×64 | 床のふちと足場 |
+| `TL-R4-PRP` | G43・KM | 160×160 | 小物（12種） |
+| `W-AR-2` | S169・KG | 192×96 | 旧軍小銃 |
+| `W-SR-2` | S169・KG | 192×96 | 電磁狙撃銃 |
+| `W-SP-1` | S169・KG | 192×96 | 電子レンジ銃 |
+| `PL-A3-PRT` | G21・KG | 40×40 | 防護服の肩当てと膝当て |
+| `IC-ITM-08` | G44・KG | 48×48 | エリア4・5の品（16種） |
+| `NP-COL` | G22・KG | 320×320 | コレクター |
+| `FX-05` | G42・BK | 96×96 | 煙 |
+
+**エリア5「外縁防壁・最果ての検問」と、エリア6以降の専用武器・防具**（[`AREA5.md`](gemini/AREA5.md)）
+
+| ID | 型・背景 | 最終寸法 | 中身 |
+| :--- | :--- | :--- | :--- |
+| `EN-R5-01` | G42・KG | 160×160 | 哨兵（旧防衛の機械） |
+| `EN-R5-02` | G42・KG | 160×160 | キリオヨギ（霧を泳ぐ生き物） |
+| `EN-R5-03` | G42・KG | 48×48 | ガケワタ（風に乗る綿の生き物） |
+| `BG-R5-FAR` | S219・OP | 1008×432 | 背景：遠景 |
+| `BG-R5-MID` | S219・KG | 1008×432 | 背景：中景 |
+| `BG-R5-NEAR` | S219・KG | 1008×432 | 背景：近景 |
+| `BG-R5-IN` | S219・OP | 1008×432 | 背景：屋内 |
+| `TL-R5-GND` | S11・OP | 256×256 | 地面の中身 |
+| `TL-R5-WAL` | S11・OP | 256×256 | 奥の壁 |
+| `TL-R5-EDG` | G42・KM | 64×64 | 床のふちと足場 |
+| `TL-R5-PRP` | G43・KM | 160×160 | 小物（12種） |
+| `BG-R5-END` | S219・OP | 1008×432 | 外のテラスから見た景色（第一部の終わり） |
+| `BO-R5-A` | G32・KG | 320×320 | ボス「最終検問」（1） |
+| `BO-R5-B` | G32・KG | 320×320 | ボス「最終検問」（2） |
+| `W-SP-2` | S169・KG | 192×96 | 放電機 |
+| `PL-A4-PRT` | G21・KG | 40×40 | 複合装甲の肩当てと膝当て |
+| `IC-ITM-03` | G44・KG | 48×48 | 未知の物質（16種） |
+| `FX-04` | G42・BK | 96×96 | 結晶が砕ける光 |
+| `HB-ROOM-3` | S219・OP | 840×360 | 拠点の部屋・3段階目 |
+| `KV-01` | S169・OP | 960×540 | タイトルの絵 |
+| `W-HG-3` | S169・KG | 192×96 | 専用武器：晶銃 |
+| `W-SG-3` | S169・KG | 192×96 | 専用武器：破晶砲 |
+| `W-AR-3` | S169・KG | 192×96 | 専用武器：浮鳴銃 |
+| `W-SR-3` | S169・KG | 192×96 | 専用武器：境界砲 |
+| `W-SP-3` | S169・KG | 192×96 | 専用武器：名前のない銃 |
+| `PL-A5-PRT` | G21・KG | 40×40 | 専用防具：外縁外骨格の肩当てと膝当て |
 
 ## 7. 受け入れ基準
 

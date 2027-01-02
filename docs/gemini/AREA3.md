@@ -1,4 +1,4 @@
-# Geminiに渡すもの：エリア3「ツタの高架・物流倉庫跡」（16枚）
+# Geminiに渡すもの：エリア3「ツタの高架・物流倉庫跡」（15枚）
 
 - 頼む時期：エリア2の絵がそろってから。
 - **1回に1枚、1枚ごとに新しい会話**で頼む。「添付」の画像を、書いてある順に付けてから、枠の中の英文をすべて貼る。
@@ -22,8 +22,7 @@
 | ☐ | 12 | `BO-R3-A` | ボス「タナヌシ」（構え） | ① `ST-00` ② `BO-R1-A` | 16:9 | 緑一色 |
 | ☐ | 13 | `BO-R3-B` | ボス「タナヌシ」（腹を見せて止まった姿） | `ST-00` | 16:9 | 緑一色 |
 | ☐ | 14 | `W-SR-1` | 望遠猟銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
-| ☐ | 15 | `W-SG-2` | 検問散弾銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
-| ☐ | 16 | `HB-ROOM-2` | 拠点の部屋・2段階目 | ① `ST-00` ② `HB-ROOM-1` | 21:9 | 全面を描く |
+| ☐ | 15 | `HB-ROOM-2` | 拠点の部屋・2段階目 | ① `ST-00` ② `HB-ROOM-1` | 21:9 | 全面を描く |
 
 ## 貼り付ける文
 
@@ -295,26 +294,7 @@ SUBJECT: long hunting rifle with a taped camera lens as scope.
 
 確かめるところ：銃が1丁だけ、銃口が右。手や腕がない。文字がない。はしが切れていない。
 
-### 15. W-SG-2　検問散弾銃
-
-添付：`ST-00`、`W-SG-1`　／　比率：16:9
-
-```text
-High-detail 2D pixel art in the style of late PS2-era 2D games. Crisp hard-edged pixels, dense hand-placed detail, rich shading with a limited muted palette (rust brown, concrete gray, faded olive, warm amber lamp light). Dry, melancholic, lived-in post-apocalyptic mood. Soft ambient light from the upper left. Darker-hue outlines, never pure black outlines.
-No text, no letters, no numbers, no logos, no watermark, no grid lines, no borders, no drop shadow, no glow bloom, no motion blur, no muzzle flash.
-Match the art style, pixel density and palette of the first attached image. Take only the style from it, not its subject.
-The second attached image is a finished weapon from the same game. Match its view, size in the frame, line weight and level of detail. Do not copy its shape.
-One weapon only, simple bold silhouette that stays readable when shrunk to 40 pixels wide, thick barrel, strict side view, muzzle pointing right, horizontal, whole weapon visible and centered. No hands, no arms, no person.
-FINE DETAIL: use very small pixels, so that the weapon is about 300 pixels long. Clearly show screws, welds, seams, tape, scratches and worn edges.
-Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject.
-No teal or violet anywhere.
-Aspect ratio 16:9.
-SUBJECT: pump-action combat shotgun with shell holder and patched stock.
-```
-
-確かめるところ：銃が1丁だけ、銃口が右。手や腕がない。文字がない。はしが切れていない。
-
-### 16. HB-ROOM-2　拠点の部屋・2段階目
+### 15. HB-ROOM-2　拠点の部屋・2段階目
 
 添付：`ST-00`、`HB-ROOM-1`　／　比率：21:9
 

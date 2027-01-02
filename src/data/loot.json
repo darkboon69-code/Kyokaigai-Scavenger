@@ -6,7 +6,12 @@
   "r2_relic": 0.3,
   "bio_reed": 0.5,
   "bio_pool": 0.45,
-  "bio_glow": 0.85
+  "bio_glow": 0.85,
+  "r3": 0.31,
+  "r3_relic": 0.28,
+  "r3_cold": 0.6,
+  "bio_vine": 0.33,
+  "bio_burrow": 0.5
  },
  "tables": {
   "ammo": {
@@ -149,6 +154,67 @@
   "r2_bird": {
    "bio_birdmeat": 1
   },
+  "r3": {
+   "itm_servo": 11,
+   "itm_bearing": 10,
+   "itm_frame": 12,
+   "itm_strap": 9,
+   "itm_scanner": 11,
+   "itm_liftcell": 10,
+   "itm_cable": 11,
+   "itm_gauge": 4,
+   "itm_bvalve": 2,
+   "itm_pump": 4,
+   "itm_filter": 3,
+   "use_medkit": 5,
+   "use_bandage": 3
+  },
+  "r3_relic": {
+   "itm_parcel": 14,
+   "rel_handheld": 6,
+   "rel_camera": 6,
+   "rel_watch": 6,
+   "rel_bottle": 3,
+   "rel_cassette": 5,
+   "rel_toycar": 5,
+   "rel_plush": 5,
+   "rel_postcard": 3,
+   "art_unknown_1": 6,
+   "art_unknown_2": 7,
+   "acc_dogtag": 0.4,
+   "acc_gloves": 0.4,
+   "acc_belt": 0.4,
+   "acc_scope": 0.4,
+   "acc_boots": 0.4,
+   "acc_charm": 0.4,
+   "acc_ring": 0.4,
+   "acc_wallet": 0.4,
+   "acc_plate": 0.4
+  },
+  "r3_cold": {
+   "itm_parcel": 7,
+   "use_medkit": 2,
+   "use_ration": 1
+  },
+  "bio_vine": {
+   "bio_berry": 6,
+   "bio_root": 2
+  },
+  "bio_burrow": {
+   "bio_root": 6,
+   "bio_berry": 2,
+   "bio_moss": 1
+  },
+  "r3_lurk": {
+   "bio_silk": 3,
+   "bio_spine": 1
+  },
+  "r3_sorter": {
+   "itm_bearing": 4,
+   "itm_cable": 3,
+   "itm_servo": 3,
+   "itm_liftcell": 2
+  },
   "r3_shine": {
    "itm_can": 2,
    "itm_bulb": 2,
@@ -180,6 +246,14 @@
   "EN-R2-02": {
    "rate": 0.8,
    "table": "r2_bird"
+  },
+  "EN-R3-01": {
+   "rate": 0.35,
+   "table": "r3_lurk"
+  },
+  "EN-R3-02": {
+   "rate": 0.5,
+   "table": "r3_sorter"
   }
  }
 }

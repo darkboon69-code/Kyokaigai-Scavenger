@@ -181,7 +181,7 @@ for (const r of eco.recipes) {
 }
 const quests = json("src/data/quests.json");
 // 奥のエリアの品がいる依頼と料理には、area を付ける。付け忘れると、行けないうちに並ぶ
-for (const [who, d, uses] of [...Object.entries(quests.list).map(([id, q]) => [id, q, Object.keys(q.items ?? {})]), ...eco.recipes.map((r) => [r.id, r, Object.keys(r.needs)])]) for (const id of uses) need(!items[id]?.area || d.area === items[id].area, `${who}: ${id} は ${items[id]?.area} の品です。area を付けてください`);
+for (const [who, d, uses] of [...Object.entries(quests.list).map(([id, q]) => [id, q, Object.keys(q.items ?? {})]), ...eco.recipes.map((r) => [r.id, r, Object.keys(r.needs)])]) for (const id of uses) need(!items[id]?.area || d.area >= items[id].area, `${who}: ${id} は ${items[id]?.area} の品です。area を付けてください`);
 for (const r of regions) for (const room of r.rooms) for (const l of room.loot ?? []) for (const id of Object.keys(loot.tables[l.table] ?? {})) need(!items[id]?.area || items[id].area <= r.id, `${room.id}: 奥のエリアの品 ${id} が出ます`);
 for (const [id, q] of Object.entries(quests.list)) {
   need(`quest.${id}` in texts && `quest.${id}.note` in texts && `quest.from.${q.from}` in texts, `quests.json: 文言 quest.${id} がありません`);

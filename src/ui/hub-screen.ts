@@ -597,7 +597,7 @@ export class HubScreen {
   }
 
   private boostText(b: Boost): string {
-    return [b.hp && t("boost.hp", { n: b.hp }), b.stamina && t("boost.stamina", { n: b.stamina }), b.power && t("boost.power", { n: Math.round(b.power * 100) }), b.wade && t("boost.wade")].filter(Boolean).join("・");
+    return [b.hp && t("boost.hp", { n: b.hp }), b.stamina && t("boost.stamina", { n: b.stamina }), b.power && t("boost.power", { n: Math.round(b.power * 100) }), b.wade && t("boost.wade"), b.resist && t("boost.resist", { n: Math.round(b.resist * 100) })].filter(Boolean).join("・");
   }
 
   private stove(): HTMLElement[] {

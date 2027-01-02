@@ -54,8 +54,8 @@ export class QuestLog {
     const open = Object.keys(list).filter((id) => (list[id]?.trust ?? 0) <= this.trust && reached(this.save, list[id]?.area));
     const rng = new Rng(day * 6151 + 29), left = { ...daily }, { visit } = this.data;
     if (guest && this.visitIn !== 0) return [];
-    const pool = Object.keys(list).filter((id) => !list[id]?.once), today: string[] = [];
-    while (pool.length) { // 信用が上がっても並びが入れ替わらないよう、全部を並べてから選ぶ
+    const pool = Object.keys(list).filter((id) => !list[id]?.once && reached(this.save, list[id]?.area)), today: string[] = [];
+    while (pool.length) { // 信用が上がっても並びが入れ替わらないよう、行けるエリアの全部を並べてから選ぶ
       const [id = ""] = pool.splice(rng.int(0, pool.length - 1), 1), from = list[id]?.from ?? "op";
       const room = left[from] ?? 0;
       if (!open.includes(id) || room <= 0) continue;

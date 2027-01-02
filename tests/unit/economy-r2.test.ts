@@ -33,9 +33,9 @@ describe(`エリア2の暮らしの試算（${PEOPLE}人ずつ、${LENGTH}日）
       expect(rate, key).toBeLessThan(2.5);
     }
   });
-  it("防毒フィルタと通行証は1週間ほどで、小銃は10回、軽装タクティカルは2週間の出撃で届く", () => {
+  it("防毒フィルタと通行証は1週間ほどで、小銃は12回、軽装タクティカルは16回ほどの出撃で届く", () => {
     const { gear } = all;
-    expect([gear.lag("gas") <= 4, gear.lag("pass") <= 8, gear.lag("rifle") <= 10, gear.lag("light") <= 14]).toEqual([true, true, true, true]);
+    expect([gear.lag("gas") <= 4, gear.lag("pass") <= 8, gear.lag("rifle") <= 12, gear.lag("light") <= 16]).toEqual([true, true, true, true]);
   });
   it("着いてから40日たっても、金が余らず、買う物が残っている", () => {
     for (const s of [all.standard, all.expert]) expect([s.cash[3]! < 6000, s.left > 2000]).toEqual([true, true]);

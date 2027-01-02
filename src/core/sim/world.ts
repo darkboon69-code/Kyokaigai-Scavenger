@@ -12,6 +12,8 @@ import { liftNow, TILE } from "./tilemap";
 export interface PlayerTuning {
   /** 水の中でも走る速さが落ちない */
   wade?: boolean;
+  /** 毒の傷が減る割合 */
+  resist?: number;
   width: number; standH: number; crouchH: number;
   runSpeed: number; accelGround: number; accelAir: number;
   jumpHeight: number; airJumpHeight: number; jumpApexSec: number; jumpCut: number; maxFall: number;
@@ -719,7 +721,7 @@ export class World {
       return;
     }
     this.breath = Math.max(0, this.breath - dt);
-    if (this.breath > 0 || (this.choke += dt) < CHOKE_SEC) return;
+    if (this.breath > 0 || (this.choke += dt * (1 - (this.tune.resist ?? 0))) < CHOKE_SEC) return;
     this.choke = 0;
     p.hp = Math.max(0, p.hp - CHOKE_HP);
     this.cue(this.alive ? "choke" : "die");

@@ -48,7 +48,7 @@ button.warn { border-color: #b4533c; }
 .boss .bar { width: 100%; height: 8px; }
 .boss:not([hidden]) ~ .toast { top: max(52px, calc(env(safe-area-inset-top) + 42px)); }
 button:disabled { opacity: .45; }
-.bag { width: min(720px, 100%); }
+.panel.bag { width: min(720px, 100%); }
 .bag .head { display: flex; justify-content: space-between; align-items: baseline; }
 .bag .cols { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; }
 .slots { display: grid; grid-template-columns: repeat(4, 58px); gap: 6px; align-content: start; }

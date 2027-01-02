@@ -28,9 +28,15 @@ export class BagScreen {
 
   constructor(private readonly world: World, private readonly found: Drop | null, private readonly close: () => void) {}
 
-  private detail(id: string): HTMLElement {
+  private detail(id: string, label = ""): HTMLElement {
     const d = ITEMS[id];
     const heal = this.world.healOf(id);
+    if (this.found) { // 2つを見比べる画面。高さが足りないので、種類と値段を1行にまとめる
+      const facts = [t("bag.value", { value: itemValue(id) }), heal > 0 && t("bag.heal", { n: heal }), accText(id)].filter(Boolean).join("・");
+      return el("div", { class: "detail" },
+        el("div", { class: "big" }, itemIcon(id)),
+        el("div", {}, label && el("div", { class: "dim" }, label), el("b", label ? {} : { id: "bag-name" }, itemName(id)), el("div", {}, facts), itemHint(id) && el("div", { class: "dim hint" }, itemHint(id))));
+    }
     return el("div", { class: "detail" },
       el("div", { class: "big" }, itemIcon(id)),
       el("div", {},
@@ -38,7 +44,7 @@ export class BagScreen {
         el("div", { class: "dim" }, d ? t(`kind.${d.kind}` as TextKey) : ""),
         el("div", {}, t("bag.value", { value: itemValue(id) })),
         accText(id) && el("div", { class: "msg0" }, accText(id)),
-        !!ITEMS[id]?.lure && !this.found && el("div", { class: "dim hint" }, t("bag.lure")),
+        !!ITEMS[id]?.lure && el("div", { class: "dim hint" }, t("bag.lure")),
         itemHint(id) && el("div", { class: "dim hint" }, itemHint(id)),
         heal > 0 && el("div", {}, t("bag.heal", { n: heal }))));
   }
@@ -82,7 +88,7 @@ export class BagScreen {
         el("div", { class: "cols" },
           grid,
           el("div", { class: "side" },
-            found && el("div", { class: "found" }, el("div", { class: "dim" }, t("bag.found")), this.detail(found.item)),
+            found && el("div", { class: "found" }, this.detail(found.item, t("bag.found"))),
             id ? this.detail(id) : el("p", { class: "dim" }, t(found ? "bag.swapHint" : "bag.pick")),
             row))));
   }

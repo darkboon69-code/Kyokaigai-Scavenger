@@ -46,6 +46,22 @@
     "brk_lamp": { "from": "brk", "area": "r2", "trust": 0, "days": 6, "items": { "bio_lamp": 3 }, "reward": { "credits": 750 } },
     "brk_seal": { "from": "brk", "area": "r2", "trust": 0, "days": 6, "items": { "art_unknown_1": 2 }, "reward": { "credits": 380 } },
     "brk_mud": { "from": "brk", "area": "r2", "trust": 0, "days": 4, "foe": "EN-R2-01", "n": 6, "reward": { "credits": 950 } },
-    "brk_raider": { "from": "brk", "area": "r2", "trust": 0, "days": 4, "foe": "EN-R1-03", "n": 6, "reward": { "credits": 620, "items": { "art_unknown_1": 1 } } }
+    "brk_raider": { "from": "brk", "area": "r2", "trust": 0, "days": 4, "foe": "EN-R1-03", "n": 6, "reward": { "credits": 620, "items": { "art_unknown_1": 1 } } },
+
+    "qst_dock": { "from": "op", "area": "r3", "trust": 7, "once": true, "room": "r3_dock", "reward": { "credits": 600, "items": { "use_campkit": 1 } } },
+    "qst_ctrl": { "from": "op", "area": "r3", "trust": 8, "once": true, "room": "r3_ctrl", "reward": { "credits": 700, "items": { "use_medkit": 2 } } },
+    "qst_ship": { "from": "op", "area": "r3", "trust": 10, "once": true, "room": "r3_ship", "reward": { "credits": 1000, "items": { "art_unknown_2": 1 } } },
+    "qst_strap": { "from": "op", "area": "r3", "trust": 7, "days": 6, "items": { "itm_strap": 2, "itm_bearing": 1 }, "reward": { "credits": 530 } },
+    "qst_lift": { "from": "op", "area": "r3", "trust": 7, "days": 6, "items": { "itm_liftcell": 1, "itm_cable": 1 }, "reward": { "credits": 600 } },
+    "qst_root": { "from": "op", "area": "r3", "trust": 7, "days": 6, "items": { "bio_root": 2, "bio_berry": 1 }, "reward": { "credits": 540 } },
+    "qst_lurk": { "from": "op", "area": "r3", "trust": 7, "days": 5, "foe": "EN-R3-01", "n": 3, "reward": { "credits": 750 } },
+    "qst_sorter": { "from": "op", "area": "r3", "trust": 8, "days": 5, "foe": "EN-R3-02", "n": 3, "reward": { "credits": 850 } },
+    "col_parcel": { "from": "col", "area": "r3", "trust": 7, "days": 7, "items": { "itm_parcel": 1 }, "reward": { "credits": 560 } },
+    "col_silk": { "from": "col", "area": "r3", "trust": 7, "days": 7, "items": { "bio_silk": 1, "rel_plush": 1 }, "reward": { "credits": 620 } },
+
+    "brk_nest": { "from": "brk", "area": "r3", "trust": 0, "once": true, "room": "r3_nest", "reward": { "credits": 1000, "items": { "art_unknown_2": 1 } } },
+    "brk_silk": { "from": "brk", "area": "r3", "trust": 0, "days": 7, "items": { "bio_silk": 3 }, "reward": { "credits": 1300 } },
+    "brk_parcel": { "from": "brk", "area": "r3", "trust": 0, "days": 7, "items": { "itm_parcel": 2 }, "reward": { "credits": 1200 } },
+    "brk_sorter": { "from": "brk", "area": "r3", "trust": 0, "days": 5, "foe": "EN-R3-02", "n": 5, "reward": { "credits": 1600 } }
   }
 }

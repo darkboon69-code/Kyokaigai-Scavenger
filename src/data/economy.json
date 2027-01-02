@@ -13,8 +13,8 @@
   "pouches": [{ "price": 250, "add": { "hg": 25, "sg": 8, "ar": 30 } }, { "price": 700, "add": { "hg": 50, "sg": 15, "ar": 60 } }, { "price": 1500, "add": { "hg": 100, "sg": 30, "ar": 120 } }],
   "bags": [{ "price": 300, "add": 4 }, { "price": 700, "add": 8 }, { "price": 1400, "add": 12 }, { "price": 2600, "add": 16 }, { "price": 4500, "add": 20 }],
   "camp": { "slots": 8, "sendRate": 0.2 },
-  "later": { "itm_filter": 1 },
-  "broker": { "rate": 1.5, "items": ["bio_hide", "bio_lamp"] },
+  "later": { "itm_filter": 1, "itm_bearing": 3, "itm_frame": 4, "itm_scanner": 1, "itm_strap": 2, "itm_cable": 2, "itm_servo": 1, "itm_liftcell": 1 },
+  "broker": { "rate": 1.5, "items": ["bio_hide", "bio_lamp", "bio_silk", "bio_spine"] },
   "stock": { "use_canfood": "food", "use_water": "water", "bio_water": "water" },
   "facilities": {
     "fac_bench": { "effect": [2, 3, 4, 5], "next": [
@@ -58,7 +58,9 @@
     { "id": "meal_full", "icon": "use_ration", "needs": { "use_canfood": 2, "use_water": 1, "use_coffee": 1 }, "boost": { "hp": 25, "stamina": 25, "power": 0.1 } },
     { "id": "meal_water", "area": "r2", "icon": "bio_water", "needs": { "itm_tablet": 1 }, "makes": { "item": "bio_water", "n": 2 } },
     { "id": "meal_skewer", "area": "r2", "icon": "bio_birdmeat", "needs": { "bio_birdmeat": 1 }, "boost": { "hp": 20 } },
-    { "id": "meal_fish", "area": "r2", "icon": "bio_fish", "needs": { "bio_fish": 1, "bio_shoot": 1, "bio_water": 1 }, "boost": { "stamina": 30, "wade": true } }],
+    { "id": "meal_fish", "area": "r2", "icon": "bio_fish", "needs": { "bio_fish": 1, "bio_shoot": 1, "bio_water": 1 }, "boost": { "stamina": 30, "wade": true } },
+    { "id": "meal_root", "area": "r3", "icon": "bio_root", "needs": { "bio_root": 1, "bio_clam": 1, "bio_water": 1 }, "boost": { "hp": 30, "power": 0.08 } },
+    { "id": "meal_vine", "area": "r3", "icon": "bio_berry", "needs": { "bio_berry": 1, "bio_water": 1 }, "boost": { "hp": 15, "resist": 0.4 } }],
   "accessories": {
     "slots": [800, 2400],
     "next": [
@@ -78,6 +80,7 @@
     }
   },
   "lab": {
+    "itm_parcel": [{"item": "acc_dogtag", "n": 1, "w": 1.8}, {"item": "acc_gloves", "n": 1, "w": 3}, {"item": "acc_belt", "n": 1, "w": 1.8}, {"item": "acc_scope", "n": 1, "w": 1.8}, {"item": "acc_boots", "n": 1, "w": 1.8}, {"item": "acc_charm", "n": 1, "w": 1.8}, {"item": "acc_ring", "n": 1, "w": 1.8}, {"item": "acc_wallet", "n": 1, "w": 1.8}, {"item": "acc_plate", "n": 1, "w": 1.8}, {"item": "itm_servo", "n": 3, "w": 14}, {"item": "itm_liftcell", "n": 3, "w": 13}, {"item": "itm_scanner", "n": 3, "w": 14}, {"item": "itm_frame", "n": 4, "w": 14}, {"item": "itm_bearing", "n": 4, "w": 9}, {"item": "itm_cable", "n": 4, "w": 11}, {"item": "rel_handheld", "n": 3, "w": 9}, {"item": "rel_camera", "n": 3, "w": 8}, {"item": "use_medkit", "n": 5, "w": 8}],
     "art_unknown_0": [
       { "item": "acc_dogtag", "n": 1, "w": 1.5 }, { "item": "acc_gloves", "n": 1, "w": 2.4 }, { "item": "acc_belt", "n": 1, "w": 1.5 }, { "item": "acc_scope", "n": 1, "w": 1.5 }, { "item": "acc_boots", "n": 1, "w": 1.5 }, { "item": "acc_charm", "n": 1, "w": 1.5 }, { "item": "acc_ring", "n": 1, "w": 1.5 }, { "item": "acc_wallet", "n": 1, "w": 1.5 }, { "item": "acc_plate", "n": 1, "w": 1.5 },
       { "item": "rel_bottle", "n": 1, "w": 14 }, { "item": "rel_postcard", "n": 1, "w": 12 }, { "item": "rel_cassette", "n": 1, "w": 12 }, { "item": "rel_toycar", "n": 1, "w": 8 }, { "item": "rel_plush", "n": 1, "w": 6 }, { "item": "rel_watch", "n": 1, "w": 2 },

@@ -13,7 +13,7 @@ import type { MeleeDef, PlayerTuning, Rounds } from "./sim/world";
 export interface Cost { credits: number; items: Record<string, number> }
 export type FacilityId = "fac_bench" | "fac_bed" | "fac_pc" | "fac_locker" | "fac_stove" | "fac_lab" | "fac_fridge" | "fac_shower";
 /** 料理の効き目。次の出撃だけ続く */
-export interface Boost { hp?: number; stamina?: number; /** 攻撃力の上乗せの割合 */ power?: number; /** 水の中で遅くならない */ wade?: boolean }
+export interface Boost { hp?: number; stamina?: number; /** 攻撃力の上乗せの割合 */ power?: number; /** 水の中で遅くならない */ wade?: boolean; /** 毒の傷が減る割合 */ resist?: number }
 /** 作れる料理。makes は倉庫に入る品、boost は出撃前に食べるもの。area があれば、そのエリアへ行くと、コンロの段階によらず作れる */
 export interface Recipe { id: string; area?: string; icon: string; needs: Record<string, number>; makes?: { item: string; n: number }; boost?: Boost }
 /** 解析の結果の1つ。w は出やすさ */
@@ -766,6 +766,7 @@ export class Hub {
       hpMax: Math.round(hp * (state?.hungry ? 1 - penalty.hungryHp : 1)),
       staminaMax: Math.round((base.staminaMax + wash + (meal.stamina ?? 0)) * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
       wade: meal.wade ?? false,
+      resist: meal.resist ?? 0,
       bagSize: this.bagSize(base.bagSize),
       bagLevel: this.save.equipment.bag,
       ammoMax: Object.fromEntries(Object.keys(this.eco.ammo).map((cal) => [cal, this.ammoMax(cal)])),

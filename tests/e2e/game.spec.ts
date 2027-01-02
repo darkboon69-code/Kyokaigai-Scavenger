@@ -1327,6 +1327,39 @@ test("エリア2：書き置きを読む。読んだ紙は、開き直しても�
   expect((await state(page)).spot).toBe(null);
 });
 
+test("入れ替えの画面：説明の長い品どうしでも、ボタンが画面に収まる", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.world.visitedRooms = ["r1_start", "r2_inlet", "r3_ramp"]; d.run = run("r3_ramp", 656, 384, { bag: Array(12).fill("bio_moss"), rooms: { r3_ramp: { drops: [{ item: "bio_moss", x: 656, y: 384 }], dead: [] } } }); });
+  await page.locator("#btn-start").click();
+  await page.keyboard.down("KeyE");
+  await expect(page.locator("#btn-bag-close")).toBeVisible();
+  await page.keyboard.up("KeyE");
+  await page.locator("#slot-9").click();
+  for (const id of ["#btn-swap", "#btn-bag-close"]) await expect(page.locator(id)).toBeInViewport({ ratio: 1 });
+});
+
+test("エリア3：管制室の書き置きを読み、小包を解析機で開け、根を煮込みにできる", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.visitedRooms = ["r1_start", "r2_inlet", "r3_ramp"]; d.run = run("r3_ctrl", 24 * 32 + 16, 12 * 32, { rooms: { r3_ctrl: { drops: [], dead: [] } } }); });
+  await page.locator("#btn-start").click();
+  await page.keyboard.press("KeyE");
+  await expect(page.locator("#memo")).toContainText("仕分け機は文句を言わない");
+  await page.locator("#btn-memo-close").click();
+  await seed(page, (d) => { d.world.visitedRooms = ["r1_start", "r2_inlet", "r3_ramp"]; d.facilities.fac_lab = 1; d.storage.stacks = { itm_parcel: 1, bio_root: 1, bio_clam: 1, bio_water: 1, itm_frame: 5 }; });
+  await page.locator("#btn-start").click();
+  await page.locator("#hub-fac_lab").click();
+  await page.locator("#btn-scan-itm_parcel").click();
+  await expect(page.locator("#fac-result")).toBeVisible();
+  expect((await state(page)).stored.itm_parcel ?? 0).toBe(0);
+  await page.locator("#btn-back").click();
+  await page.locator("#hub-fac_stove").click();
+  await page.locator("#btn-cook-meal_root").click();
+  await expect(page.locator("#fac-result")).toContainText("根と貝の煮込み");
+  await page.locator("#btn-back").click();
+  await depart(page);
+  expect(await state(page)).toMatchObject({ mode: "play", ate: "meal_root", hpMax: 130, missing: [] });
+});
+
 test("エリア2：採れた物を料理に使い、作る予定の部品は「まとめて売る」で残る", async ({ page }) => {
   await seed(page, (d) => { d.world.visitedRooms = ["r1_start", "r2_inlet"]; d.world.flags["note:water_1"] = true; d.storage.stacks = { bio_birdmeat: 1, itm_tablet: 1, itm_pump: 2 }; });
   await page.locator("#btn-start").click();

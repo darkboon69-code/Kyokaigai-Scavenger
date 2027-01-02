@@ -2,6 +2,18 @@ export const TILE = 32;
 
 export interface Water { at: [number, number]; low: number; high?: number; /** 放水の間だけ high になり、終わると引く */ swell?: true }
 
+/** 動く棚。端で少し止まりながら、2つの位置を行き来する。上に立つと一緒に運ばれ、下からはすり抜ける */
+export interface Lift { /** 左右の列と、乗る面の行 */ at: [number, number]; row: number; /** 反対の端までの、右と下への動き（マス） */ by: [number, number]; /** 片道の秒数 */ sec: number; /** 始まりのずれ（秒） */ phase?: number }
+/** 棚が端で止まっている秒数 */
+const LIFT_REST = 1.2;
+export const liftCycle = (l: Lift): number => 2 * (l.sec + LIFT_REST);
+/** 時刻 t の棚の、左右の端と乗る面の高さ */
+export function liftNow(l: Lift, t: number): { x0: number; x1: number; y: number } {
+  const half = l.sec + LIFT_REST, k = (((t + (l.phase ?? 0)) % (half * 2)) + half * 2) % (half * 2);
+  const go = Math.min(1, (k % half) / l.sec), eased = go * go * (3 - 2 * go), at = k < half ? eased : 1 - eased;
+  return { x0: (l.at[0] + l.by[0] * at) * TILE, x1: (l.at[1] + 1 + l.by[0] * at) * TILE, y: (l.row + l.by[1] * at) * TILE };
+}
+
 /** 一度きりの放水。弁を開けると、水槽（high のある水）が空になり、水の柱が順に落ちる */
 export interface Surge {
   id: string;
@@ -33,7 +45,10 @@ export interface RoomData {
   /** 左右の端の出口。at は床の行、to は「部屋:出口」 */
   exits?: { id: string; side: "l" | "r"; at: number; to: string }[];
   /** 通路をふさぐ格子。from の側からだけ開く。boss は、この部屋のボスを倒すと開く */
-  barrier?: { id: string; at: [number, number]; h: number; from: "l" | "r" | "boss"; /** 開けるのに要る鍵 */ needs?: string };
+  barrier?: { id: string; at: [number, number]; h: number; from: "l" | "r" | "boss"; /** 開けるのに要る鍵 */ needs?: string; /** 格子ではなく、崩れたがれき */ rubble?: true };
+  /** ワイヤーを掛けられるフック（マスの中央） */
+  hooks?: [number, number][];
+  lifts?: Lift[];
   /** 水。at は左右の列、low と high は水面の行（小数も可）。high があれば、水門で上げたときに変わる */
   water?: Water[];
   /** 水門のハンドル */
@@ -41,8 +56,8 @@ export interface RoomData {
   surge?: Surge;
   /** 毒の漂う列の範囲。防毒フィルタがないと、長くはいられない */
   gas?: [number, number];
-  /** 奥の壁を描く屋内の範囲（左上と右下のマス）。最後に "hall" を付けると、床から天井までを廊下の絵に、"post" を付けると、上の物を支える柱にする */
-  walls?: [number, number, number, number, ("hall" | "post")?][];
+  /** 奥の壁を描く屋内の範囲（左上と右下のマス）。最後に "hall" を付けると、床から天井までを廊下の絵に、"post" を付けると、上の物を支える柱に、"soil" を付けると、土と根の奥の壁にする */
+  walls?: [number, number, number, number, ("hall" | "post" | "soil")?][];
   /** 屋外の地面の行。背景の高さをここに合わせる。なければ、下から2行目 */
   ground?: number;
   /** 地図での位置と大きさ */
@@ -81,6 +96,8 @@ export class TileMap {
   level: number;
   /** 放水で、足元にたまった水。0から1 */
   swell = 0;
+  /** 部屋に入ってからの秒数。動く棚の位置を決める */
+  clock = 0;
 
   constructor(readonly room: RoomData, private readonly opened = new Set<string>(), public high = false) {
     if (room.surge) this.high = opened.has(room.surge.id);
@@ -169,6 +186,36 @@ export class TileMap {
     return true;
   }
 
+  /** 足元にある動く棚の番号。なければ -1 */
+  liftAt(b: Box): number {
+    return (this.room.lifts ?? []).findIndex((l) => {
+      const at = liftNow(l, this.clock);
+      return Math.abs(b.y - at.y) < 0.01 && b.x + b.w / 2 > at.x0 && b.x - b.w / 2 < at.x1;
+    });
+  }
+
+  /** 棚を dt だけ進め、乗っている人を一緒に運ぶ */
+  runLifts(rider: Box | null, dt: number): void {
+    const l = rider && this.room.lifts?.[this.liftAt(rider)], from = l && liftNow(l, this.clock);
+    this.clock += dt;
+    if (!rider || !l || !from) return;
+    const to = liftNow(l, this.clock);
+    this.moveX(rider, to.x0 - from.x0);
+    this.moveY(rider, to.y - rider.y, true); // 頭が天井につかえたら、その場に残って棚だけが通り過ぎる
+  }
+
+  /** 縦へ動かした後に、動く棚へ乗ったか。before は動かす前の足元 */
+  catchLift(b: Box, before: number, dt: number): boolean {
+    for (const l of this.room.lifts ?? []) {
+      const at = liftNow(l, this.clock), was = liftNow(l, this.clock - dt).y;
+      if (b.x + b.w / 2 <= at.x0 || b.x - b.w / 2 >= at.x1 || before > Math.max(at.y, was) + EPS || b.y < at.y) continue;
+      if ([b.x - b.w / 2 + 1, b.x, b.x + b.w / 2 - 1].some((x) => this.solidAt(x, at.y - b.h + 0.5))) continue; // 頭がつかえる
+      b.y = at.y;
+      return true;
+    }
+    return false;
+  }
+
   /** 縦へ動かす。1回の移動量は1タイル未満であること。 */
   moveY(b: Box, dy: number, dropThrough: boolean): "floor" | "ceiling" | null {
     const before = b.y;
@@ -194,6 +241,7 @@ export class TileMap {
 
   /** 足元が接しているか。薄い足場だけに乗っているかも返す。 */
   ground(b: Box): { on: boolean; thin: boolean } {
+    if (this.liftAt(b) >= 0 && !this.solidAt(b.x, b.y + 1)) return { on: true, thin: true };
     const row = Math.round(b.y / TILE);
     if (Math.abs(b.y - row * TILE) > 0.01) return { on: false, thin: false };
     const c0 = Math.floor((b.x - b.w / 2 + EPS) / TILE);

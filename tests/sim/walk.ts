@@ -2,47 +2,61 @@ import tuning from "../../src/data/player.json";
 import { atlasOf, HOME } from "../../src/data/regions";
 import { STEP } from "../../src/core/loop";
 import type { RoomData } from "../../src/core/sim/tilemap";
-import { TILE, TileMap } from "../../src/core/sim/tilemap";
+import { liftCycle, liftNow, TILE, TileMap } from "../../src/core/sim/tilemap";
 import { NO_INPUT, World } from "../../src/core/sim/world";
 
 export interface Spot { x: number; y: number }
+/** 動く棚の上にいるなら、その番号 */
+interface Node extends Spot { lift?: number }
 interface Walk { spots: Spot[]; exits: Set<string>; opens: boolean; valve: boolean; surge: boolean }
 
-/** 1つの入口から、走る・跳ぶ・降りる（覚えていれば滑る）で行ける場所をすべて調べる */
+/** 1つの入口から、走る・跳ぶ・降りる（覚えていれば滑る）で行ける場所をすべて調べる。動く棚は、待てばどの位置にも来るものとして扱う */
 function walk(room: RoomData, from: Spot, skills: string[], opened: Set<string>, high: boolean): Walk {
   const map = new TileMap({ ...room, enemies: [], loot: [] }, new Set(opened), high);
   const seen = new Map<string, Spot>();
   const exits = new Set<string>();
   let opens = room.barrier?.from === "boss"; // ボスは必ず倒せるものとして調べる
   let valve = false, surge = false;
-  const queue = [from];
-  const moves = [{ jump: false, y: 0 }, { jump: true, y: 0 }, { jump: true, y: 0.7 }, ...(skills.includes("slide") ? [{ jump: false, y: 0.8, dodge: true }] : []), ...(skills.includes("double_jump") ? [{ jump: true, y: 0, again: 22 }] : [])];
+  const queue: Node[] = [from], lifts = room.lifts ?? [], hang = skills.includes("grapple") && !!room.hooks;
+  /** 動き出す位置と時刻。棚の上なら棚と一緒に動いた先、棚の近くなら待った後も試す */
+  const starts = (at: Node): [Spot, number][] => {
+    const ride = at.lift === undefined ? undefined : lifts[at.lift];
+    if (ride) return Array.from({ length: 12 }, (_, i) => (i / 12) * liftCycle(ride)).flatMap((t) => { const l = liftNow(ride, t); return [l.x0 + 8, (l.x0 + l.x1) / 2, l.x1 - 8].map((x): [Spot, number] => [{ x, y: l.y }, t]); });
+    const by = lifts.filter((l) => [0, 1].some((k) => Math.abs((l.at[0] + 2 + l.by[0] * k) * TILE - at.x) < 340 && Math.abs((l.row + l.by[1] * k) * TILE - at.y) < 170));
+    return by.length ? by.flatMap((l) => Array.from({ length: 12 }, (_, i): [Spot, number] => [at, (i / 12) * liftCycle(l)])) : [[at, 0]];
+  };
+  const moves: { jump: boolean; y: number; dodge?: boolean; again?: number; wire?: boolean }[] = [{ jump: false, y: 0 }, { jump: true, y: 0 }, { jump: true, y: 0.7 }, ...(skills.includes("slide") ? [{ jump: false, y: 0.8, dodge: true }] : []), ...(skills.includes("double_jump") ? [{ jump: true, y: 0, again: 22 }] : []), ...(hang ? [{ jump: true, y: 0, wire: true }, { jump: true, y: 0, again: 22, wire: true }] : [])];
   for (let at = queue.pop(); at; at = queue.pop()) {
-    const key = `${Math.round(at.x / 24)},${at.y}`;
+    const key = at.lift === undefined ? `${Math.round(at.x / 24)},${at.y}` : `lift${at.lift}`;
     if (seen.has(key)) continue;
     seen.set(key, at);
-    for (const x of [-1, 1]) for (const move of moves) for (const hold of [10, 90]) {
-      const w = new World(map, tuning, {}, { ...at, skills });
+    for (const [n, [go, clock]] of starts(at).entries()) for (const x of [-1, 1]) for (const move of moves) for (const hold of move.wire ? [260] : [10, 90]) {
+      map.clock = clock;
+      const w = new World(map, tuning, {}, { ...go, skills });
       w.step(NO_INPUT, STEP);
       if (w.spot === "barrier") opens = true;
       if (w.spot === "valve") valve = true;
       if (w.spot === "surge") surge = true;
-      for (let i = 0; i < 90; i++) {
-        w.step({ ...NO_INPUT, x: i < hold ? x : 0, y: move.y, jump: (move.jump && i === 0) || ("again" in move && i === move.again), dodge: "dodge" in move && i === 0, jumpHeld: true }, STEP);
+      for (let i = 0; i < (move.wire ? 260 : 90); i++) {
+        w.step({ ...NO_INPUT, x: i < hold ? x : 0, y: move.y, jump: (move.jump && i === 0) || i === move.again || (!!move.wire && i > 24 && w.hook >= 0), dodge: !!move.dodge && i === 0, jumpHeld: true }, STEP);
         const out = w.events.find((e) => e.type === "exit");
         if (out) { exits.add(out.item); break; }
-        if (w.player.grounded && i > 3 && i % 6 === 0 && Math.abs(w.player.y - w.player.prevY) < 0.01) queue.push({ x: w.player.x, y: w.player.y });
+        if (w.player.grounded && i > 3 && i % 6 === 0 && Math.abs(w.player.y - w.player.prevY) < 0.01) {
+          const lift = map.liftAt(w.player);
+          queue.push({ x: w.player.x, y: w.player.y, ...(lift >= 0 ? { lift } : {}) });
+          if (move.wire || n > 0) break; // 時刻を変えた試しは、初めに着いた所だけを見る
+        }
       }
     }
   }
-  return { spots: [...seen.values()], exits, opens, valve, surge };
+  return { spots: [...seen].filter(([key]) => !key.startsWith("lift")).map(([, at]) => at), exits, opens, valve, surge };
 }
 
 const cache = new Map<string, Walk>();
 const enter = (key: string, skills: string[], opened: Set<string>, high: boolean): Walk => {
   const [roomId = "", at = ""] = key.split(":");
   const room = HOME.room(roomId);
-  const id = [key, skills.filter((s) => ["slide", "double_jump"].includes(s) || s === room.barrier?.needs), room.barrier && opened.has(room.barrier.id), room.surge && opened.has(room.surge.id), high && room.water?.some((w) => w.high)].join("|");
+  const id = [key, skills.filter((s) => ["slide", "double_jump", ...(room.hooks ? ["grapple"] : [])].includes(s) || s === room.barrier?.needs), room.barrier && opened.has(room.barrier.id), room.surge && opened.has(room.surge.id), high && room.water?.some((w) => w.high)].join("|");
   const exit = room.exits?.find((e) => e.id === at);
   const inset = tuning.width / 2 + 6;
   const from = exit ? { x: exit.side === "l" ? inset : (room.solid[0]?.length ?? 0) * TILE - inset, y: exit.at * TILE } : { x: ((room.spawn?.[0] ?? 0) + 0.5) * TILE, y: (room.spawn?.[1] ?? 0) * TILE };

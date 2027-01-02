@@ -116,6 +116,6 @@ describe("エリアのつながり", () => {
     expect(ids()).toEqual(["r1_gate_a", "r2_gate_a"]);
   });
   it("エリアごとの部屋の数は、決めたとおり", () => {
-    expect(REGIONS.map((r) => r.rooms.length)).toEqual([13, 12]);
+    expect(REGIONS.map((r) => r.rooms.length)).toEqual([13, 12, 14]);
   });
 });

@@ -7,7 +7,7 @@ import type { Drop, LootData } from "./loot";
 import { fall, makeDrop, rollTable } from "./loot";
 import type { Rng } from "../rng";
 import type { Box, Surge, TileMap } from "./tilemap";
-import { TILE } from "./tilemap";
+import { liftNow, TILE } from "./tilemap";
 
 export interface PlayerTuning {
   /** 水の中でも走る速さが落ちない */
@@ -152,6 +152,10 @@ export interface Player extends Box {
   swing: number;
   /** 見た目用の経過時間 */
   /** 撃ち続けてたまった、弾のぶれ（度） */ heat: number;
+  /** ワイヤーで引き寄せられている先のフックと、経った時間 */
+  wire: { x: number; y: number; time: number } | null;
+  /** ワイヤーから離れて跳ね上がっている間。ボタンを離しても低くならない */
+  slung: boolean;
   runTime: number; stateTime: number; landTime: number; flashTime: number;
   /** 銃を構えている残り時間。0なら下ろして持つ */
   readyTime: number;
@@ -175,6 +179,8 @@ export const GRAB_SEC = 0.45;
 const TAP_SEC = 0.25;
 /** 探る音の間隔 */
 const SEARCH_SEC = 0.7;
+/** ワイヤーの届く長さ、巻き取る速さ、あきらめるまでの時間。フックから足元までの長さと、離れるときに跳ね上がる速さ（ジャンプに対する割合） */
+const WIRE_REACH = 280, WIRE_SPEED = 640, WIRE_SEC = 0.7, WIRE_HANG = 112, WIRE_HOP = 0.72;
 /** 噴射の炎が見える時間 */
 export const JET_SEC = 0.24;
 /** 燃え続ける時間と、傷を受ける間隔 */
@@ -203,6 +209,9 @@ export function turnUp(x: number, y: number, deg: number): [number, number] {
   const r = (deg * Math.PI) / 180;
   return [x * Math.cos(r) + y * Math.sin(r), y * Math.cos(r) - x * Math.sin(r)];
 }
+
+/** フックの輪の位置 */
+export const hookPoint = ([c, r]: [number, number]): { x: number; y: number } => ({ x: (c + 0.5) * TILE, y: r * TILE + 8 });
 
 /** 水の柱の今の様子。off 止まっている → warn しずくが落ちる → on 落ちている */
 export function fallNow(s: Surge, i: number, t: number): "off" | "warn" | "on" {
@@ -236,6 +245,10 @@ export class World {
   near: Drop | null = null;
   /** 目の前にある物。品が手元にあるときは、先に品を拾う */
   spot: "gate" | "camp" | "crate" | "barrier" | "locked" | "valve" | "surge" | "note" | null = null;
+  /** ワイヤーが届くフックの番号。なければ -1 */
+  hook = -1;
+  /** 最後に使ったフック。着地するか、ほかのフックを使うまで、続けては使えない */
+  private usedHook = -1;
   /** 放水が始まってからの秒数。落ちていなければ null */
   surge: number | null = null;
   /** 毒の中で、あと何秒息が続くか */
@@ -293,7 +306,7 @@ export class World {
       vx: 0, vy: 0, facing: 1, grounded: false, crouching: false, aim: 0, stamina: tune.staminaMax,
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
       dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0, boosted: false, jetTime: 0,
-      heat: 0, runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickHold: 0, pickTime: 0, picked: null,
+      heat: 0, runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickHold: 0, pickTime: 0, picked: null, wire: null, slung: false,
       hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reloadTime: 0, mode: "gun", swing: 0,
     };
     if (!this.canStand()) this.slide(1, 0); // 狭い所で中断したら、滑っている途中から続ける
@@ -411,7 +424,14 @@ export class World {
     if (!this.dodging) p.stamina = Math.min(k.staminaMax, p.stamina + k.staminaRegen * dt);
 
     this.map.level = approach(this.map.level, this.map.high ? 1 : 0, dt / (this.map.room.surge ? TANK_SEC : LEVEL_SEC));
+    const lifts = this.map.room.lifts ?? [], before = lifts.map((l) => liftNow(l, this.map.clock).y + liftNow(l, this.map.clock).x0);
+    this.map.runLifts(p.grounded && p.dropTimer <= 0 ? p : null, dt);
+    for (const [i, l] of lifts.entries()) { // 棚が止まったり動き出したりする音
+      const at = liftNow(l, this.map.clock), moving = at.y + at.x0 !== before[i], next = liftNow(l, this.map.clock + dt);
+      if (moving !== (next.y + next.x0 !== at.y + at.x0)) this.cue(moving ? "lift.stop" : "lift.go", { x: (at.x0 + at.x1) / 2, y: at.y });
+    }
     this.updateSurge(dt);
+    this.hook = this.findHook(input);
     this.updateStance(input);
     this.updateDodge(input);
     this.updateMove(input, dt);
@@ -502,9 +522,43 @@ export class World {
     p.dodgeDir = p.backstep ? (p.facing === 1 ? -1 : 1) : p.facing;
   }
 
+  /** ワイヤーが届く、いちばん近いフック。スティックを倒している側だけから選ぶ */
+  private findHook(input: InputFrame): number {
+    const { hooks } = this.map.room, p = this.player;
+    if (p.grounded) this.usedHook = -1;
+    if (!hooks || !this.skills.has("grapple") || !this.alive || p.wire) return -1;
+    const y0 = p.y - 80, side = Math.abs(input.x) < 0.2 ? 0 : Math.sign(input.x);
+    let found = -1, least = WIRE_REACH;
+    for (const [i, at] of hooks.entries()) {
+      const { x, y } = hookPoint(at), d = Math.hypot(x - p.x, y - y0);
+      if (i === this.usedHook || d >= least || y > p.y - 90 || (x - p.x) * side < -30 || this.map.raycast(p.x, y0, x, y)) continue;
+      found = i;
+      least = d;
+    }
+    return found;
+  }
+
+  /** ワイヤーで引き寄せられている間の動き。着くか、何かに当たると、跳ね上がって離れる */
+  private updateWire(input: InputFrame, dt: number): void {
+    const p = this.player, w = p.wire;
+    if (!w) return;
+    w.time += dt;
+    const dx = w.x - p.x, dy = w.y + WIRE_HANG - p.y, left = Math.hypot(dx, dy), go = Math.min(1, (WIRE_SPEED * dt) / (left || 1));
+    p.vx = Math.abs(input.x) < 0.2 ? 0 : Math.sign(input.x) * this.tune.runSpeed;
+    const wall = this.map.moveX(p, dx * go), stop = this.map.moveY(p, dy * go, true);
+    if (Math.abs(dx) > 8) p.facing = dx > 0 ? 1 : -1;
+    if (go < 1 && !wall && !stop && w.time < WIRE_SEC && p.hurtTime <= 0 && this.alive) return;
+    p.wire = null;
+    p.vy = p.hurtTime > 0 ? 0 : -this.jumpSpeed * WIRE_HOP;
+    p.slung = true;
+    p.boosted = false;
+    p.stateTime = 0;
+  }
+
   private updateMove(input: InputFrame, dt: number): void {
     const p = this.player;
     const k = this.tune;
+    if (p.wire) return this.updateWire(input, dt);
     if (p.hurtTime > 0 || !this.alive) {
       p.vx = approach(p.vx, 0, k.accelGround * 0.4 * dt);
     } else if (p.sliding) {
@@ -537,6 +591,18 @@ export class World {
           p.grounded = false;
           p.stateTime = 0;
         }
+      } else if (!p.grounded && this.hook >= 0) { // フックへワイヤーを掛けて、体を引き寄せる
+        const at = hookPoint(this.map.room.hooks?.[this.hook] ?? [0, 0]);
+        p.jumpBuffer = 0;
+        p.wire = { ...at, time: 0 };
+        p.vy = 0;
+        p.stateTime = 0;
+        this.usedHook = this.hook;
+        this.hook = -1;
+        this.cue("wire");
+        this.cue("wire.hit", at);
+        this.sparks.push({ ...at, time: 0.15, kind: "wall" });
+        return this.updateWire(input, dt);
       } else if (!p.grounded && !p.boosted && this.skills.has("double_jump")) { // 補助スラスターで、空中からもう1回
         p.jumpBuffer = 0;
         p.boosted = true;
@@ -549,7 +615,8 @@ export class World {
     }
 
     const before = p.vy;
-    if (before < 0 && !input.jumpHeld) p.vy = Math.max(before, -this.jumpSpeed * k.jumpCut);
+    if (before >= 0) p.slung = false;
+    if (before < 0 && !input.jumpHeld && !p.slung) p.vy = Math.max(before, -this.jumpSpeed * k.jumpCut);
     const v0 = p.vy;
     p.vy = Math.min(k.maxFall, p.vy + this.gravity * dt);
 
@@ -558,7 +625,8 @@ export class World {
       if (p.sliding && p.dodgeTime <= 0 && p.hurtTime <= 0) p.dodgeDir = p.facing = p.dodgeDir === 1 ? -1 : 1; // 行き止まりなら引き返す
     }
     const dry = !this.wet;
-    const landed = this.map.moveY(p, ((v0 + p.vy) / 2) * dt, p.dropTimer > 0), hit = this.float(dt) ?? landed;
+    const feet = p.y, fell = this.map.moveY(p, ((v0 + p.vy) / 2) * dt, p.dropTimer > 0);
+    const landed = p.vy >= 0 && p.dropTimer <= 0 && this.map.catchLift(p, feet, dt) ? "floor" : fell, hit = this.float(dt) ?? landed;
     const was = p.grounded;
     if (hit) p.vy = 0;
     p.grounded = hit === "floor";

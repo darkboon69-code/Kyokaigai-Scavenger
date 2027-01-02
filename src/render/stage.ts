@@ -2,7 +2,9 @@ import type { Texture } from "pixi.js";
 import { Container, Graphics, Rectangle, Sprite, Texture as Tex, TilingSprite } from "pixi.js";
 import atlas from "../../assets/tiles.json";
 import type { TileMap } from "../core/sim/tilemap";
-import { TILE } from "../core/sim/tilemap";
+import { liftNow, TILE } from "../core/sim/tilemap";
+import { hookPoint } from "../core/sim/world";
+import { STEP } from "../core/loop";
 import { VIEW_H, VIEW_W_MAX } from "../core/view";
 import { atlasOf } from "../data/regions";
 
@@ -42,6 +44,10 @@ const THEMES: Record<string, Theme> = {
     layers: [{ id: "BG-R2-FAR2", scale: 0.72, base: 600, speed: 0.08 }, { id: "BG-R2-MID", scale: 0.5, base: 578, speed: 0.22 }, { id: "BG-R2-NEAR2", scale: 0.7, base: 580, speed: 0.45 }],
     hall: { id: "BG-R2-IN", scale: 0.6, floor: 606, shift: 0 }, ground: "TL-R2-GND", wall: "TL-R2-WAL", tiles: "r2.",
   },
+  r3: {
+    layers: [{ id: "BG-R3-FAR2", scale: 0.66, base: 600, speed: 0.08 }, { id: "BG-R3-MID2", scale: 0.5, base: 590, speed: 0.22 }, { id: "BG-R3-NEAR2", scale: 0.7, base: 572, speed: 0.45 }],
+    hall: { id: "BG-R3-IN2", scale: 0.6, floor: 612, shift: 0 }, ground: "TL-R3-GND", wall: "TL-R3-WAL", tiles: "r3.",
+  },
 };
 export const SCENERY = Object.values(THEMES).flatMap((v) => [...v.layers.map((l) => l.id), v.hall.id, v.ground, v.wall]);
 
@@ -55,7 +61,9 @@ export class Stage {
   /** セーフゾーンの目印、設営した天幕、保管箱 */
   private camp: (Sprite | null)[] = [];
   private crate: Sprite | null = null;
-  private barrier: Sprite | null = null;
+  private barrier: Container | null = null;
+  private decks: Container[] = [];
+  private hooks: { ring: Graphics; glow: Graphics }[] = [];
   /** 書き置き。読むまで、紙の縁が光る */
   private note: { paper: Graphics; glow: Graphics } | null = null;
   /** 切り出した絵。部屋を替えても使い回す */
@@ -77,8 +85,9 @@ export class Stage {
     for (const l of layers) {
       const texture = this.textures.get(l.id);
       if (!texture) continue;
-      const view = new TilingSprite({ texture, width: VIEW_W_MAX, height: texture.height * l.scale });
+      const view = new TilingSprite({ texture, width: VIEW_W_MAX, height: texture.height * l.scale - 4 });
       view.tileScale.set(l.scale);
+      view.tilePosition.y = -2; // 上端に、下端の色がにじまないようにする
       this.layers.push({ view, ...l });
       this.back.addChild(view);
     }
@@ -88,13 +97,15 @@ export class Stage {
     for (const [a, r0, b, r1, hall] of map.room.walls ?? []) {
       const c0 = a === 0 ? -MARGIN.l : a, c1 = b === map.cols - 1 ? b + MARGIN.r : b;
       const [x, y, width, height] = [c0 * TILE, r0 * TILE, (c1 - c0 + 1) * TILE, (r1 - r0 + 1) * TILE];
-      const post = hall === "post", texture = this.textures.get(hall && !post ? inner.id : wall);
+      const post = hall === "post", soiled = hall === "soil", inside = hall === "hall", texture = this.textures.get(inside ? inner.id : soiled ? soil : wall);
       if (!texture) continue;
       const view = this.front.addChild(new TilingSprite({ texture, width, height }));
-      view.tileScale.set(hall && !post ? inner.scale : 0.5);
-      if (hall && !post) view.tilePosition.set(-r0 * inner.shift, height - inner.floor * inner.scale); // 階ごとに戸の位置をずらす
+      view.tileScale.set(inside ? inner.scale : 0.5);
+      if (inside) view.tilePosition.set(-r0 * inner.shift, height - inner.floor * inner.scale); // 階ごとに戸の位置をずらす
       view.position.set(x, y);
-      view.tint = post ? 0xb4b2aa : hall ? 0xa09d98 : 0x8a8884;
+      if (inside) for (let up = inner.floor * inner.scale; up < height - 20; up += texture.height * inner.scale) // 高い部屋では、絵のつなぎ目を鉄骨の梁で隠す
+        this.front.addChild(new Graphics()).rect(x, y + height - up - 11, width, 22).fill(0x262522).rect(x, y + height - up - 11, width, 3).fill(0x4f4b43).rect(x, y + height - up + 8, width, 3).fill(0x3b3832);
+      view.tint = post ? 0xb4b2aa : inside ? 0xa09d98 : soiled ? 0x55504a : 0x8a8884;
       if (post) { // 丸い柱に見えるよう、左右のふちを暗くする
         const edge = this.front.addChild(new Graphics());
         for (let i = 0; i < 8; i++) edge.rect(x, y, 4 + i * 3, height).rect(x + width - 8 - i * 5, y, 8 + i * 5, height).fill({ color: 0x14181a, alpha: 0.1 });
@@ -127,7 +138,17 @@ export class Stage {
       for (const part of [glow, paper]) { part.position.set(x, y); part.rotation = -0.07; }
       this.note = { paper, glow };
     }
-    if (barrier) {
+    if (barrier?.rubble) { // 崩れた壁。土のかたまりを、段になるように積む
+      const heap = this.front.addChild(new Container()), x = barrier.at[0] * TILE, y = barrier.at[1] * TILE, h = barrier.h * TILE;
+      const view = heap.addChild(new TilingSprite({ texture: ground, width: TILE * 4, height: h })), edge = heap.addChild(new Graphics());
+      view.tileScale.set((GROUND_CELLS * TILE) / ground.width);
+      view.position.set(x - 34, y - h);
+      view.tint = 0xb9b4aa;
+      const side: number[] = [];
+      for (let i = 0; i <= 8; i++) side.push(x - 34 + ((i * 37) % 13) + (8 - i) * 3, y - h + (h * i) / 8);
+      heap.mask = edge.poly([...side, x + 94, y, x + 90, y - h]).fill(0xffffff);
+      this.barrier = heap;
+    } else if (barrier) {
       const f = TILE_FRAMES["gate.0"], gate = this.textures.get("gate.0");
       if (f && gate) { // 昇降機の格子戸の片側を、通路をふさぐ戸として使う
         const s = this.front.addChild(new Sprite(this.crop("barrier", gate, f[0] + 104, f[1] + 484, 100, 262)));
@@ -151,6 +172,19 @@ export class Stage {
     }
     this.surfaces(map, "#", `${tiles}floor`);
     this.surfaces(map, "=", `${tiles}deck`);
+    this.decks = (map.room.lifts ?? []).map((l) => {
+      const deck = this.front.addChild(new Container()), rail = this.front.addChildAt(new Graphics(), 0), [a, b] = [liftNow(l, 0), { x: l.by[0] * TILE, y: l.by[1] * TILE }];
+      const x0 = l.at[0] * TILE, x1 = (l.at[1] + 1) * TILE, y0 = l.row * TILE;
+      // 棚が通る柱か、つり下げるレール
+      if (b.x) rail.rect(Math.min(x0, x0 + b.x), y0 - 150, x1 - x0 + Math.abs(b.x), 7).fill(0x4a4742);
+      else for (const x of [x0 + 5, x1 - 11]) rail.rect(x, Math.min(y0, y0 + b.y) - 130, 6, Math.abs(b.y) + 130 + 20).fill(0x4a4742);
+      if (b.x) for (const x of [10, x1 - x0 - 14]) deck.addChild(new Graphics()).rect(x, -146, 4, 146).fill(0x55514a);
+      this.strip(`${tiles}deck`, 0, x1 - x0, 0, true, true, deck);
+      for (const x of [14, x1 - x0 - 14]) deck.addChild(new Graphics()).circle(x, 16, 3.5).fill(0xe0a23c);
+      deck.position.set(a.x0, a.y);
+      return deck;
+    });
+    this.hooks = (map.room.hooks ?? []).map((at) => this.hang(map, at));
     // 出口の先は、奥へ行くほど暗くする
     for (const { side } of map.room.exits ?? []) {
       const dark = this.front.addChild(new Graphics());
@@ -193,7 +227,34 @@ export class Stage {
     }
   }
 
-  private strip(art: string, x0: number, x1: number, y: number, left: boolean, right: boolean): void {
+  /** ワイヤーを掛けるフック。上の足場や天井から、綱でつるす */
+  private hang(map: TileMap, at: [number, number]): { ring: Graphics; glow: Graphics } {
+    const { x, y } = hookPoint(at);
+    let top = at[1];
+    while (top > -ABOVE && map.raw(at[0], top - 1) === ".") top--;
+    const ring = this.front.addChild(new Graphics()), glow = this.front.addChild(new Graphics());
+    ring.rect(-1.5, top * TILE - y, 3, y - top * TILE - 12).fill(0x5d574c).roundRect(-8, -24, 16, 15, 3).fill(0x3a362f).rect(-8, -20, 16, 3).fill(0xd69a35).rect(-8, -14, 16, 2).fill(0xd69a35)
+      .circle(0, 0, 9).stroke({ width: 4.5, color: 0x2e2a25 }).circle(0, 0, 9).stroke({ width: 2.4, color: 0xc9b98f });
+    for (const r of [26, 20]) glow.circle(0, 0, r).fill({ color: 0xffe2a0, alpha: 0.16 });
+    glow.circle(0, 0, 15).stroke({ width: 2.5, color: 0xfff0c4 });
+    for (const g of [ring, glow]) g.position.set(x, y);
+    glow.visible = false;
+    return { ring, glow };
+  }
+
+  /** 動く棚と、ワイヤーの届くフックの光。alpha は、前の計算からどれだけ進んだか */
+  move(map: TileMap, hook: number, alpha: number, time: number): void {
+    for (const [i, l] of (map.room.lifts ?? []).entries()) {
+      const at = liftNow(l, map.clock - STEP * (1 - alpha));
+      this.decks[i]?.position.set(Math.round(at.x0), Math.round(at.y));
+    }
+    for (const [i, { glow }] of this.hooks.entries()) {
+      glow.visible = i === hook;
+      glow.scale.set(1 + 0.12 * Math.sin(time * 9));
+    }
+  }
+
+  private strip(art: string, x0: number, x1: number, y: number, left: boolean, right: boolean, into = this.front): void {
     const half = (x1 - x0) / 2;
     const width = (name: string): number => (TILE_FRAMES[name]?.[2] ?? 0) / D;
     let from = x0;
@@ -202,30 +263,30 @@ export class Stage {
     if (left) {
       const over = (TILE_FRAMES[`${art}.0`]?.[4] ?? 0) / D;
       const w = Math.min(half, width(`${art}.0`) - over);
-      this.piece(`${art}.0`, x0 - over, y, 0, w + over - CUT);
+      this.piece(`${art}.0`, x0 - over, y, 0, w + over - CUT, into);
       from += w - CUT;
     }
     if (right) {
       const inner = (TILE_FRAMES[`${art}.3`]?.[4] ?? 0) / D;
       const w = Math.min(half, inner);
-      this.piece(`${art}.3`, x1 - w + CUT, y, inner - w + CUT, width(`${art}.3`) - inner + w - CUT);
+      this.piece(`${art}.3`, x1 - w + CUT, y, inner - w + CUT, width(`${art}.3`) - inner + w - CUT, into);
       to -= w - CUT;
     }
     for (let i = Math.floor(from / (width(`${art}.1`) || 64)); from < to - 0.01; i++) {
       const name = `${art}.${1 + (i & 1)}`;
       const w = Math.min(width(name) - CUT * 2, to - from);
-      this.piece(name, from, y, CUT, w);
+      this.piece(name, from, y, CUT, w, into);
       from += w;
     }
   }
 
   /** 絵の一部（skip から w の幅）を、左上が x に来るように置く */
-  private piece(name: string, x: number, y: number, skip: number, w: number): void {
+  private piece(name: string, x: number, y: number, skip: number, w: number, into: Container): void {
     const tex = this.textures.get(name);
     const f = TILE_FRAMES[name];
     if (!tex || !f) return;
     const crop = this.crop(`${name}:${skip.toFixed(2)}:${w.toFixed(2)}`, tex, f[0] + skip * D, f[1], w * D, f[3]);
-    const s = this.front.addChild(new Sprite(crop));
+    const s = into.addChild(new Sprite(crop));
     s.position.set(x, y - f[5] / D);
     s.scale.set(1 / D);
   }

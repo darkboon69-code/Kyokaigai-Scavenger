@@ -111,6 +111,7 @@ export class GameView {
   private readonly trail = new Graphics();
   /** 装填で捨てた弾倉 */
   private readonly dropped = new Sprite();
+  private readonly wire = new Graphics();
   private drop: { art: string; x: number; y: number; vy: number; floor: number; time: number } | null = null;
   private lastArm: number | null = null;
   private width = 640;
@@ -227,7 +228,7 @@ export class GameView {
       }
     }
     this.drop = null;
-    this.world.addChild(this.stage.front, edges, this.fx.items, this.foes.root, this.dropped, this.hero, this.water.root, this.life.root, this.fx.root);
+    this.world.addChild(this.stage.front, edges, this.fx.items, this.foes.root, this.dropped, this.wire, this.hero, this.water.root, this.life.root, this.fx.root);
     for (const e of world.enemies) if (!hasFoeArt(e.id)) this.missing.add(e.id);
     this.camX = NaN;
     this.fade.alpha = 1.3;
@@ -241,10 +242,13 @@ export class GameView {
     this.fx.begin();
     this.fx.drawItems(world);
     this.stage.show(world.spot === "gate", camp, world.crateDone, world.map.barrierOpen, !world.notes.has(world.map.room.note?.id ?? ""), world.time);
+    this.stage.move(world.map, world.hook, alpha, world.time);
     this.follow(world, px, py, dt);
     this.foes.render(world, alpha);
     this.life.render(world);
     this.drawHero(world, Math.round(px), Math.round(py));
+    this.wire.clear();
+    if (p.wire) this.wire.moveTo(px + 8 * p.facing, py - 84).lineTo(p.wire.x, p.wire.y).stroke({ width: 3, color: 0x2b2722 }).moveTo(px + 8 * p.facing, py - 84).lineTo(p.wire.x, p.wire.y).stroke({ width: 1.2, color: 0xe7dcc0 });
     this.fallMagazine(dt);
 
     this.water.draw(world, -this.world.x, this.width);

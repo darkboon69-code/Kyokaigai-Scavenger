@@ -7,7 +7,7 @@ import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
 interface Rooms { rooms: { id: string; solid: string[]; exits: { side: string; at: number }[] }[] }
-const REGIONS = ["r1", "r2"].map((id) => JSON.parse(readFileSync(`src/data/region-${id}.json`, "utf8")) as Rooms);
+const REGIONS = ["r1", "r2", "r3"].map((id) => JSON.parse(readFileSync(`src/data/region-${id}.json`, "utf8")) as Rooms);
 const URL_ = pathToFileURL("dist/index.html").href;
 interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; suit: string; defense: number; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; music: boolean; played: Record<string, number> }; spot: string | null; high: boolean; breath: number; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
@@ -585,6 +585,39 @@ test("ごみ集積場の奥から、エリア2へ歩いて入れる。着いた�
   await page.locator("#from-r2_gate_b").click();
   await page.locator("#btn-depart").click();
   expect((await state(page)).room).toBe("r2_spill");
+});
+
+test("放水路の先から、エリア3へ歩いて入れる。昇降機を見つけると、次は直接出撃できる", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump", "gas", "r2_pass"]; d.world.flags["open:r2_wall"] = true; d.run = run("r2_spill", 79 * 32); });
+  await page.locator("#btn-start").click();
+  await page.keyboard.down("KeyD");
+  await expect.poll(async () => (await state(page)).room).toBe("r3_ramp");
+  await expect(page.locator("#hud-toast")).toContainText("ツタの高架・物流倉庫跡");
+  await page.keyboard.up("KeyD");
+  await seed(page, (d) => { d.run = run("r3_dock", 31 * 32); });
+  await page.locator("#btn-start").click();
+  await expect.poll(async () => (await state(page)).gates).toContain("r3_gate_a");
+});
+
+test("巣の箱でワイヤーを得て、折れた高架の向こうへ、フックを伝って渡れる", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = run("r3_nest", 46 * 32 + 16, 32 * 32); });
+  await page.locator("#btn-start").click();
+  await expect.poll(async () => (await state(page)).spot).toBe("crate");
+  await page.keyboard.press("KeyE");
+  await expect(page.locator(".learned")).toContainText("巻き取りワイヤー");
+  expect((await state(page)).skills).toContain("grapple");
+  await seed(page, (d) => { d.skills = ["slide", "double_jump", "grapple"]; d.run = run("r3_via2", 36 * 32, 10 * 32); });
+  await page.locator("#btn-start").click();
+  await page.keyboard.down("KeyD");
+  await page.evaluate(() => { // 画面の中から、一定の間隔でジャンプを押す
+    let down = false;
+    setInterval(() => { down = !down; window.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code: "Space", key: " ", bubbles: true })); }, 70);
+  });
+  // 折れた道の先は、高架の上からしかクレーンへ出られない
+  await expect.poll(async () => (await state(page)).room, { timeout: 15000 }).toBe("r3_crane");
+  await page.keyboard.up("KeyD");
 });
 
 test("水門で水位が変わり、中断しても残る。次の出撃では元に戻る", async ({ page }) => {

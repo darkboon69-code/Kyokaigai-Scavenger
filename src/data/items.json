@@ -66,6 +66,7 @@
   "key_bp_ar": {"kind": "key", "rarity": 2, "value": 0, "icon": {"sheet": "IC-ITM-07", "index": 2}},
   "key_bp_sg": {"kind": "key", "rarity": 2, "value": 0, "icon": {"sheet": "IC-ITM-07", "index": 1}},
   "key_gas": {"kind": "key", "rarity": 2, "value": 0, "icon": {"sheet": "IC-ITM-07", "index": 7}},
+  "key_grapple": {"kind": "key", "rarity": 2, "value": 0, "icon": {"sheet": "IC-ITM-07", "index": 10}},
   "key_r2_pass": {"kind": "key", "rarity": 2, "value": 0, "icon": {"sheet": "IC-ITM-07", "index": 11}},
   "key_slide": {"kind": "key", "rarity": 2, "value": 0, "icon": {"sheet": "IC-ITM-07", "index": 5}},
   "key_double_jump": {"kind": "key", "rarity": 2, "value": 0, "icon": {"sheet": "IC-ITM-07", "index": 6}}

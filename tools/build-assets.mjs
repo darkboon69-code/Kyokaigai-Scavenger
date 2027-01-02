@@ -622,11 +622,11 @@ for (const [id, b] of Object.entries(recipe.back)) {
     const c = src ? src.px.subarray(i * 4, i * 4 + 3) : img.data.subarray(i * 3, i * 3 + 3);
     const gray = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
     for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round((gray + (c[k] - gray) * b.saturation) * (1 - b.haze) + HAZE[k] * b.haze);
-    out[i * 4 + 3] = src ? Math.round(src.px[i * 4 + 3] * 255) : 255;
+    out[i * 4 + 3] = src ? Math.round(src.px[i * 4 + 3] * 255 * Math.min(1, Math.floor(i / img.w) / (b.fade ?? 1))) : 255; // fade は、上端をもやに溶かす高さ
   }
   await sharp(out, { raw: { width: img.w, height: img.h, channels: 4 } }).webp({ quality: 78, alphaQuality: 90, effort: 6 }).toFile(`assets/${id}.webp`);
 }
-for (const r of ["R1", "R2"]) {
+for (const r of ["R1", "R2", "R3"]) {
   await sharp(`${RAW}/TL-${r}-GND.jpg`).resize(512, 512).webp({ quality: 80, effort: 6 }).toFile(`assets/TL-${r}-GND.webp`);
   await sharp(`${RAW}/TL-${r}-WAL.jpg`).resize(512, 512).webp({ quality: 72, effort: 6 }).toFile(`assets/TL-${r}-WAL.webp`);
 }

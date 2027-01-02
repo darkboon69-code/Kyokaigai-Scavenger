@@ -248,6 +248,16 @@ add("flap", *[band(src(f"{P}cloth{i}", rate=0.75), 0, 2600) for i in (1, 3, 4)])
 add("creak", far(src(P + "creak1", rate=0.6), 2200, 1.2, 0.4), far(src(P + "creak3", rate=0.5), 1800, 1.2, 0.4))
 add("gust", band(src(G + "wind-1", 0.8, 5.0), 120), band(src(G + "wind-2", 0.8, 5.0), 120))
 
+# ---- 高架と倉庫：ワイヤー、動く棚、きしむ高架、ツタの葉ずれ、遠くの倉庫の機械
+reel = lambda r: fade(mix((band(src(G + "drill-3", 0.1, 0.5, r), 500, 6000), 0.45), (swish(0.4, 900, 5200, 0.3), 0.6), (src(P + "metalClick", 0.12, 0.15), 0.8)), 0.003, 0.2)
+add("wire", reel(1.25), reel(1.35))
+add("wire.hit", mix((src(I + "impactMetal_medium_001", rate=1.25), 0.9), (src(P + "metalClick", 0.12, 0.15, 0.8), 0.6, 0.03)), mix((src(I + "impactMetal_medium_003", rate=1.2), 0.9), (src(P + "metalClick", 0.12, 0.15, 0.7), 0.6, 0.03)))
+add("lift.go", mix((src(G + "lever-1", rate=0.7), 0.7), (fade(band(src(G + "drill-1", 0.1, 1.2, 0.5), 60, 1500), 0.15, 0.6), 0.6, 0.1)))
+add("lift.stop", mix((src(I + "impactPlate_heavy_001", rate=0.8), 0.8), (src(G + "lever-2", rate=0.75), 0.5, 0.05)))
+add("far.girder", far(mix((src(P + "creak1", rate=0.34), 1), (src(I + "impactMetal_heavy_001", rate=0.38), 0.4, 1.2)), 1300, 2.6, 0.75), far(mix((src(P + "creak3", rate=0.32), 1), (src(P + "creak2", rate=0.4), 0.6, 1.0)), 1200, 2.6, 0.75))
+add("vines", *[fade(mix((band(src(G + a, rate=0.7), 250, 5200), 1), (band(src(G + b, rate=0.6), 250, 4200), 0.8, 0.5)), 0.05, 0.4) for a, b in (("leaves-4", "leaves-2"), ("leaves-2", "leaves-4"))])
+add("far.sorter", far(mix((fade(band(src(G + "drill-1", 0.1, 1.6, 0.42), 50, 900), 0.3, 0.6), 0.9), (src(G + "lever-1", rate=0.6), 0.7, 1.5), (src(I + "impactPlate_heavy_002", rate=0.6), 0.7, 1.9)), 1300, 2.2, 0.7))
+
 # ---- 水：浅瀬を歩く、飛び込む、流れる、水門を回す
 wade = lambda n, at, d, r=1.0: fade(band(src(G + n, at, d, r), 120, 7000), 0.006, d * 0.5)
 add("step.water", mix((wade("splash-2", 0.14, 0.34, 0.9), 1), (sole(0), 0.16)), mix((wade("splash-5", 0.08, 0.34, 0.85), 1), (sole(2), 0.16)), mix((wade("splash-2", 0.1, 0.36, 1.08), 1), (sole(3), 0.16)), mix((wade("splash-4", 0.06, 0.24, 0.8), 0.9), (wade("splash-5", 0.12, 0.3, 1.05), 0.6)))

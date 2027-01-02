@@ -529,7 +529,7 @@ function frame(now: number): void {
     hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: world.reserve, magazine: world.tune.magazine, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: killed + world.kills, boss: bossOf(), breath: map.room.gas && !world.skills.has("gas") ? world.breath / BREATH_SEC : null,
       guns: world.other && { now: gunLabel(world.tune.gunKey), next: gunLabel(world.other.tune.gunKey), ammo: world.other.ammo, rounds: world.ammo[world.other.tune.cal] ?? 0 }, hold: p.pickHold / world.tune.pickSec,
       bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near, quest: world.near ? questItem(world.near.item, 1) : "",
-      spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "camp" && !campBuilt() ? "hud.safe" : world.spot === "locked" && map.room.barrier?.needs ? "hud.noPass" : world.spot === "locked" && map.room.barrier?.from === "boss" ? "hud.sealed" : world.spot === "valve" ? (map.high ? "hud.valveLow" : "hud.valveHigh") : `hud.${world.spot}`) } });
+      spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "camp" && !campBuilt() ? "hud.safe" : world.spot === "locked" && map.room.barrier?.rubble ? "hud.rubble" : world.spot === "locked" && map.room.barrier?.needs ? "hud.noPass" : world.spot === "locked" && map.room.barrier?.from === "boss" ? "hud.sealed" : world.spot === "valve" ? (map.high ? "hud.valveLow" : "hud.valveHigh") : `hud.${world.spot}`) } });
     const { gateId } = map.room;
     if (world.spot === "gate" && gateId && !save.world.gates.includes(gateId)) {
       save.world.gates.push(gateId);

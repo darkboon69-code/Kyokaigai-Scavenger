@@ -54,7 +54,11 @@
     "BG-R2-FAR2": { "haze": 0.12, "saturation": 0.9, "blend": 60 },
     "BG-R2-MID": { "haze": 0.4, "saturation": 0.65, "key": true },
     "BG-R2-NEAR2": { "haze": 0.28, "saturation": 0.7, "key": true, "blend": 24 },
-    "BG-R2-IN": { "haze": 0.1, "saturation": 0.7 }
+    "BG-R2-IN": { "haze": 0.1, "saturation": 0.7 },
+    "BG-R3-FAR2": { "haze": 0.15, "saturation": 0.8, "blend": 60 },
+    "BG-R3-MID2": { "haze": 0.38, "saturation": 0.6, "key": true, "blend": 24 },
+    "BG-R3-NEAR2": { "haze": 0.28, "saturation": 0.6, "key": true, "blend": 24, "fade": 130 },
+    "BG-R3-IN2": { "haze": 0.1, "saturation": 0.65, "blend": 40 }
   },
   "tiles": {
     "r2.floor": { "sheet": "TL-R2-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "cells": [[0, 92, 181], [1, 42, 181], [2, 42, 181], [3, 235, 181]] },
@@ -62,6 +66,12 @@
     "r2.prop": {
       "sheet": "TL-R2-PRP", "key": "magenta", "calm": 0.12, "cols": 4, "rows": 3,
       "cells": [[0, 140, 262, 0.46], [1, 144, 251, 0.46], [2, 144, 244, 0.46], [3, 190, 258, 0.46], [4, 142, 268, 0.48], [5, 144, 238, 0.66], [6, 144, 237, 0.44], [7, 144, 264, 0.5], [8, 144, 253, 0.42], [9, 144, 259, 0.46], [10, 144, 265, 0.48], [11, 172, 259, 0.4]]
+    },
+    "r3.floor": { "sheet": "TL-R3-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "cells": [[0, 92, 181], [1, 42, 181], [2, 42, 181], [3, 235, 181]] },
+    "r3.deck": { "sheet": "TL-R3-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.42, "calm": 0.3, "clip": [84, 231], "cells": [[4, 82, 141], [5, 42, 141], [5, 42, 141], [6, 254, 141]] },
+    "r3.prop": {
+      "sheet": "TL-R3-PRP", "key": "magenta", "calm": 0.12, "cols": 4, "rows": 3,
+      "cells": [[0, 144, 250, 0.48], [1, 146, 242, 0.82], [2, 143, 246, 0.52], [3, 144, 249, 0.48], [4, 144, 270, 0.62], [5, 143, 246, 0.32], [6, 144, 243, 0.44], [7, 143, 262, 0.62], [8, 144, 247, 0.6], [9, 148, 258, 0.72], [10, 144, 246, 0.4], [11, 150, 270, 0.5]]
     },
     "floor": { "sheet": "TL-R1-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "cells": [[0, 92, 181], [1, 42, 181], [2, 42, 181], [3, 235, 181]] },
     "deck": { "sheet": "TL-R1-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "clip": [160, 236], "cells": [[4, 79, 169], [5, 42, 169], [5, 42, 169], [6, 256, 169]] },

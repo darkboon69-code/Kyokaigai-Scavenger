@@ -16,7 +16,7 @@ import { bendPoint } from "./bend";
 import { FoeView } from "./foe-view";
 import { FX_FRAMES, FxView } from "./fx-view";
 import { itemCell } from "../ui/icons";
-import { LAYERS, MARGIN, Stage, TILE_FRAMES } from "./stage";
+import { HALL, LAYERS, MARGIN, Stage, TILE_FRAMES } from "./stage";
 import { hasFoeArt } from "./foe-pose";
 import type { ArmRig, Reach } from "./arms";
 import { solveArm, tuckGun } from "./arms";
@@ -59,8 +59,8 @@ function gridGeometry(): MeshGeometry {
 }
 const SUIT = "PL-A0";
 const PISTOL = "W-HG-1";
-/** 銃の絵の設定。hold が grip なら、狙うときは両手で握りを包み、下ろすと片手で持つ。なければ奥の手で銃の前側をつかむ。aim と low は構えたときと下ろしたときの肩から見た握りの位置、support は握りから見た奥の手の位置、sway は走りの揺れの大きさ、kick は反動で下がる長さ、mag は弾倉の位置（なければ弾倉を描かない） */
-interface Weapon { muzzle: Point; hold?: string; aim: Point; low?: Point; lowAngle?: number; support: Point; sway: number; mag?: Point; kick: number; flash: string }
+/** 銃の絵の設定。hold が grip なら、狙うときは両手で握りを包み、下ろすと片手で持つ。なければ奥の手で銃の前側をつかむ。aim と low は構えたときと下ろしたときの肩から見た握りの位置、support は握りから見た奥の手の位置、sway は走りの揺れの大きさ、kick は反動で下がる長さ、mag は弾倉の位置（なければ弾倉を描かない）、inside なら弾倉は握りの中で、抜いたときだけ見える */
+interface Weapon { muzzle: Point; hold?: string; aim: Point; low?: Point; lowAngle?: number; support: Point; sway: number; mag?: Point; inside?: boolean; kick: number; flash: string }
 /** 下ろした銃の位置と角度、手前の腕の絵と回す角度、奥の腕 */
 interface Lowered { grip: Point; angle: number; art: string; deg: number; far: ArmPose }
 const WEAPONS = atlas.weapons as unknown as Record<string, Weapon>;
@@ -148,7 +148,7 @@ export class GameView {
       const { cell, cols } = iconAtlas;
       for (let n = 0; n < cols * (icons.height / cell); n++) this.fx.icons.push(new Texture({ source, frame: new Rectangle((n % cols) * cell, Math.floor(n / cols) * cell, cell, cell) }));
     }
-    for (const id of [...LAYERS.map((l) => l.id), "TL-R1-GND", "TL-R1-WAL"]) {
+    for (const id of [...LAYERS.map((l) => l.id), HALL, "TL-R1-GND", "TL-R1-WAL"]) {
       const img = await loadBitmap(`${id}.webp`);
       if (img) this.stage.textures.set(id, Texture.from(img));
       else this.missing.add(id);
@@ -382,7 +382,7 @@ export class GameView {
       const [wx, wy] = turnUp(...weapon.mag, angle);
       this.put(mag, `${SUIT}-MAG`, [grip[0] + wx, grip[1] + wy], angle);
     }
-    mag.visible = !!weapon.mag && r.loaded;
+    mag.visible = !!weapon.mag && !weapon.inside && r.loaded;
     this.put(gun, art, grip, angle);
     if (held) this.clasp(shoulder, farRoot, grip, angle);
     else if (!one || r.pull > 0) this.holdGun(shoulder, farRoot, grip, [front[0] - r.pump * 9, front[1]], angle, r.arm === null);
@@ -476,7 +476,7 @@ export class GameView {
     if (!hands) return;
     const angle = m ? 20 : -20, at: Point = m ? hands.gun : [hands.gun[0] - 5, hands.gun[1] + 1];
     gun.visible = near.visible = true;
-    mag.visible = !m && !!weapon.mag;
+    mag.visible = !m && !!weapon.mag && !weapon.inside;
     if (weapon.mag) {
       const [dx, dy] = turnUp(...weapon.mag, angle);
       this.put(mag, `${SUIT}-MAG`, [at[0] + dx, at[1] + dy], angle);
@@ -503,7 +503,7 @@ export class GameView {
     const grip: Point = one ? [x + hx, y + hy] : tuckGun([[nearRig, [x, y], [0, 0]], [farRig, [x + suit.farOffset, y], weapon.support]], [x + weapon.aim[0], y + weapon.aim[1]], 0), [mx, my] = weapon.mag ?? [0, 0];
     far.visible = near.visible = true;
     gun.visible = armed;
-    mag.visible = armed && loaded && !!weapon.mag;
+    mag.visible = armed && loaded && !!weapon.mag && !weapon.inside;
     if (armed && !one) this.holdGun([x, y], [x + suit.farOffset, y], grip, weapon.support, 0);
     else {
       this.put(far, `${SUIT}-ARM.far2`, [x + suit.farOffset, y], 15);

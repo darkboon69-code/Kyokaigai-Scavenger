@@ -382,9 +382,14 @@ export class HubScreen {
   private quest(): HTMLElement {
     const { quests } = this.hub;
     const note = this.done || (this.lapsed.length ? t("quest.lapsed", { name: this.lapsed.map(questName).join("・") }) : "");
-    return this.frame(t("quest.title", { n: quests.active.length, max: quests.data.max, trust: quests.trust }),
-      note !== "" && el("div", { class: "msg0", id: "quest-note" }, note),
-      el("div", { class: "hub-scroll wide" }, ...questLines(this.hub, (text) => { this.done = text; this.lapsed = []; this.commit(); })));
+    const ready = quests.active.some((q) => quests.ready(q.id, (id) => this.hub.count(id)));
+    const face = this.done ? 1 : this.lapsed.length ? 2 : ready ? 3 : 0;
+    return el("div", { class: "panel hub-panel shop" },
+      el("div", { class: "sis op" }, picture(`NP-OPR.${face}`, "face")),
+      el("div", { class: "grow" },
+        el("div", { class: "head" }, el("h2", {}, t("quest.title", { n: quests.active.length, max: quests.data.max, trust: quests.trust })), button(t("common.back"), () => this.open("room"), "btn-back")),
+        note !== "" ? el("div", { class: "msg0", id: "quest-note" }, note) : el("p", { id: "op-say" }, t(ready ? "op.ready" : "op.hello")),
+        el("div", { class: "hub-scroll wide" }, ...questLines(this.hub, (text) => { this.done = text; this.lapsed = []; this.commit(); }))));
   }
 
   private facility(id: FacilityId): HTMLElement {

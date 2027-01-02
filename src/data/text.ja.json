@@ -461,6 +461,8 @@
   "bagpack.5": "荷運び屋の大背負い",
   "bagpack.effect": "持てる数 {a} → {b}（段階 {n}/{max}）",
   "bagpack.have": "持てる数 {n}",
+  "op.hello": "聞こえるか？　今日の依頼を読み上げるぞ",
+  "op.ready": "よし、終わった依頼がある。報告してくれ",
   "quest.btn": "依頼",
   "quest.title": "依頼　{n}/{max}件・信用 {trust}",
   "quest.offers": "今日の依頼",

@@ -143,7 +143,7 @@ for (const [id, q] of Object.entries(quests.list)) {
   need(!q.room || region.rooms.some((r) => r.id === q.room), `quests.json: ${id} の部屋がありません`);
 }
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);
-for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "HB-STV", "HB-ANL", "HB-FRG", "HB-SHW", "NP-SIS"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
+for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "HB-STV", "HB-ANL", "HB-FRG", "HB-SHW", "NP-SIS", "NP-OPR"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
 
 // 音：出来事に割り当てた音がすべてあるか。世界が出す出来事に、割り当て漏れがないか
 const sounds = Object.keys(json("assets/sounds.json"));
@@ -180,7 +180,7 @@ for (const [id, a] of Object.entries(eco.armor)) need(`arm.${id}` in texts && `a
 const glyphs = new Set(json("assets/fonts.json").chars);
 const lost = new Set([...Object.values(texts).join("")].filter((c) => c.codePointAt(0) > 0x2000 && !glyphs.has(c) && c !== "⇄"));
 need(!lost.size, `手書きの書体にない字があります: ${[...lost].join("")}。tools/build-fonts.py で作り直してください`);
-for (const f of ["font-hand.woff2", "player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
+for (const f of ["font-hand.woff2", "player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "BG-R1-IN.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`データ検査 OK（素材 ${assets.length} 件、文言 ${Object.keys(texts).length} 件）`);

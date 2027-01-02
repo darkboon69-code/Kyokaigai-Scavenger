@@ -557,6 +557,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await page.locator("#btn-start").click();
     await inside("btn-go");
     await page.locator("#btn-quest").click();
+    await expect(page.locator("#op-say")).toContainText("報告してくれ");
     await inside("btn-claim-qst_wire");
     await expect(page.locator("#btn-accept-qst_first")).toBeDisabled(); // 3件まで
     await page.locator("#btn-claim-qst_wire").click();

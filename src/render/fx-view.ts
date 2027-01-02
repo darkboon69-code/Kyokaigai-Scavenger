@@ -10,7 +10,7 @@ export const FX_FRAMES = atlas.frames as unknown as Record<string, Frame>;
 
 /** 火花の種類ごとの絵、大きさ、消えるまでの時間 */
 const LOOK: Record<Spark["kind"], [frame: string, scale: number, life: number]> = {
-  wall: ["spark", 0.8, 0.15], hit: ["dust", 0.42, 0.15], weak: ["spark", 1.5, 0.15], dead: ["dust", 1.15, 0.35], pick: ["glint", 1.6, 0.35], puff: ["dust", 0.75, 0.4],
+  wall: ["spark", 0.8, 0.15], hit: ["dust", 0.42, 0.15], weak: ["spark", 1.5, 0.15], dead: ["dust", 1.15, 0.35], pick: ["glint", 1.6, 0.35], puff: ["dust", 0.75, 0.4], boom: ["boom", 1.5, 0.8], blast: ["boom", 0.75, 0.5],
 };
 /** 収集車が投げるくず */
 const SCRAP = ["itm_can", "itm_faucet", "itm_wrench", "itm_clock", "itm_battery"];
@@ -126,8 +126,9 @@ export class FxView {
     }
     for (const s of world.sparks) {
       const [frame, scale, life] = LOOK[s.kind];
+      if (s.time > life) continue; // まだ始まっていない
       const t = Math.min(0.999, Math.max(0, 1 - s.time / life));
-      const name = this.textures.has(`${frame}.1`) ? `${frame}.${Math.floor(t * 4)}` : `${frame}.0`;
+      const name = this.textures.has(`${frame}.1`) ? `${frame}.${Math.floor(t * (this.textures.has(`${frame}.7`) ? 8 : 4))}` : `${frame}.0`;
       const sprite = this.put(name, Math.round(s.x), Math.round(s.y - (s.kind === "pick" ? t * 22 : 0)), scale, (s.x * 0.37) % 1);
       if (sprite && s.kind === "pick") sprite.alpha = 1 - t;
     }

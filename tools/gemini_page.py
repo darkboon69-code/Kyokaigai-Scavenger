@@ -9,11 +9,11 @@ from PIL import Image
 OUT = Path("out/gemini-page")
 HEAD = "ST-00"  # 見出しの背景
 # ファイル、見出し、説明、最初から開いておくか。上にある物から頼んでもらう
-GROUPS = [("EVOLVE", "いま頼む：武器の進化", "1枚目の改修拳銃は、ゲームで下書きの絵を使っています。先にお願いします。2枚目の検問散弾銃は、エリア3で使うので急ぎません。", True),
+GROUPS = [("EVOLVE", "いま頼む：武器の進化", "エリア3で使います。エリア3の絵と一緒に頼んでください。", True),
           ("AREA2", "つづけて頼む：エリア2　枯れた運河・旧給水区", "上から順に頼みます。途中まででも、できた分から送ってください。", True),
           ("P2-REST", "合間に頼む：エリア1の残りと拠点", "エリア2の合間に、いつでも。", True),
-          ("AREA3", "次：エリア3　ツタの高架・物流倉庫跡", "エリア2の絵がそろってから。", False),
-          ("AREA4", "その次：エリア4　旧観測所・無線中継塔", "エリア3の絵がそろってから。", False),
+          ("AREA3", "いま頼む：エリア3　ツタの高架・物流倉庫跡", "上から順に頼みます。途中まででも、できた分から送ってください。", True),
+          ("AREA4", "次：エリア4　旧観測所・無線中継塔", "エリア3の絵がそろってから。", False),
           ("AREA5", "最後：エリア5　外縁防壁と、エリア6用の武器・防具", "エリア4の絵がそろってから。", False)]
 LABEL = {"ST-00": "絵柄の見本", "W-HG-1": "作り替える前の銃"}  # ほかは「もう出来ている絵」
 raw = {p.stem: p for p in Path("assets-raw").iterdir() if p.suffix in (".png", ".jpg")}
@@ -59,7 +59,7 @@ used = list(dict.fromkeys(used))
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲーム『境界外スカベンジャー』の武器の進化とエリア2〜5の絵をGeminiに頼むためのページ。敵、背景、地形、小物、武器、防具の部品、品物のアイコン、ボス、人物を、添付する見本画像・依頼文のコピー・比率・確かめ方つきで、頼む順に並べてある。送った印を付けられる。プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲーム『境界外スカベンジャー』の武器の進化とエリア3〜5の絵をGeminiに頼むためのページ。敵、背景、地形、小物、武器、防具の部品、品物のアイコン、ボス、人物を、添付する見本画像・依頼文のコピー・比率・確かめ方つきで、頼む順に並べてある。送った印を付けられる。プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -83,7 +83,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>武器の進化と、エリア2〜5の絵です。1枚ごとに、画像を付けて、文を貼って、できた絵をClaudeに送る。上から順に進めてください。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>武器の進化と、エリア3〜5の絵です。1枚ごとに、画像を付けて、文を貼って、できた絵をClaudeに送る。上から順に進めてください。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

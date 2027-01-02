@@ -152,7 +152,7 @@ export interface Player extends Box {
 }
 
 export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** 投げられたくず。落ちる速さ */ fall?: number; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
-export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" | "puff" }
+export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" | "puff" | "boom" | "blast" }
 
 /** 射程の短い銃で狙う距離の上限。弾は銃口から出るので、腕と銃の長さだけ遠くまで狙える */
 const LOCK_RANGE = 360;
@@ -928,10 +928,11 @@ export class World {
       this.wreck = { id: e.id, x: e.x, y: e.y, facing: e.facing, at: this.time };
       this.bullets = this.bullets.filter((b) => !b.hostile);
       this.quake = 1;
-      for (let i = 0; i < 5; i++) this.sparks.push({ x: e.x + (i - 2) * 62, y: e.y - 40 - ((i * 37) % 90), time: 0.35, kind: "dead" });
+      for (let i = 0; i < 5; i++) this.sparks.push({ x: e.x + (i - 2) * 62, y: e.y - 40 - ((i * 37) % 90), time: 0.8 + i * 0.16, kind: "boom" });
       this.events.push({ type: "boss", item: e.id });
     }
-    this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.35, kind: "dead" });
+    if (e.def.ai === "drone") this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.5, kind: "blast" });
+    else this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.35, kind: "dead" });
   }
 
   /** 無敵の間は false。from は攻撃が来た位置 */

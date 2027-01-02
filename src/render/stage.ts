@@ -28,6 +28,9 @@ export const LAYERS = [
   { id: "BG-R1-MID", scale: 0.48, base: 584, speed: 0.22 },
   { id: "BG-R1-NEAR", scale: 0.7, base: 556, speed: 0.45 },
 ] as const;
+/** 団地の廊下。絵の中の床の高さを、階の床に合わせる */
+export const HALL = "BG-R1-IN";
+const HALL_SCALE = 0.42, HALL_FLOOR = 552;
 
 /** 背景、地面、足場、小物、昇降機。部屋に入ったときに1度だけ組み立てる。 */
 export class Stage {
@@ -66,15 +69,16 @@ export class Stage {
     const ground = this.textures.get("TL-R1-GND");
     if (!ground || !this.textures.has("floor.0")) return false;
 
-    const wall = this.textures.get("TL-R1-WAL");
-    for (const [a, r0, b, r1] of map.room.walls ?? []) {
+    for (const [a, r0, b, r1, hall] of map.room.walls ?? []) {
       const c0 = a === 0 ? -MARGIN.l : a, c1 = b === map.cols - 1 ? b + MARGIN.r : b;
       const [x, y, width, height] = [c0 * TILE, r0 * TILE, (c1 - c0 + 1) * TILE, (r1 - r0 + 1) * TILE];
-      if (!wall) continue;
-      const view = this.front.addChild(new TilingSprite({ texture: wall, width, height }));
-      view.tileScale.set(0.5);
+      const texture = this.textures.get(hall ? HALL : "TL-R1-WAL");
+      if (!texture) continue;
+      const view = this.front.addChild(new TilingSprite({ texture, width, height }));
+      view.tileScale.set(hall ? HALL_SCALE : 0.5);
+      if (hall) view.tilePosition.set(-r0 * 61, height - HALL_FLOOR * HALL_SCALE); // 階ごとに戸の位置をずらす
       view.position.set(x, y);
-      view.tint = 0x8a8884;
+      view.tint = hall ? 0xa09d98 : 0x8a8884;
       // 天井の下と足元を暗くして、奥まった感じを出す
       const shade = this.front.addChild(new Graphics());
       for (let i = 0; i < 6; i++) shade.rect(x, y, width, 10 + i * 12).fill({ color: 0x0c0e10, alpha: 0.07 });

@@ -17,8 +17,8 @@ export interface RoomData {
   exits?: { id: string; side: "l" | "r"; at: number; to: string }[];
   /** 通路をふさぐ格子。from の側からだけ開く。boss は、この部屋のボスを倒すと開く */
   barrier?: { id: string; at: [number, number]; h: number; from: "l" | "r" | "boss" };
-  /** 奥の壁を描く屋内の範囲（左上と右下のマス） */
-  walls?: [number, number, number, number][];
+  /** 奥の壁を描く屋内の範囲（左上と右下のマス）。最後に "hall" を付けると、床から天井までを廊下の絵にする */
+  walls?: [number, number, number, number, "hall"?][];
   /** 屋外の地面の行。背景の高さをここに合わせる。なければ、下から2行目 */
   ground?: number;
   /** 地図での位置と大きさ */

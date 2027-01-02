@@ -7,7 +7,7 @@
   "wpn_hg_2": {
     "art": "W-HG-2",
     "stage": 2,
-    "tune": { "power": 24, "pellets": 1, "spread": 0, "stagger": 0, "staggerRange": 0, "cal": "hg", "fireRate": 4, "magazine": 12, "reloadSec": 1.2, "bulletRange": 400, "muzzleReach": 87, "muzzleRise": 7, "reloadStyle": "mag", "report": "shot" }
+    "tune": { "power": 24, "pellets": 1, "spread": 0, "stagger": 0, "staggerRange": 0, "cal": "hg", "fireRate": 4, "magazine": 12, "reloadSec": 1.2, "bulletRange": 400, "muzzleReach": 77, "muzzleRise": 9, "reloadStyle": "mag", "report": "shot" }
   },
   "wpn_sg_1": {
     "art": "W-SG-1",

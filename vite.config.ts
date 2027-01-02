@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
-const ASSETS = ["player.webp", "PL-A1.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "font-hand.woff2", "sounds.bin"];
+const ASSETS = ["player.webp", "PL-A1.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "BG-R1-IN.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "font-hand.woff2", "sounds.bin"];
 
 /** 素材をJSに混ぜず、HTML末尾のテキストとして置く。STRESS_MB で模擬素材を足せる。 */
 function embedAssets(): Plugin {

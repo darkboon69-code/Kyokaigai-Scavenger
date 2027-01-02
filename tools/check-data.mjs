@@ -76,6 +76,7 @@ for (const [f, r] of roomFiles) {
 }
 
 const eco = json("src/data/economy.json");
+need(eco.debtMax >= eco.upkeep.rent, "economy.json: 立て替えの上限が家賃より少なくなっています");
 const hubFrames = json("assets/hub.json").frames;
 const goods = json("src/data/goods.json");
 need(new Set(goods.list.map((g) => g.id)).size === 12, "goods.json: 生活小物は12種が必要です");

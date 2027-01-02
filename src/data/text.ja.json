@@ -333,6 +333,8 @@
   "go.body": "最大HP {hp}・スタミナ {stamina}・{ammo}・持ち物 {n}/{max}",
   "go.depart": "支払って出撃",
   "go.lent": "{n}C　足りないので姉御が立て替える",
+  "go.lentPart": "{n}C　{lend}Cだけ立て替え、残りは姉御が持つ",
+  "go.lentNone": "{n}C　今回は姉御が持つ。借金は増えない",
   "need.food": "食料",
   "need.water": "水",
   "need.power": "電気",

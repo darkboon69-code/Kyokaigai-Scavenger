@@ -6,6 +6,7 @@ import { encode } from "../../src/core/save/codec";
 import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
+const region = JSON.parse(readFileSync("src/data/region-r1.json", "utf8")) as { rooms: { id: string; solid: string[]; exits: { side: string; at: number }[] }[] };
 const URL_ = pathToFileURL("dist/index.html").href;
 interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; suit: string; defense: number; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; music: boolean; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
@@ -515,6 +516,30 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await page.reload();
     await page.locator("#btn-start").click({ timeout: 30_000 });
     expect(await look()).toBe(bare);
+  });
+}
+
+test("エリア1の13部屋は、どれも仮の図形なしで描ける", async ({ page }) => {
+  await open(page);
+  for (const { id, exits, solid } of region.rooms) {
+    const floor = exits[0]?.at ?? 12, x = exits[0]?.side === "r" ? (solid[0]?.length ?? 0) * 32 - 64 : 64;
+    await seed(page, (d) => { d.world.bosses = []; d.run = run(id, x, floor * 32); });
+    await page.locator("#btn-start").click();
+    await expect.poll(async () => (await state(page)).room).toBe(id);
+    expect((await state(page)).missing, id).toEqual([]);
+  }
+});
+
+for (const [debt, text] of [[1000, "400Cだけ立て替え"], [1400, "今回は姉御が持つ"]] as const) {
+  test(`家賃が払えないとき、借金${debt}Cなら「${text}」と出て、上限を超えない`, async ({ page }) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await seed(page, (d) => { d.day = 7; d.credits = 0; d.debt = debt; });
+    await page.locator("#btn-start").click();
+    await page.locator("#btn-go").click();
+    await expect(page.locator("#go-rent")).toContainText(text);
+    await expect(page.locator("#btn-depart")).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#btn-depart").click();
+    expect((await state(page)).debt).toBe(1400);
   });
 }
 

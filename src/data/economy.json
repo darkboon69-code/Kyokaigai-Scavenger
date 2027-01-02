@@ -1,6 +1,7 @@
 {
   "upkeep": { "food": 60, "water": 40, "power": 50, "rent": 700, "rentDays": 7 },
   "penalty": { "hungryHp": 0.08, "thirstyStamina": 0.1 },
+  "debtMax": 1400,
   "repayRate": 0.1,
   "hotRate": 1.5,
   "shop": [{ "item": "use_bandage", "price": 40 }, { "item": "use_medkit", "price": 120 }, { "item": "use_canfood", "price": 60 }, { "item": "use_water", "price": 40 }, { "item": "use_coffee", "price": 60 }, { "item": "use_campkit", "price": 200 }, { "item": "acc_gloves", "price": 400 }],

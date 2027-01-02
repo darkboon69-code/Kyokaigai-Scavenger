@@ -1,6 +1,6 @@
 {
   "name": "kyokaigai-scavenger",
-  "version": "0.30.0",
+  "version": "0.31.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings",
     "test": "vitest run",
+    "sim": "SIM=1 vitest run tests/unit/economy.test.ts --disable-console-intercept",
     "build": "npm run check:data && vite build && npm run check:size",
     "e2e": "playwright test",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run e2e -- --trace off"

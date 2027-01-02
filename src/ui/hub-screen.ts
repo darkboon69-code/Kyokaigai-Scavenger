@@ -688,7 +688,7 @@ export class HubScreen {
       el("div", { class: "hub-scroll wide" }, ...lines),
       el("div", { class: "line go-foot" },
         el("div", { class: "grow" },
-          plan.rent > 0 && el("div", { id: "go-rent", class: "warnText" }, `${t("need.rent")}　${plan.rentLent ? t("go.lent", { n: plan.rent }) : `${plan.rent}C`}`),
+          plan.rent > 0 && el("div", { id: "go-rent", class: "warnText" }, `${t("need.rent")}　${plan.rentLent ? t(plan.lend === plan.rent ? "go.lent" : plan.lend ? "go.lentPart" : "go.lentNone", { n: plan.rent, lend: plan.lend }) : `${plan.rent}C`}`),
           el("div", { id: "go-total" }, t("go.total", { n: plan.total, left: hub.save.credits - plan.total })),
           el("div", { class: "dim" }, t("go.body", { hp: tune.hpMax, stamina: tune.staminaMax, n: hub.save.pack.length, max: tune.bagSize, ammo: ammoAll(hub) }), tune.defense > 0 && t("go.guard", { n: cutRate(tune.defense) }))),
         button(t("go.depart"), () => this.act.depart(plan, from?.id ?? ""), "btn-depart", "main")));

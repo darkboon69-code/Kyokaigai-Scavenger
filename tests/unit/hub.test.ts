@@ -33,6 +33,10 @@ describe("売買", () => {
     expect(h.sell([["rel_camera", 1]])).toEqual({ gain: 256, repaid: 4 });
     expect(h.sell([["rel_camera", 1]]).repaid).toBe(0);
   });
+  it("立て替えは上限まで。超える分は姉御が持ち、借金は増えない", () => {
+    const after = (debt: number): number[] => { const h = make({ day: 7, credits: 0, debt }), plan = h.plan(); h.settle(plan); return [plan.lend, h.save.debt]; };
+    expect([after(0), after(1000), after(1400), after(3000)]).toEqual([[700, 700], [400, 1400], [0, 1400], [0, 3000]]);
+  });
   it("立て替えは自分で返せる。残りと所持金を超えては払わない", () => {
     const h = make({ debt: 300, credits: 250 });
     expect([h.repay(100), h.save.debt, h.save.credits]).toEqual([100, 200, 150]);

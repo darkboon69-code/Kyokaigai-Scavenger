@@ -22,6 +22,8 @@ export interface Body { hungry: boolean; thirsty: boolean; /** 食べた料理�
 export interface Economy {
   upkeep: { food: number; water: number; power: number; rent: number; rentDays: number };
   penalty: { hungryHp: number; thirstyStamina: number };
+  /** 立て替えの上限。超える分は姉御が持つ */
+  debtMax: number;
   /** 立て替えが残っている間、売値から返す割合 */
   repayRate: number;
   /** 無線で分かる「今日高く売れる品」の倍率 */
@@ -71,7 +73,7 @@ export const FACILITIES: FacilityId[] = ["fac_bench", "fac_bed", "fac_pc", "fac_
 export type Need = "food" | "water" | "power";
 export type Pay = "stock" | "buy" | "free" | "meal" | "fridge";
 export interface Line { need: Need; pay: Pay; cost: number; options: Pay[] }
-export interface Plan { lines: Line[]; rent: number; rentLent: boolean; total: number }
+export interface Plan { lines: Line[]; rent: number; rentLent: boolean; /** 借金に足す額。上限を超える分は姉御が持つ */ lend: number; total: number }
 
 /** 拠点での売買・設備・支払い。セーブの中身を直接書き換える。 */
 export class Hub {
@@ -679,7 +681,8 @@ export class Hub {
     });
     const rent = save.day % eco.upkeep.rentDays === 0 ? eco.upkeep.rent : 0;
     const rentLent = rent > left;
-    return { lines, rent, rentLent, total: save.credits - left + (rentLent ? 0 : rent) };
+    const lend = rentLent ? Math.max(0, Math.min(rent, eco.debtMax - save.debt)) : 0;
+    return { lines, rent, rentLent, lend, total: save.credits - left + (rentLent ? 0 : rent) };
   }
 
   /** 支払いを済ませ、この出撃での不調を返す */
@@ -692,7 +695,7 @@ export class Hub {
     if (by("food") === "stock") save.supplies.food--;
     if (by("water") === "stock") save.supplies.water--;
     save.arrears.power = by("power") === "free";
-    if (plan.rentLent) save.debt += plan.rent;
+    save.debt += plan.lend;
     save.meal = "";
     return { hungry: by("food") === "free", thirsty: by("water") === "free", meal };
   }

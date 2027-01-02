@@ -140,5 +140,20 @@
   {"id": "W-AR-3", "layout": "S169", "key": "KG", "size": [192, 96], "batch": "A5"},
   {"id": "W-SR-3", "layout": "S169", "key": "KG", "size": [192, 96], "batch": "A5"},
   {"id": "W-SP-3", "layout": "S169", "key": "KG", "size": [192, 96], "batch": "A5"},
-  {"id": "PL-A5-PRT", "layout": "G21", "key": "KG", "size": [40, 40], "batch": "A5"}
+  {"id": "PL-A5-PRT", "layout": "G21", "key": "KG", "size": [40, 40], "batch": "A5"},
+  {"id": "BG-R2-FAR2", "layout": "S219", "key": "OP", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R2-NEAR2", "layout": "S219", "key": "KG", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R3-FAR2", "layout": "S219", "key": "OP", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R3-MID2", "layout": "S219", "key": "KG", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R3-NEAR2", "layout": "S219", "key": "KG", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R3-IN2", "layout": "S219", "key": "OP", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R4-FAR2", "layout": "S219", "key": "OP", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R4-NEAR2", "layout": "S219", "key": "KG", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R5-FAR2", "layout": "S219", "key": "OP", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R5-MID2", "layout": "S219", "key": "KG", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R5-NEAR2", "layout": "S219", "key": "KG", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R5-IN2", "layout": "S219", "key": "OP", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R5-DFAR", "layout": "S219", "key": "OP", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R5-DNEAR", "layout": "S219", "key": "KG", "size": [1008, 432], "batch": "UB"},
+  {"id": "BG-R5-END2", "layout": "S219", "key": "OP", "size": [1008, 432], "batch": "UB"}
 ]

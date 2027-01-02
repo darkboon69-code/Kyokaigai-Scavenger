@@ -1,4 +1,4 @@
-"""docs/gemini/ の EVOLVE.md、AREA2〜5.md、P2-REST.md から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
+"""docs/gemini/ の 依頼書（UNKNOWN-BG.md など）から、スマホで順に渡せるページを out/gemini-page/ に作る。使い方: python3 tools/gemini_page.py"""
 import html
 import json
 import re
@@ -9,13 +9,14 @@ from PIL import Image
 OUT = Path("out/gemini-page")
 HEAD = "ST-00"  # 見出しの背景
 # ファイル、見出し、説明、最初から開いておくか。上にある物から頼んでもらう
-GROUPS = [("EVOLVE", "いま頼む：武器の進化", "エリア3で使います。エリア3の絵と一緒に頼んでください。", True),
+GROUPS = [("UNKNOWN-BG", "いま頼む：未知へ近づいていく背景", "エリアが進むほど人の物が減り、ふしぎな物が増えます。上の2枚は、届けばすぐ今のエリア2に入ります。途中まででも、できた分から送ってください。", True),
+          ("EVOLVE", "いま頼む：武器の進化", "エリア3で使います。エリア3の絵と一緒に頼んでください。", True),
           ("AREA2", "つづけて頼む：エリア2　枯れた運河・旧給水区", "上から順に頼みます。途中まででも、できた分から送ってください。", True),
           ("P2-REST", "合間に頼む：エリア1の残りと拠点", "エリア2の合間に、いつでも。", True),
           ("AREA3", "いま頼む：エリア3　ツタの高架・物流倉庫跡", "上から順に頼みます。途中まででも、できた分から送ってください。", True),
           ("AREA4", "いま頼む：エリア4　旧観測所・無線中継塔", "上から順に頼みます。途中まででも、できた分から送ってください。", True),
-          ("AREA5", "描き直し：放電機と拠点の部屋", "これで最後です。急ぎません。文を新しくしたので、コピーし直してください。", True)]
-LABEL = {"ST-00": "絵柄の見本", "W-HG-1": "作り替える前の銃", "W-AR-1": "作り替える前の銃", "W-SR-1": "作り替える前の銃", "W-SP-1": "作り替える前の銃", "HB-ROOM-2": "ひとつ前の部屋"}  # ほかは「もう出来ている絵」
+          ("AREA5", "合間に：放電機と拠点の部屋", "描き直しの2枚です。急ぎません。", True)]
+LABEL = {"ST-00": "絵柄の見本", "W-HG-1": "作り替える前の銃", "W-AR-1": "作り替える前の銃", "W-SR-1": "作り替える前の銃", "W-SP-1": "作り替える前の銃", "HB-ROOM-2": "ひとつ前の部屋", **{f"BG-R{a}-{k}": "今の背景" for a in range(2, 6) for k in ("FAR", "MID", "NEAR", "IN", "END")}}  # ほかは「もう出来ている絵」
 raw = {p.stem: p for p in Path("assets-raw").iterdir() if p.suffix in (".png", ".jpg")}
 e = html.escape
 FIX = ("This is not quite right. Read my first message again and redo the whole image. Keep the same art style as the first attached image. "
@@ -59,7 +60,7 @@ used = list(dict.fromkeys(used))
 
 page = """<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Geminiに渡すもの</title>
-<meta name="claude:search" content="スマホゲーム『境界外スカベンジャー』の描き直しの絵をGeminiに頼むためのページ。放電機と拠点の部屋の3段階目を、添付する見本画像・依頼文のコピー・比率・確かめ方つきで、頼む順に並べてある。送った印を付けられる。プロンプト集・素材チェックリスト。">
+<meta name="claude:search" content="スマホゲーム『境界外スカベンジャー』の背景の絵をGeminiに頼むためのページ。エリア2〜5の未知へ近づいていく背景15枚と、放電機・拠点の部屋を、添付する見本画像・依頼文のコピー・比率・確かめ方つきで、頼む順に並べてある。送った印を付けられる。プロンプト集・素材チェックリスト。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#191614);--ink:light-dark(#231a15,#f1e9e2);--sub:light-dark(#66584f,#b9aba0);--band:light-dark(#e2dfda,#2a2522);--card:light-dark(#fff,#1f1b18);--line:light-dark(#c9c2ba,#4a413b);--rust:light-dark(#a5431b,#e07a48);--on:light-dark(#fff,#1d120c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -83,7 +84,7 @@ textarea{width:100%;margin-top:8px;padding:10px;font:16px/1.5 ui-monospace,monos
 label{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:4px}input{width:24px;height:24px;accent-color:var(--rust)}
 .fix summary{font-weight:700;padding-top:9px}#msg{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 16px;border-radius:6px;background:var(--ink);color:var(--bg);text-align:center}
 </style></head><body>
-<header><div><h1>Geminiに渡すもの</h1><p>描き直しの絵です。1枚ごとに、画像を付けて、文を貼って、できた絵をClaudeに送る。上から順に進めてください。</p></div></header>
+<header><div><h1>Geminiに渡すもの</h1><p>未知へ近づいていく背景の絵です。1枚ごとに、画像を付けて、文を貼って、できた絵をClaudeに送る。上から順に進めてください。</p></div></header>
 <main>BODY</main><div id="msg" role="status" hidden></div>
 <script>{
 const $$=q=>document.querySelectorAll(q),msg=document.getElementById('msg');let timer;

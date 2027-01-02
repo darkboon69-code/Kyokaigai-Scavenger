@@ -2,16 +2,23 @@ import type { SaveData } from "./save/schema";
 import type { RoomData } from "./sim/tilemap";
 import type { EnemyDef } from "./sim/enemy";
 import { TILE } from "./sim/tilemap";
+import strength from "../data/strength.json";
 
-export interface Region { id: string; name: string; /** 第1隔離壁からの距離（km）。入口と、いちばん奥 */ depthKm: [number, number]; /** いつでも出撃できる昇降機の部屋。拠点に近いエリアだけが持つ */ start?: string; rooms: RoomData[];
-  /** ほかのエリアから来た敵の、HPと威力の倍率と、色の違い */
-  veterans?: { hp: number; damage: number; tint: number } }
+export interface Region { id: string; name: string; /** 第1隔離壁からの距離（km）。入口と、いちばん奥 */ depthKm: [number, number]; /** いつでも出撃できる昇降機の部屋。拠点に近いエリアだけが持つ */ start?: string; rooms: RoomData[] }
 
-/** そのエリアでの敵の性能。手前のエリアの敵（IDの R の後の番号が違う敵）は、奥ほど強い */
-export function foesOf(region: Region, defs: Record<string, EnemyDef>): Record<string, EnemyDef> {
-  const v = region.veterans;
-  if (!v) return defs;
-  return Object.fromEntries(Object.entries(defs).map(([id, d]) => [id, id.includes(`-${region.id.toUpperCase()}-`) || d.boss ? d : { ...d, hp: Math.round(d.hp * v.hp), damage: Math.round(d.damage * v.damage), tint: v.tint }]));
+/** エリアごとの敵の強さ。エリア1を1とした倍率で、pace は動きと弾の速さ、rest は攻撃のあとの隙 */
+interface Strength { hp: number; damage: number; pace: number; rest: number; tint: number }
+const STRENGTH = strength as Record<string, Strength>;
+
+/** そのエリアでの敵の性能。同じ敵でも、初めて出るエリア（IDの R の後の番号）より奥ほど強い。見てかわせるよう、予備動作の長さは変えない */
+export function foesOf(region: { id: string }, defs: Record<string, EnemyDef>): Record<string, EnemyDef> {
+  const here = STRENGTH[region.id];
+  return Object.fromEntries(Object.entries(defs).map(([id, d]) => {
+    const home = STRENGTH[`r${/-R(\d+)-/.exec(id)?.[1]}`];
+    if (!here || !home || d.boss || here.hp <= home.hp) return [id, d];
+    const rate = (k: keyof Strength): number => here[k] / home[k], near = (n: number): number => Math.round(n * 100) / 100;
+    return [id, { ...d, hp: Math.round(d.hp * rate("hp")), damage: Math.round(d.damage * rate("damage")), speed: near(d.speed * rate("pace")), ...(d.shotSpeed ? { shotSpeed: near(d.shotSpeed * rate("pace")) } : {}), recover: near(d.recover * rate("rest")), tint: here.tint }];
+  }));
 }
 
 /** 部屋のつながりと、昇降機・近道の状態。地図の画面もここから描く */

@@ -1,5 +1,5 @@
 {
- "id": "r2", "name": "region.r2", "depthKm": [2.4, 6], "veterans": {"hp": 1.4, "damage": 1.25, "tint": 13226178},
+ "id": "r2", "name": "region.r2", "depthKm": [2.4, 6],
  "rooms": [
   {
    "id": "r2_inlet",

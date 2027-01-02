@@ -129,6 +129,16 @@ describe("エリア2の敵と音", () => {
     expect([a["EN-R1-01"]?.tint, typeof b["EN-R1-01"]?.tint]).toEqual([undefined, "number"]);
     expect([b[MUD], b["BO-R1-A"]]).toEqual([DEFS[MUD], DEFS["BO-R1-A"]]);
   });
+  it("同じ敵でも、奥のエリアほど、HP・威力・速さが増え、隙が短くなる。予備動作は変わらない", () => {
+    const at = (area: number): typeof DEFS => foesOf({ id: `r${area}` }, DEFS);
+    for (const id of ["EN-R1-01", "EN-R1-02", "EN-R1-03"]) for (let a = 2; a <= 5; a++) {
+      const [d, was] = [at(a)[id]!, at(a - 1)[id]!];
+      expect([d.hp > was.hp, d.damage > was.damage, d.speed > was.speed, d.recover < was.recover, d.windup === was.windup], `${id} エリア${a}`).toEqual([true, true, true, true, true]);
+    }
+    // エリア2で初めて会う敵は、エリア2が基準になる。前のエリアにいても弱くはならない
+    expect([at(1)[MUD], at(2)[MUD], at(3)[MUD]?.hp]).toEqual([DEFS[MUD], DEFS[MUD], Math.round((80 * 1.9) / 1.4)]);
+    expect([at(5)["EN-R1-01"]?.hp, at(5)["BO-R1-A"]]).toEqual([168, DEFS["BO-R1-A"]]);
+  });
   it("敵の数は設計図のとおり", () => {
     const n = (id: string): number[] => ["canal", "sluice", "culvert", "reeds", "settling", "filter", "chlor", "tower", "spill"].map((r) => REGIONS[1]?.rooms.find((v) => v.id === `r2_${r}`)?.enemies?.filter((e) => e.id === id && !e.late).length ?? 0);
     expect(n(MUD)).toEqual([0, 0, 3, 1, 2, 0, 0, 2, 0]);

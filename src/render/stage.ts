@@ -39,7 +39,7 @@ const THEMES: Record<string, Theme> = {
     hall: { id: "BG-R1-IN", scale: 0.42, floor: 552, shift: 61 }, ground: "TL-R1-GND", wall: "TL-R1-WAL", tiles: "",
   },
   r2: {
-    layers: [{ id: "BG-R2-FAR", scale: 0.58, base: 600, speed: 0.08 }, { id: "BG-R2-MID", scale: 0.5, base: 578, speed: 0.22 }, { id: "BG-R2-NEAR", scale: 0.7, base: 580, speed: 0.45 }],
+    layers: [{ id: "BG-R2-FAR2", scale: 0.72, base: 600, speed: 0.08 }, { id: "BG-R2-MID", scale: 0.5, base: 578, speed: 0.22 }, { id: "BG-R2-NEAR2", scale: 0.7, base: 580, speed: 0.45 }],
     hall: { id: "BG-R2-IN", scale: 0.6, floor: 606, shift: 0 }, ground: "TL-R2-GND", wall: "TL-R2-WAL", tiles: "r2.",
   },
 };

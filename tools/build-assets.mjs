@@ -610,12 +610,13 @@ await writeFile("assets/icons.json", JSON.stringify({ cell: ic.cell, cols: ic.co
 // 背景：遠い層ほど、もやの色へ寄せて主人公を目立たせる
 const HAZE = [176, 172, 156];
 for (const [id, b] of Object.entries(recipe.back)) {
-  const img = await load(id), src = b.key ? keyGreen(img, true) : null;
+  const img = await load(id);
   if (b.blend) for (let y = 0; y < img.h; y++) for (let x = 0; x < b.blend; x++) for (let k = 0; k < 3; k++) { // 横へ繰り返すときの継ぎ目を、両端の絵を少しずつ混ぜてなじませる
     const l = (y * img.w + x) * 3 + k, r = (y * img.w + img.w - 1 - x) * 3 + k, t = 0.5 - x / b.blend / 2, [a, z] = [img.data[l], img.data[r]];
     img.data[l] = a + (z - a) * t;
     img.data[r] = z + (a - z) * t;
   }
+  const src = b.key ? keyGreen(img, true) : null;
   const out = Buffer.alloc(img.w * img.h * 4);
   for (let i = 0; i < img.w * img.h; i++) {
     const c = src ? src.px.subarray(i * 4, i * 4 + 3) : img.data.subarray(i * 3, i * 3 + 3);

@@ -51,9 +51,9 @@
     "BG-R1-MID": { "haze": 0.4, "saturation": 0.65, "key": true },
     "BG-R1-NEAR": { "haze": 0.3, "saturation": 0.6, "key": true },
     "BG-R1-IN": { "haze": 0.1, "saturation": 0.7 },
-    "BG-R2-FAR": { "haze": 0.42, "saturation": 0.7, "blend": 40 },
+    "BG-R2-FAR2": { "haze": 0.12, "saturation": 0.9, "blend": 60 },
     "BG-R2-MID": { "haze": 0.4, "saturation": 0.65, "key": true },
-    "BG-R2-NEAR": { "haze": 0.3, "saturation": 0.6, "key": true },
+    "BG-R2-NEAR2": { "haze": 0.28, "saturation": 0.7, "key": true, "blend": 24 },
     "BG-R2-IN": { "haze": 0.1, "saturation": 0.7 }
   },
   "tiles": {

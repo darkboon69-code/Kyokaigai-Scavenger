@@ -363,7 +363,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await page.locator("#btn-wear-acc_ring").click();
     await page.locator("#btn-back").click();
     await depart(page);
-    const kept = { credits: 150, accessories: ["acc_gloves_1", "acc_ring", null], accessorySlots: 2, pickSec: 1.8, stored: {} };
+    const kept = { credits: 150, accessories: ["acc_gloves_1", "acc_ring", null], accessorySlots: 2, pickSec: 1.2, stored: {} };
     expect(await state(page)).toMatchObject(kept);
     await page.reload(); // 出撃中に閉じても、着けたまま
     await start(page);
@@ -379,7 +379,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     await page.locator("#btn-wear-acc_plate").click();
     await page.locator("#btn-wear-acc_gloves_2").click();
     await page.locator("#btn-camp-close").click();
-    expect(await state(page)).toMatchObject({ accessories: ["acc_gloves_2", null, null], bag: ["acc_plate"], pickSec: 1.2 });
+    expect(await state(page)).toMatchObject({ accessories: ["acc_gloves_2", null, null], bag: ["acc_plate"], pickSec: 0.8 });
     await page.keyboard.down("d");
     await expect.poll(async () => (await state(page)).near, { timeout: 10_000, intervals: [30] }).toBe("rel_camera");
     await page.keyboard.up("d");
@@ -1091,7 +1091,7 @@ test("品を拾い、荷物の画面で見て、置ける。開き直しても�
   await page.waitForFunction(() => (window as unknown as { kyokaigai: { state: { near: string | null } } }).kyokaigai.state.near !== null); // 通り過ぎないよう、毎フレーム見る
   await page.keyboard.up("d");
   await expect(page.locator("#hud-near")).toBeVisible();
-  const [ux, uy] = await centerOf(page, "#pad-use"); // 手のボタンを3秒押し続けて拾う
+  const [ux, uy] = await centerOf(page, "#pad-use"); // 手のボタンを2秒押し続けて拾う
   await touch(page, "pointerdown", 1, ux, uy);
   await page.waitForTimeout(700);
   await touch(page, "pointerup", 1, ux, uy);

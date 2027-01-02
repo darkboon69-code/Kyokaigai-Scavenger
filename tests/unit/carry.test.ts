@@ -88,7 +88,7 @@ describe("銃を下ろして持つ", () => {
 describe("品を拾う動き", () => {
   const near = (): World => { const w = make(); w.drops.push(makeDrop("itm_can", w.player.x - 20, w.player.y)); run(w, 1); return w; };
   const HOLD = Math.round(tuning.pickSec * 60);
-  it("3秒押し続けると手に入る。品の側を向き、探ってから6コマ目まで見せる", () => {
+  it("2秒押し続けると手に入る。品の側を向き、探ってから6コマ目まで見せる", () => {
     const w = near(), seen: string[] = [];
     const show = (n: number, input = {}): void => { for (let i = 0; i < n; i++) { run(w, 1, input); const f = choosePose(w, ms).frame; if (seen.at(-1) !== f) seen.push(f); } };
     show(HOLD - 1, { useHeld: true });

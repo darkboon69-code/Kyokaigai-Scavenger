@@ -43,7 +43,7 @@
   "weakRate": 1.6,
   "bagSize": 12,
   "pickReach": 46,
-  "pickSec": 3,
+  "pickSec": 2,
   "magazine": 12,
   "reloadSec": 1.2,
   "cal": "hg",

@@ -20,7 +20,7 @@ describe("アクセサリー", () => {
     expect([accBase("acc_gloves_2"), accLevel("acc_gloves_2"), accNext("acc_gloves"), accNext("acc_gloves_2")]).toEqual(["acc_gloves", 2, "acc_gloves_1", null]);
     expect([accBase("art_unknown_1"), accLevel("art_unknown_1")]).toEqual(["art_unknown_1", 0]);
   });
-  it("手袋を強化すると、拾う時間が 3→2.4→1.8→1.2秒になる", () => {
+  it("手袋を強化すると、拾う時間が 2→1.6→1.2→0.8秒になる", () => {
     const h = make({ credits: 5000 }), sec = (): number => h.tune(tuning, null).pickSec;
     for (const id of ["itm_cloth", "itm_screws", "itm_chain", "itm_copper"]) h.add(id, 10);
     h.add("acc_gloves", 1);
@@ -31,7 +31,7 @@ describe("アクセサリー", () => {
     got.push(sec());
     h.enhance("acc_gloves_1");
     got.push(sec());
-    expect(got).toEqual([3, 2.4, 1.8, 1.2]);
+    expect(got).toEqual([2, 1.6, 1.2, 0.8]);
     expect([worn(h), h.enhance("acc_gloves_2"), h.save.credits]).toEqual([["acc_gloves_2", null, null], false, 3800]);
   });
   it("どの種類も主人公の性能を変え、強化するほど強い", () => {
@@ -68,7 +68,7 @@ describe("アクセサリー", () => {
   });
   it("知らない品が着いていても、無視して遊べる", () => {
     const h = make({ equipment: { ...newSave(1).equipment, accessories: ["acc_future", null, null] } });
-    expect([h.worn(), h.tune(tuning, null).pickSec]).toEqual([[], 3]);
+    expect([h.worn(), h.tune(tuning, null).pickSec]).toEqual([[], 2]);
   });
 });
 

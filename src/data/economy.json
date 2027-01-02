@@ -67,7 +67,7 @@
     "valuePerLevel": 120,
     "defs": {
       "acc_dogtag": { "stat": "hp", "values": [8, 14, 20] },
-      "acc_gloves": { "stat": "pick", "values": [2.4, 1.8, 1.2] },
+      "acc_gloves": { "stat": "pick", "values": [1.6, 1.2, 0.8] },
       "acc_belt": { "stat": "reload", "values": [0.08, 0.14, 0.2] },
       "acc_scope": { "stat": "range", "values": [0.1, 0.18, 0.26] },
       "acc_boots": { "stat": "speed", "values": [0.04, 0.07, 0.1] },

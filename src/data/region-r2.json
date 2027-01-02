@@ -306,9 +306,10 @@
    "name": "room.r2_chlor",
    "map": [40, 9, 5, 2],
    "gas": [10, 50],
+   "crate": {"blueprint": "key_bp_ar", "at": [34, 12]},
    "exits": [{"id": "l", "side": "l", "at": 12, "to": "r2_filter:r"}],
-   "props": [{"prop": 6, "at": [6, 12]}, {"prop": 9, "at": [13, 12]}, {"prop": 9, "at": [18, 12], "flip": true}, {"prop": 3, "at": [26, 12]}, {"prop": 8, "at": [31, 12]}, {"prop": 9, "at": [37, 12]}, {"prop": 9, "at": [42, 12]}, {"prop": 1, "at": [47, 12]}],
-   "loot": [{"at": [20, 12], "table": "r2_relic"}, {"at": [30, 9], "table": "r2"}, {"at": [35, 12], "table": "r2"}, {"at": [41, 8], "table": "r2_relic"}, {"at": [45, 12], "table": "r2"}, {"at": [49, 12], "table": "r2"}],
+   "props": [{"prop": 6, "at": [6, 12]}, {"prop": 9, "at": [13, 12]}, {"prop": 9, "at": [18, 12], "flip": true}, {"prop": 3, "at": [26, 12]}, {"prop": 8, "at": [31, 12]}, {"prop": 9, "at": [37, 12]}, {"prop": 9, "at": [42, 12]}],
+   "loot": [{"at": [20, 12], "table": "r2_relic"}, {"at": [23, 12], "table": "r2"}, {"at": [30, 9], "table": "r2"}, {"at": [48, 12], "table": "r2"}, {"at": [41, 8], "table": "r2_relic"}, {"at": [45, 12], "table": "r2"}],
    "enemies": [{"id": "EN-R1-02", "at": [28, 6]}, {"id": "EN-R1-02", "at": [44, 6]}],
    "walls": [[0, 4, 50, 11]],
    "solid": [

@@ -845,11 +845,81 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
   });
 }
 
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`薬品庫の設計図で小銃を組み立て、撃って装填できる（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => {
+      d.skills = ["slide", "double_jump", "gas"]; d.world.visitedRooms = ["r1_start", "r2_inlet"]; d.credits = 1500;
+      d.storage.stacks = { itm_pump: 1, itm_hose: 2, itm_rotor: 1 }; d.run = run("r2_chlor", 34 * 32 + 16)!;
+    });
+    await start(page);
+    await expect.poll(async () => (await state(page)).spot).toBe("crate");
+    await page.keyboard.down("e");
+    await expect.poll(async () => (await state(page)).blueprints, { timeout: 8000 }).toEqual(["key_bp_ar"]);
+    await page.keyboard.up("e");
+    await seed(page, (d) => { d.blueprints = ["key_bp_ar"]; d.credits = 1500; d.storage.stacks = { itm_pump: 1, itm_hose: 2, itm_rotor: 1 }; });
+    await page.locator("#btn-start").click();
+    await page.locator("#hub-fac_bench").click();
+    await page.locator("#btn-build-wpn_ar_1").click();
+    await expect(page.locator("#btn-craft-ammo-ar")).toHaveCount(1);
+    await page.locator("#btn-back").click();
+    await depart(page);
+    await page.keyboard.down("j");
+    await expect.poll(async () => (await state(page)).shots).toBeGreaterThan(4); // 押し続けるだけで続けて出る
+    await page.keyboard.up("j");
+    const now = await state(page);
+    expect([now.gunArt, now.gun2, now.ammo + now.shots, now.missing]).toEqual(["W-AR-1", "W-HG-1", 30, []]);
+    expect(now.sound.played["shot.auto"]).toBeGreaterThan(0);
+  });
+
+  test(`闇ブローカーが来た日に、未鑑定品を高く売り、裏の依頼を受ける（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const edit = (d: SaveData): void => { d.day = 3; d.world.visitedRooms = ["r1_start", "r2_inlet"]; d.storage.stacks = { art_unknown_0: 2, itm_can: 1 }; d.credits = 100; };
+    await seed(page, (d) => { edit(d); d.day = 2; });
+    await page.locator("#btn-start").click();
+    await expect(page.locator("#btn-go")).toBeVisible();
+    await expect(page.locator("#hub-broker")).toHaveCount(0);
+    await page.locator("#btn-quest").click();
+    await expect(page.locator("#quest-visit")).toHaveText("闇ブローカーは、1日後に来ます");
+    await seed(page, edit);
+    await page.locator("#btn-start").click();
+    await page.locator("#hub-broker").click();
+    await expect(page.locator(".slots .slot")).toHaveCount(1); // 買わない品は並ばない
+    await page.locator("#st-art_unknown_0").click();
+    await expect(page.locator("#brk-price")).toContainText("75C");
+    for (const id of ["brk-sell-one", "brk-sell-all", "btn-back"]) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#brk-sell-all").click();
+    expect((await state(page)).credits).toBe(250);
+    await page.locator("#tab-backjob").click();
+    await page.locator("#btn-accept-brk_chlor").click();
+    await expect(page.locator("#btn-abandon-brk_chlor")).toBeVisible();
+    await page.locator("#btn-back").click();
+    await page.locator("#btn-quest").click();
+    await expect(page.locator("#quest-brk_chlor")).toContainText("闇ブローカー");
+  });
+
+  test(`補強作業服を、軽装タクティカルに仕立て直す（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => {
+      d.credits = 2500; d.world.visitedRooms = ["r1_start", "r2_inlet"]; d.storage.stacks = { bio_hide: 2, itm_cloth: 4, itm_hose: 1 };
+      d.gear.g2 = { def: "arm_1", level: 5, rarity: 0, affixes: [], pity: 0, pending: null };
+    });
+    await page.locator("#btn-start").click();
+    await page.locator("#btn-wear").click();
+    await expect(page.locator("#btn-armor")).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#btn-armor").click();
+    await expect(page.locator("#armor-name")).toHaveText("軽装タクティカル +0");
+    await page.locator("#btn-back").click();
+    await depart(page);
+    expect(await state(page)).toMatchObject({ suit: "PL-A2", defense: 45, missing: [] });
+  });
+}
+
 test("設備の段階が上がっても、札が上の帯に隠れず、どうしも重ならない", async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 320 });
   for (const stage of [0, 1, 2, 3]) {
     await seed(page, (d) => { // 強化できる印が付いた、いちばん幅の広い札で確かめる
-      d.credits = 99999;
+      d.credits = 99999; d.day = 3; d.world.visitedRooms = ["r1_start", "r2_inlet"]; // 来客の札もある日
       for (const id of Object.keys(d.facilities)) d.facilities[id] = stage;
       for (const id of ["itm_screws", "itm_wrench", "itm_copper", "itm_chain", "itm_battery", "itm_board", "itm_cloth", "itm_faucet", "itm_umbrella", "itm_clock", "itm_lcd", "itm_cord", "itm_bulb"]) d.storage.stacks[id] = 20;
     });
@@ -860,7 +930,7 @@ test("設備の段階が上がっても、札が上の帯に隠れず、どう�
       const hit = tags.some((a, i) => tags.slice(i + 1).some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
       return { n: tags.length, hit, clear: Math.min(...tags.map((r) => r.top)) >= top, inside: tags.every((r) => r.left >= 0 && r.right <= innerWidth) };
     });
-    expect(found, `段階${stage}`).toEqual({ n: 8, hit: false, clear: true, inside: true });
+    expect(found, `段階${stage}`).toEqual({ n: 9, hit: false, clear: true, inside: true });
   }
 });
 

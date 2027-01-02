@@ -289,6 +289,11 @@ add("shell.in", mix((src(G + "reload-3", 0, 0.3, 1.18), 0.9), (src(P + "metalCli
 add("shell.pump", mix((src(G + "reload-4", 0, 0.5, 0.86), 1), (src(G + "lever-2", 0, 0.3, 0.9), 0.6, 0.16), (src(I + "impactMetal_medium_001", 0, 0.2, 0.9), 0.35, 0.2)))
 
 
+# ---- 小銃：実射を短く切り、乾いた高い音を足す。続けて鳴っても、1発ずつ聞こえるようにする
+auto = lambda n, at, r: fade(mix((drive(src(G + n, at - 0.002, 0.42, r), 3), 1), (band(src(G + n, at - 0.002, 0.12, r * 1.3), 2200), 0.5), (thump(130, 48, 0.1), 0.45)), 0.0003, 0.26)
+add("shot.auto", auto("gunshot-1", 2.06, 0.9), auto("gunshot-1", 3.435, 0.92), auto("gunshot-1", 0.002, 0.88), auto("gunshot-1", 2.06, 0.94))
+
+
 # ---- 収集車：発電機とエンジンの録音を低くして、大きな車体の音にする
 def tone(freqs, dur, lo=500, hi=3200):
     """割れたスピーカーや警報器の音"""

@@ -41,6 +41,8 @@ const SHELF_CUT = [
   [[166, 280], [207, 280], [290, 285], [291, 292], [274, 293], [255, 312], [255, 318], [248, 318], [248, 292], [201, 289], [182, 309], [182, 317], [174, 317], [173, 288], [166, 288]],
   [[181, 290], [193, 290], [181, 306]], [[255, 293], [267, 293], [255, 308]], // 腕木のすきま
 ];
+/** 訪ねてきた闇ブローカーの札を置く所（部屋の絵の上） */
+const GUEST = { x: 1020, y: 262 };
 /** どの画面でも必ず見せる横幅 */
 const KEEP_W = 1300;
 
@@ -56,7 +58,7 @@ function marked(b: HTMLButtonElement, on: boolean): HTMLButtonElement {
 }
 
 type ShopTab = "sell" | "buy" | "gear" | "room-goods" | "repay";
-type Panel = "room" | "quest" | "wide" | "area" | ShopTab | "store" | "wear" | "go" | "forge" | FacilityId;
+type Panel = "room" | "quest" | "wide" | "area" | ShopTab | "store" | "wear" | "go" | "forge" | "broker" | "backjob" | FacilityId;
 type Face = 0 | 1 | 2 | 3; // 普通、笑顔、不機嫌、心配
 
 export interface HubActions {
@@ -193,6 +195,8 @@ export class HubScreen {
       const h = Math.min(165, (f[5] * p.scale) / atlas.scale) + (this.hub.stage(id) === 0 ? p.lift ?? 0 : 0);
       tags.push({ el: tag, x: left + p.x * scale, y: top + (p.y - h) * scale });
     }
+    const guest = box.querySelector<HTMLElement>("#hub-broker");
+    if (guest) tags.push({ el: guest, x: left + GUEST.x * scale, y: top + GUEST.y * scale });
     // 札どうしが重なるときは、後ろの札を上へ逃がす
     tags.sort((a, b) => b.y - a.y);
     tags.forEach((tag, i) => {
@@ -229,6 +233,11 @@ export class HubScreen {
         const ready = this.hub.affordable(cost) || (id === "fac_lab" && this.hub.scansLeft > 0 && this.unknowns().length > 0) || (id === "fac_bench" && (!!this.hub.gun?.pending || (!this.hub.weaponCapped && this.hub.affordable(this.hub.weaponCost())) || (!this.hub.armorCapped && this.hub.affordable(this.hub.armorCost()))));
         root.append(marked(button(id === "fac_stove" ? t("fac.stoveTag") : t(`fac.${id}` as TextKey), () => this.open(id), `hub-${id}`, "hub-tag"), ready));
       }
+      if (this.hub.brokerHere) {
+        const guest = button("", () => this.open("broker"), "hub-broker", "hub-tag guest");
+        guest.append(picture("NP-BRK.0", "guest-face"), t("brk.tag"));
+        root.append(marked(guest, this.brokerGoods().length > 0));
+      }
       root.append(el("div", { class: "hub-bar" },
         button(t("hub.shop"), () => this.open("sell"), "btn-shop"),
         button(t("hub.store"), () => this.open("store"), "btn-store"),
@@ -251,6 +260,7 @@ export class HubScreen {
     if (panel === "store") return this.store();
     if (panel === "wear") return this.wear();
     if (panel === "quest") return this.quest();
+    if (panel === "broker" || panel === "backjob") return this.broker(panel);
     if (panel === "go") return this.go();
     if (panel === "wide") return widePanel(this.act.atlases, this.hub.save, null, (a) => { this.area = a; this.open("area"); }, button(t("common.back"), () => this.open("fac_pc"), "btn-back"));
     if (panel === "area" && this.area) return areaPanel(this.area, this.hub.save, null, questRooms(this.hub.quests), button(t("common.back"), () => this.open("wide"), "btn-back"));
@@ -454,6 +464,42 @@ export class HubScreen {
     return this.frame(t("wear.title", { n: hub.worn().length, max: hub.accSlots }),
       el("div", { class: "hub-scroll wide" }, armorLine(hub, () => this.commit()), ...lines, ...(lines.length ? [] : [el("p", {}, t("wear.empty"))]),
         el("p", { class: "dim" }, t("wear.note"), hub.slotPrice !== null && t("wear.more"))));
+  }
+
+  /** 闇ブローカーが買う、手持ちの品 */
+  private brokerGoods(): string[] {
+    return this.stored().filter((id) => this.hub.brokerPrice(id) > 0);
+  }
+
+  /** 3日ごとに訪ねてくる闇ブローカー。未鑑定品を高く買い、裏の依頼を持ってくる */
+  private broker(tab: "broker" | "backjob"): HTMLElement {
+    const { hub } = this, goods = this.brokerGoods(), id = this.picked;
+    const talk = this.say ?? { face: (tab === "backjob" ? 2 : goods.length ? 3 : 0) as Face, text: t(tab === "backjob" ? "brk.jobs" : goods.length ? "brk.sell" : "brk.empty") };
+    const sell = (want: number): void => {
+      if (!id) return;
+      const gain = hub.sellBroker(id, want);
+      this.say = { face: 1, text: t("brk.sold", { gain }) };
+      if (!hub.count(id)) this.picked = null;
+      this.commit();
+    };
+    const need = id ? hub.needed(id) : 0;
+    const main = tab === "backjob" ? el("div", { class: "hub-scroll wide" }, ...questLines(hub, (text) => { this.say = text ? { face: 1, text } : null; this.commit(); }, true))
+      : el("div", { class: "cols" }, this.grid(goods), el("div", { class: "side" },
+        id ? el("div", {},
+          el("b", {}, itemName(id)),
+          el("div", { id: "brk-price" }, t("shop.price", { value: hub.brokerPrice(id), n: hub.count(id) })),
+          el("div", { class: "dim" }, t("brk.compare", { value: hub.price(id) })),
+          need > 0 && el("div", { class: "dim" }, t("shop.needed", { n: need })),
+          el("div", { class: "row" }, button(t("shop.one"), () => sell(1), "brk-sell-one", "main"),
+            hub.count(id) > 1 ? button(t("shop.all"), () => sell(hub.count(id)), "brk-sell-all") : null))
+          : el("p", { class: "dim" }, t("brk.hint"))));
+    return el("div", { class: "panel hub-panel shop" },
+      el("div", { class: "sis" }, picture(`NP-BRK.${talk.face}`, "face")),
+      el("div", { class: "grow" },
+        el("div", { class: "head" }, el("p", { id: "brk-say" }, talk.text), button(t("common.back"), () => this.open("room"), "btn-back")),
+        el("div", { class: "row tabs" },
+          button(t("shop.sell"), () => this.open("broker"), "tab-broker", tab === "broker" ? "on" : ""),
+          button(t("brk.tab"), () => this.open("backjob"), "tab-backjob", tab === "backjob" ? "on" : "")), main));
   }
 
   /** 報告できる依頼があるか、まだ1度も依頼を受けていない */

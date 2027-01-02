@@ -11,7 +11,8 @@
  "tables": {
   "ammo": {
    "amm_rounds": 1,
-   "amm_shells": 1
+   "amm_shells": 1,
+   "amm_rifle": 1
   },
   "r1": {
    "itm_can": 16,
@@ -64,7 +65,8 @@
   },
   "r1_raider": {
    "amm_rounds": 6,
-   "amm_shells": 4,
+   "amm_shells": 3,
+   "amm_rifle": 2,
    "use_bandage": 4,
    "itm_lighter": 3,
    "itm_can": 3,

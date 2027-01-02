@@ -39,6 +39,8 @@ export interface Economy {
   camp: { slots: number };
   /** これから作れるようになる装備の材料。作れるようにしたら、ここから外す */
   later: Record<string, number>;
+  /** 訪ねてくる買い手。未鑑定品と items を、もとの値の rate 倍で買う */
+  broker: { rate: number; items: string[] };
   /** 備蓄に回せる品 */
   stock: Record<string, "food" | "water">;
   /** effect は段階ごとの効き目、next は次の段階への費用 */
@@ -67,7 +69,7 @@ export interface GunDef {
 }
 
 /** 防具。up は強化の費用、next は上の防具に仕立て直す費用 */
-export interface ArmorDef { art: string; defense: number; perLevel: number; up: Cost[]; next: { def: string; cost: Cost } | null }
+export interface ArmorDef { art: string; defense: number; perLevel: number; /** 回避で減るスタミナ。書かなければ、もとの値 */ dodgeCost?: number; up: Cost[]; next: { def: string; /** そのエリアへ行くまで、仕立て直せない */ area?: string; cost: Cost } | null }
 /** 防御の値から、減る傷の割合（%）を出す */
 export const cutRate = (defense: number): number => Math.round(100 - 10000 / (100 + defense));
 
@@ -126,7 +128,10 @@ export class Hub {
     const { eco, guns, save } = this;
     if (!this.items[id]?.area) return 0;
     const steps = Object.values(save.gear).filter((g) => guns[g.def]).map((g) => (eco.weapon.next[1] ?? []).slice((guns[g.def]?.stage ?? 1) === 2 ? g.level : 0));
-    return Math.max(0, ...steps.map((list) => list.reduce((n, c) => n + (c.items[id] ?? 0), 0))) + (eco.later[id] ?? 0);
+    const sum = (list: Cost[]): number => list.reduce((n, c) => n + (c.items[id] ?? 0), 0);
+    const { level, def } = this.armor, clothes = [...def.up.slice(level), ...(def.next ? [def.next.cost] : [])]; // 今の服の残りの強化と、次の服
+    const builds = Object.keys(guns).filter((g) => !this.hasGun(g)).flatMap((g) => guns[g]?.build ?? []);
+    return Math.max(0, ...steps.map(sum)) + sum(builds) + sum(clothes) + (eco.later[id] ?? 0);
   }
 
   /** 次の設備と武器の強化と、受けている依頼に使う数 */
@@ -146,6 +151,28 @@ export class Hub {
       .filter((id) => this.isMaterial(id) && !this.isSupply(id))
       .map((id): [string, number] => [id, Math.max(0, this.count(id) - this.needed(id))])
       .filter(([, n]) => n > 0);
+  }
+
+  // ---- 闇ブローカー ----
+
+  /** 今日、闇ブローカーが拠点に来ているか */
+  get brokerHere(): boolean {
+    return this.quests.visitIn === 0;
+  }
+
+  /** 闇ブローカーの買値。買わない品は0 */
+  brokerPrice(id: string): number {
+    const { rate, items } = this.eco.broker;
+    return this.isUnknown(id) || items.includes(id) ? Math.round((this.items[id]?.value ?? 0) * rate) : 0;
+  }
+
+  /** 闇ブローカーに売る。姉御への立て替えは引かれない。受け取った額を返す */
+  sellBroker(id: string, want: number): number {
+    const n = Math.min(want, this.count(id)), gain = this.brokerHere ? n * this.brokerPrice(id) : 0;
+    if (gain <= 0) return 0;
+    this.add(id, -n);
+    this.save.credits += gain;
+    return gain;
   }
 
   sell(list: [id: string, n: number][]): { gain: number; repaid: number } {
@@ -408,10 +435,13 @@ export class Hub {
 
   /** 設計図があり、まだ組み立てていない銃 */
   plans(): string[] {
-    const have = new Set(this.owned().map(([, def]) => def));
-    // 作り替えた後の銃を持っていれば、元の銃はもう組み立てない
-    const grown = (id: string): boolean => have.has(id) || (this.guns[id]?.evolve ? grown(this.guns[id]?.evolve?.to ?? "") : false);
-    return Object.entries(this.guns).filter(([id, g]) => g.blueprint && this.save.blueprints.includes(g.blueprint) && !grown(id)).map(([id]) => id);
+    return Object.entries(this.guns).filter(([id, g]) => g.blueprint && this.save.blueprints.includes(g.blueprint) && !this.hasGun(id)).map(([id]) => id);
+  }
+
+  /** その銃か、作り替えた後の銃を持っているか */
+  private hasGun(id: string): boolean {
+    const next = this.guns[id]?.evolve?.to;
+    return this.owned().some(([, def]) => def === id) || (next !== undefined && this.hasGun(next));
   }
 
   /** 設計図から組み立てて、そのまま装備する */
@@ -511,7 +541,7 @@ export class Hub {
   /** 仕立て直せるなら、次の防具のID */
   get nextArmor(): string | null {
     const { level, def } = this.armor;
-    return level >= def.up.length ? def.next?.def ?? null : null;
+    return level >= def.up.length && reached(this.save, def.next?.area) ? def.next?.def ?? null : null;
   }
 
   /** 次の強化か仕立て直しの費用。終わりなら null */
@@ -719,7 +749,7 @@ export class Hub {
     // 強化の伸びは、どの銃でも同じ割合。近接は、いちばん育てた銃に合わせる
     const lift = (n: number): number => 1 + (n * weapon.powerPerLevel) / raw.power;
     const best = Math.max(lift(this.weaponLevel), ...this.owned().map(([k, id]) => (weapon.stages[(guns[id]?.stage ?? 1) - 1] ?? 1) * lift(save.gear[k]?.level ?? 0)));
-    const base = applyAccessories(applyAffixes({ ...raw, defense: raw.defense + this.armorDefense(), suitArt: this.armor.def.art, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * best }, this.affixes(key)), this.eco.accessories, this.worn());
+    const base = applyAccessories(applyAffixes({ ...raw, defense: raw.defense + this.armorDefense(), suitArt: this.armor.def.art, dodgeCost: this.armor.def.dodgeCost ?? raw.dodgeCost, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * best }, this.affixes(key)), this.eco.accessories, this.worn());
     const meal = this.eco.recipes.find((r) => r.id === state?.meal)?.boost ?? {}, strong = 1 + (meal.power ?? 0);
     const wash = state?.dark ?? save.arrears.power ? 0 : this.effect("fac_shower");
     const hp = base.hpMax + this.effect("fac_bed") + (meal.hp ?? 0);

@@ -4,6 +4,7 @@ import foeAtlas from "../../assets/foes.json";
 import iconAtlas from "../../assets/icons.json";
 import atlas from "../../assets/player.json";
 import suit1 from "../../assets/PL-A1.json";
+import suit2 from "../../assets/PL-A2.json";
 import manifest from "../data/assets.json";
 import type { World } from "../core/sim/world";
 import { JET_SEC, turnUp } from "../core/sim/world";
@@ -26,12 +27,13 @@ import type { ArmPose } from "./carry";
 import { armSwing, carryArms, carrySway, pickFrame, raised, searchFrame, stride } from "./carry";
 import { choosePose } from "./pose";
 import { reloadPose } from "./reload";
+import type { Frame, SuitArt } from "./suit";
+import { sew } from "./suit";
 import { swingFrame } from "./swing";
 
-type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
 const FRAMES = atlas.frames as unknown as Record<string, Frame>;
 /** 上の段階の防具の絵。コマの名前は最初の服と同じで、ない物（荷物や弾倉）は最初の服の絵を使う */
-const WORN: Record<string, Record<string, Frame>> = { "PL-A1": suit1.frames as unknown as Record<string, Frame> };
+const WORN: Record<string, SuitArt> = { "PL-A1": suit1 as unknown as SuitArt, "PL-A2": suit2 as unknown as SuitArt };
 /** 近接の絵1コマの、腰、武器を握る位置、武器の角度（足元が原点） */
 interface Grip { hip: Point; grip: Point; angle: number }
 const MOTIONS = atlas.motions as unknown as Record<string, Grip[]>;
@@ -39,6 +41,8 @@ const MOTIONS = atlas.motions as unknown as Record<string, Grip[]>;
 const HIP: Point = [7.4, 27.7];
 /** 滑る姿勢（ACT.6）の肩の位置 */
 const SLIDE_SHOULDER: Point = [-0.5, -38];
+/** 装填の腕のコマで、弾倉を持っている所（肩が原点） */
+const MAG_IN_HAND: Record<number, Point> = { 0: [35, 1], 1: [32.5, 10], 4: [25.5, 10], 5: [34.5, -3] };
 /** 真上を狙うときに、銃を前へ出す長さ */
 const FACE_GAP = 15;
 /** 拾う動きの、銃を持つ手と品を持つ手（足元が原点） */
@@ -61,8 +65,8 @@ function gridGeometry(): MeshGeometry {
 }
 const SUIT = "PL-A0";
 const PISTOL = "W-HG-1";
-/** 銃の絵の設定。hold が grip なら、狙うときは両手で握りを包み、下ろすと片手で持つ。なければ奥の手で銃の前側をつかむ。aim と low は構えたときと下ろしたときの肩から見た握りの位置、support は握りから見た奥の手の位置、sway は走りの揺れの大きさ、kick は反動で下がる長さ、mag は弾倉の位置（なければ弾倉を描かない）、inside なら弾倉は握りの中で、抜いたときだけ見える */
-interface Weapon { muzzle: Point; hold?: string; aim: Point; low?: Point; lowAngle?: number; support: Point; sway: number; mag?: Point; inside?: boolean; kick: number; flash: string }
+/** 銃の絵の設定。hold が grip なら、狙うときは両手で握りを包み、下ろすと片手で持つ。なければ奥の手で銃の前側をつかむ。aim と low は構えたときと下ろしたときの肩から見た握りの位置、support は握りから見た奥の手の位置、sway は走りの揺れの大きさ、kick は反動で下がる長さ、mag は弾倉の位置（なければ弾倉を描かない）、inside なら弾倉は握りの中で、抜いたときだけ見える。split なら、弾倉を外した絵（.open）と弾倉だけの絵（.mag）がある */
+interface Weapon { muzzle: Point; hold?: string; aim: Point; low?: Point; lowAngle?: number; support: Point; sway: number; mag?: Point; inside?: boolean; split?: boolean; kick: number; flash: string }
 /** 下ろした銃の位置と角度、手前の腕の絵と回す角度、奥の腕 */
 interface Lowered { grip: Point; angle: number; art: string; deg: number; far: ArmPose }
 const WEAPONS = atlas.weapons as unknown as Record<string, Weapon>;
@@ -77,6 +81,9 @@ export class GameView {
   private readonly app = new Application();
   private readonly textures = new Map<string, Texture>();
   private readonly worn = new Map<string, Map<string, Texture>>();
+  /** 服を仕立てる前の、元の絵と部品の絵 */
+  private base: ImageBitmap | null = null;
+  private readonly cloth = new Map<string, ImageBitmap>();
   /** 着ている防具の絵 */
   private suit = "";
   private readonly stage = new Stage();
@@ -104,7 +111,7 @@ export class GameView {
   private readonly trail = new Graphics();
   /** 装填で捨てた弾倉 */
   private readonly dropped = new Sprite();
-  private drop: { x: number; y: number; vy: number; floor: number; time: number } | null = null;
+  private drop: { art: string; x: number; y: number; vy: number; floor: number; time: number } | null = null;
   private lastArm: number | null = null;
   private width = 640;
   private camX = 0;
@@ -126,12 +133,11 @@ export class GameView {
       for (const [name, [x, y, w, h]] of Object.entries(FRAMES))
         this.textures.set(name, new Texture({ source, frame: new Rectangle(x, y, w, h) }));
     }
-    for (const [suit, frames] of Object.entries(WORN)) {
+    this.base = player;
+    for (const suit of Object.keys(WORN)) {
       const image = await loadBitmap(`${suit}.webp`);
-      if (!image) { this.missing.add(suit); continue; }
-      const source = Texture.from(image).source;
-      source.scaleMode = "linear";
-      this.worn.set(suit, new Map(Object.entries(frames).map(([name, [x, y, w, h]]) => [name, new Texture({ source, frame: new Rectangle(x, y, w, h) })])));
+      if (image) this.cloth.set(suit, image);
+      else this.missing.add(suit);
     }
     const foes = await loadBitmap("foes.webp");
     if (foes) {
@@ -172,7 +178,7 @@ export class GameView {
 
   /** 着ている服のコマの位置 */
   private frame(name: string): Frame | undefined {
-    return (this.worn.has(this.suit) && WORN[this.suit]?.[name]) || FRAMES[name];
+    return (this.worn.has(this.suit) && WORN[this.suit]?.frames[name]) || FRAMES[name];
   }
 
   /** 素材がなければ、同じ大きさの仮図形にIDを書いて返す */
@@ -322,10 +328,25 @@ export class GameView {
     buffer.update();
   }
 
+  /** 服を替える。初めて着る服は、ここで絵を仕立てる。前の服の絵は捨てて、メモリを空ける */
+  private dress(suit: string): void {
+    if (suit === this.suit) return;
+    this.suit = suit;
+    const art = WORN[suit], parts = this.cloth.get(suit);
+    for (const [id, old] of this.worn) if (id !== suit) {
+      old.values().next().value?.source.destroy();
+      this.worn.delete(id);
+    }
+    if (!art || !parts || !this.base || this.worn.has(suit)) return;
+    const { source } = Texture.from(sew(art, this.base, FRAMES, parts));
+    source.scaleMode = "linear";
+    this.worn.set(suit, new Map(Object.entries(art.frames).map(([name, [x, y, w, h]]) => [name, new Texture({ source, frame: new Rectangle(x, y, w, h) })])));
+  }
+
   private drawHero(world: World, x: number, y: number): void {
     const p = world.player;
     const suit = atlas.suits[SUIT];
-    this.suit = world.tune.suitArt ?? SUIT;
+    this.dress(world.tune.suitArt ?? SUIT);
     const art = world.tune.gunArt ?? PISTOL, weapon: Weapon = WEAPONS[art] ?? (WEAPONS[PISTOL] as Weapon);
     const pose = choosePose(world, suit.runMs);
     const { far, body, mag, gun, near } = this.parts;
@@ -388,7 +409,7 @@ export class GameView {
       this.put(mag, `${SUIT}-MAG`, [grip[0] + wx, grip[1] + wy], angle);
     }
     mag.visible = !!weapon.mag && !weapon.inside && r.loaded;
-    this.put(gun, art, grip, angle);
+    this.put(gun, weapon.split && !r.loaded ? `${art}.open` : art, grip, angle);
     if (held) this.clasp(shoulder, farRoot, grip, angle);
     else if (!one || r.pull > 0) this.holdGun(shoulder, farRoot, grip, [front[0] - r.pump * 9, front[1]], angle, r.arm === null);
     if (one && r.pull < 1) { // 片手持ち。奥の手が銃へ伸びるのは装填中だけ
@@ -397,7 +418,12 @@ export class GameView {
       this.put(far, `${SUIT}-LOW.${low.far.cell}`, farRoot, low.far.turn);
     }
     if (r.arm !== null) this.put(near, `${SUIT}-RLD.${r.arm}`, shoulder, r.turn);
-    if (weapon.mag && this.lastArm === 1 && r.arm === 2) this.drop = { x: x + (shoulder[0] + 30) * p.facing, y: y + shoulder[1] + 12, vy: -40, floor: y - 4, time: 0 };
+    const taken = weapon.split ? MAG_IN_HAND[r.arm ?? -1] : undefined;
+    if (taken) { // 手の絵が持つ拳銃の弾倉を、その銃の弾倉で隠す
+      this.parts.nearHand.visible = true;
+      this.put(this.parts.nearHand, `${art}.mag`, [shoulder[0] + taken[0], shoulder[1] + taken[1]], 0);
+    }
+    if ((weapon.mag || weapon.split) && this.lastArm === 1 && r.arm === 2) this.drop = { art: weapon.split ? `${art}.mag` : `${SUIT}-MAG`, x: x + (shoulder[0] + 30) * p.facing, y: y + shoulder[1] + 12, vy: -40, floor: y - 4, time: 0 };
     this.lastArm = r.arm;
     if (p.flashTime > 0) {
       const m = weapon.muzzle;
@@ -604,7 +630,7 @@ export class GameView {
     d.time += dt;
     d.vy += 900 * dt;
     d.y = Math.min(d.floor, d.y + d.vy * dt);
-    this.put(this.dropped, `${SUIT}-MAG`, [Math.round(d.x), Math.round(d.y)], d.y < d.floor ? d.time * 300 : 90);
+    this.put(this.dropped, d.art, [Math.round(d.x), Math.round(d.y)], d.y < d.floor ? d.time * 300 : 90);
     this.dropped.alpha = Math.min(1, (1.4 - d.time) * 3);
     if (d.time > 1.4) this.drop = null;
   }

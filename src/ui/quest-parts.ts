@@ -31,8 +31,8 @@ export const questNotes = (log: QuestLog, count: (id: string) => number): string
 /** 受けている依頼のうち、まだ行っていない部屋 */
 export const questRooms = (log: QuestLog): string[] => log.active.flatMap((q) => (q.progress ? [] : log.data.list[q.id]?.room ?? []));
 
-/** 依頼の一覧。受けている物が先で、そのあとに今日の依頼 */
-export function questLines(hub: Hub, done: (note: string) => void): HTMLElement[] {
+/** 依頼の一覧。受けている物が先で、そのあとに今日の依頼。guest なら、訪ねてきた人の依頼だけ */
+export function questLines(hub: Hub, done: (note: string) => void, guest = false): HTMLElement[] {
   const log = hub.quests, count = (id: string): number => hub.count(id);
   const line = (id: string, due: number | null): HTMLElement => {
     const def = log.data.list[id], on = due !== null, ready = on && log.ready(id, count);
@@ -51,10 +51,12 @@ export function questLines(hub: Hub, done: (note: string) => void): HTMLElement[
         el("div", {}, ...steps.map((s) => el("span", { class: `step${on && s.have >= s.n ? " ok" : ""}` }, stepText(s))), el("span", { class: "pay" }, t("quest.reward", { text: reward }))),
         el("div", { class: "dim" }, t(`quest.${id}.note` as TextKey))), act);
   };
-  const offers = log.offers();
-  return [
-    ...log.active.map((q) => line(q.id, q.dueDay)),
-    el("p", { class: "dim" }, offers.length ? t(log.full ? "quest.fullNote" : "quest.offers") : t("quest.none")),
+  const offers = log.offers(guest), { visitIn, data: { visit } } = log;
+  const lines = [
+    ...log.active.filter((q) => !guest || log.data.list[q.id]?.from === visit?.from).map((q) => line(q.id, q.dueDay)),
+    el("p", { class: "dim" }, offers.length ? t(log.full ? "quest.fullNote" : guest ? "quest.guest" : "quest.offers") : t("quest.none")),
     ...offers.map((id) => line(id, null)),
+    !guest && visitIn !== null && el("p", { class: "dim", id: "quest-visit" }, visitIn ? t("brk.in", { n: visitIn }) : t("brk.now")),
   ];
+  return lines.filter((v): v is HTMLElement => v !== false);
 }

@@ -31,6 +31,9 @@
 .hub button.hub-tag:nth-of-type(4n + 2) { --lean: .7deg; }
 .hub button.hub-tag:active { transform: translate(-50%, -100%) rotate(var(--lean, -1.5deg)) scale(.96); }
 .new { display: inline-block; width: 13px; height: 25px; margin: -9px -9px -5px 4px; vertical-align: middle; background: url("./tex/red-bang.webp") 50% 50% / contain no-repeat; transform: rotate(7deg); }
+.hub button.hub-tag.guest { display: flex; align-items: center; gap: 6px; padding: 2px 14px 2px 6px; color: #7a2b1d; }
+.hub .shop .head button { flex: none; white-space: nowrap; }
+.guest-face { width: 34px; height: 34px; object-fit: cover; object-position: 50% 0; }
 .hub-bar { gap: 10px; }
 .hub-bar button:nth-child(odd) { transform: rotate(-.9deg); }
 .hub-bar button:nth-child(even) { transform: rotate(.6deg); }

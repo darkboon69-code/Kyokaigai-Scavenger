@@ -1,6 +1,7 @@
 {
   "max": 3,
-  "daily": { "op": 3, "col": 1 },
+  "daily": { "op": 3, "col": 1, "brk": 2 },
+  "visit": { "from": "brk", "every": 3, "area": "r2" },
   "list": {
     "qst_first": { "from": "op", "trust": 0, "once": true, "room": "r1_plaza", "reward": { "credits": 80, "items": { "use_bandage": 1 } } },
     "qst_office": { "from": "op", "trust": 1, "once": true, "room": "r1_office", "reward": { "credits": 60, "items": { "use_campkit": 1 } } },
@@ -37,6 +38,13 @@
     "qst_clean": { "from": "op", "area": "r2", "trust": 4, "days": 5, "items": { "bio_water": 3 }, "reward": { "credits": 200 } },
     "qst_broth": { "from": "op", "area": "r2", "trust": 4, "days": 5, "items": { "bio_fish": 1, "bio_shoot": 2 }, "reward": { "credits": 270 } },
     "qst_mud": { "from": "op", "area": "r2", "trust": 4, "days": 4, "foe": "EN-R2-01", "n": 3, "reward": { "credits": 420 } },
-    "col_lamp": { "from": "col", "area": "r2", "trust": 4, "days": 6, "items": { "bio_lamp": 1, "rel_bottle": 1 }, "reward": { "credits": 400 } }
+    "col_lamp": { "from": "col", "area": "r2", "trust": 4, "days": 6, "items": { "bio_lamp": 1, "rel_bottle": 1 }, "reward": { "credits": 400 } },
+
+    "brk_chlor": { "from": "brk", "area": "r2", "trust": 0, "once": true, "room": "r2_chlor", "reward": { "credits": 450, "items": { "art_unknown_2": 1 } } },
+    "brk_hide": { "from": "brk", "area": "r2", "trust": 0, "days": 6, "items": { "bio_hide": 3 }, "reward": { "credits": 900 } },
+    "brk_lamp": { "from": "brk", "area": "r2", "trust": 0, "days": 6, "items": { "bio_lamp": 3 }, "reward": { "credits": 750 } },
+    "brk_seal": { "from": "brk", "area": "r2", "trust": 0, "days": 6, "items": { "art_unknown_1": 2 }, "reward": { "credits": 380 } },
+    "brk_mud": { "from": "brk", "area": "r2", "trust": 0, "days": 4, "foe": "EN-R2-01", "n": 6, "reward": { "credits": 950 } },
+    "brk_raider": { "from": "brk", "area": "r2", "trust": 0, "days": 4, "foe": "EN-R1-03", "n": 6, "reward": { "credits": 620, "items": { "art_unknown_1": 1 } } }
   }
 }

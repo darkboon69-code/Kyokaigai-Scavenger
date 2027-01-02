@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import recipe from "./asset-recipe.json" with { type: "json" };
+import { dye } from "../src/render/dye.ts";
 
 const RAW = "assets-raw";
 const Q = 5; // 縮小前に縦横5倍で標本を取る
@@ -421,22 +422,18 @@ for (const [suit, { pick: m }] of Object.entries(recipe.suits)) {
 for (const [id, w] of Object.entries(recipe.melee)) frames.push({ name: id, img: outline(render(keyGreen(await load(id)), w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D)) });
 for (const [id, w] of Object.entries(recipe.weapons)) {
   const img = keyGreen(await load(id));
+  if (w.clip) { // 弾倉を切り離し、装填のときに外せるようにする
+    const mag = { ...img, px: img.px.slice() }, open = { ...img, px: img.px.slice() }, inside = (x, y) => w.clip.reduce((odd, [ax, ay], i) => {
+      const [bx, by] = w.clip.at(i - 1);
+      return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd;
+    }, false);
+    for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) (inside(x, y) ? open : mag).px[(y * img.w + x) * 4 + 3] = 0;
+    frames.push({ name: `${id}.open`, img: render(open, w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D) }, { name: `${id}.mag`, img: outline(render(mag, middle(mag), w.scale * D, 0, 60 * D, 30 * D, 30 * D)) });
+  }
   frames.push({ name: id, img: render(img, w.grip, w.scale * D, 0, 200 * D, 100 * D, 100 * D) });
 }
 
 // 上の段階の防具：ボロ作業服のコマを染め直し、肩当てと膝当てを重ねる。コマの名前と基準点は変えない
-/** 上着だけを染める。首巻き、肌、革は元の色に残す */
-function dye(img, { coat, gray }) {
-  const px = Buffer.from(img.px);
-  for (let i = 0; i < px.length; i += 4) {
-    const [r, g, b] = px.subarray(i, i + 3);
-    if (!px[i + 3] || r < 40) continue;
-    const warm = Math.max(0, Math.min(1, ((r - b) / r - 0.46) / 0.1)), red = Math.max(0, Math.min(1, ((g - b) / (r - b || 1) - 0.16) / 0.1)), k = warm * red;
-    const v = r * 0.5 + g * 0.4 + b * 0.1;
-    [r, g, b].forEach((c, n) => { px[i + n] = Math.min(255, Math.round(c + ((v + (c - v) * (1 - gray)) * coat[n] * 1.12 - c) * k)); });
-  }
-  return { ...img, px };
-}
 /** 部品 part を、img の基準点から (x, y) の所へ、上へ deg 度傾けて重ねる */
 function stick(img, part, x, y, deg, dark) {
   const add = render(part.cell, part.at, part.scale, deg, img.size, img.ax + x, img.ay + y), px = Buffer.from(img.px);
@@ -453,8 +450,10 @@ function patch(img, x, y) {
   }
   return n > 30 ? [x + sx / n, y + sy / n] : [x, y];
 }
-const worn = {}, figures = [];
-for (const [suit, w] of Object.entries(recipe.wear)) {
+const worn = {}, coats = {}, figures = [];
+for (const [suit, own] of Object.entries(recipe.wear)) {
+  const w = { ...recipe.wear[own.like], ...own }; // like の服と、部品を付ける位置をそろえる
+  coats[suit] = { coat: w.coat, gray: w.gray };
   const img = keyGreen(await load(w.parts.sheet)), cw = Math.floor(img.w / w.parts.cols);
   const part = (p) => {
     const cell = crop(img, p.cell * cw, 0, cw, img.h);
@@ -472,11 +471,13 @@ for (const [suit, w] of Object.entries(recipe.wear)) {
   };
   worn[suit] = frames.filter(({ name }) => name.startsWith(`${w.base}-`) && !/\.bag$|-MAG$/.test(name)).map(({ name, img: old }) => {
     const id = name.slice(w.base.length + 1), at = w.shoulder[id], knees = id.startsWith("RUN") ? runKnees(id) : w.knee[id] ?? [];
-    let out = dye(old, w);
+    const base = { ...old, px: Buffer.from(old.px) };
+    dye(base.px, w);
+    let out = base;
     const spots = knees.map(([x, y, deg], n) => [...patch(old, x, y), deg, n]), swap = id.startsWith("RUN") && Number(id.slice(4)) >= recipe.suits[w.base].run.poses.length;
     for (const [x, y, deg, n] of spots.reverse()) out = stick(out, knee, x, y, deg, (n === 1) !== swap ? 0.78 : 1); // 奥の膝から
     if (at) out = stick(out, shoulder, ...at, 1);
-    return { name, img: out };
+    return { name, img: out, base };
   });
 }
 
@@ -495,16 +496,24 @@ for (const [suit, list] of Object.entries({ "PL-A0": frames, ...worn })) {
 }
 
 await mkdir("assets", { recursive: true });
+// 服の絵は、付けた部品の所だけを持つ。ゲームが、最初の服の絵を染めた上に重ねて作る（src/render/suit.ts）
 for (const [suit, list] of Object.entries(worn)) {
-  const a = pack(list, 2048);
-  await sharp(a.buf, { raw: { width: a.width, height: a.height, channels: 4 } }).webp({ quality: 88, alphaQuality: 100, effort: 6 }).toFile(`assets/${suit}.webp`);
-  await writeFile(`assets/${suit}.json`, JSON.stringify({ frames: a.frames }) + "\n");
+  const a = pack(list, 2048), bits = [];
+  for (const { name, img, base } of list) {
+    const px = Buffer.alloc(img.px.length);
+    let any = false;
+    for (let i = 0; i < px.length; i += 4) if (img.px.readUInt32LE(i) !== base.px.readUInt32LE(i)) { img.px.copy(px, i, i, i + 4); any = true; }
+    if (any) bits.push({ name, img: { ...img, px } });
+  }
+  const b = pack(bits, 1024);
+  await sharp(b.buf, { raw: { width: b.width, height: b.height, channels: 4 } }).webp({ quality: 88, alphaQuality: 100, effort: 6 }).toFile(`assets/${suit}.webp`);
+  await writeFile(`assets/${suit}.json`, JSON.stringify({ size: [a.width, a.height], ...coats[suit], frames: a.frames, parts: b.frames }) + "\n");
 }
 const atlas = pack(frames, 2048);
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).webp({ quality: 90, alphaQuality: 100, effort: 6 }).toFile("assets/player.webp");
 await sharp(atlas.buf, { raw: { width: atlas.width, height: atlas.height, channels: 4 } }).png().toFile("out/atlas.png").catch(() => {});
 const weapons = Object.fromEntries(Object.entries(recipe.weapons).map(([id, w]) => [id, {
-  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), hold: w.hold, aim: w.aim, low: w.low, lowAngle: w.lowAngle, support: w.support, sway: w.sway, mag: w.mag, inside: w.inside, kick: w.kick, flash: w.flash,
+  muzzle: [(w.muzzle[0] - w.grip[0]) * w.scale, (w.muzzle[1] - w.grip[1]) * w.scale].map((v) => Math.round(v * 10) / 10), hold: w.hold, aim: w.aim, low: w.low, lowAngle: w.lowAngle, support: w.support, sway: w.sway, mag: w.mag, inside: w.inside, split: w.clip ? true : undefined, kick: w.kick, flash: w.flash,
 }]));
 const suits = Object.fromEntries(Object.entries(recipe.suits).map(([id, s]) => [id, {
   hand: Object.fromEntries(Object.entries(s.ARM).filter(([, p]) => p.hand).map(([n, p]) => [n, p.hand.map((v, i) => Math.round((v - p.at[i]) * recipe.armScale * 10) / 10)])),

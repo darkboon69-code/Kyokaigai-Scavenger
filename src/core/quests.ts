@@ -2,7 +2,7 @@ import { Rng } from "./rng";
 import { reached } from "./region";
 import type { SaveData } from "./save/schema";
 
-export type Client = "op" | "col";
+export type Client = "op" | "col" | "brk";
 /** 依頼の中身。items は届ける品、foe は倒す敵、room は行く部屋で、どれか1つを持つ */
 export interface QuestDef {
   from: Client;
@@ -19,7 +19,7 @@ export interface QuestDef {
   room?: string;
   reward: { credits: number; items?: Record<string, number> };
 }
-export interface QuestData { max: number; /** 1日に並ぶ、くり返しの依頼の数 */ daily: Record<Client, number>; list: Record<string, QuestDef> }
+export interface QuestData { max: number; /** 1日に並ぶ、くり返しの依頼の数 */ daily: Partial<Record<Client, number>>; /** 決まった日にだけ拠点へ来る依頼人。その日しか、依頼を受けられない */ visit?: { from: Client; every: number; area: string }; list: Record<string, QuestDef> }
 /** 倒した数や届けた数の、目標に対する進み */
 export interface Step { kind: "item" | "foe" | "room"; id: string; have: number; n: number }
 
@@ -42,23 +42,33 @@ export class QuestLog {
     return this.active.length >= this.data.max;
   }
 
-  /** 今日受けられる依頼。日付で決まり、開き直しても変わらない。受けた物や済ませた物の穴は、その日は埋めない */
-  offers(): string[] {
+  /** 拠点を訪ねてくる依頼人が来るまでの日数。今日なら0、まだ来ないなら null */
+  get visitIn(): number | null {
+    const { visit } = this.data;
+    return visit && reached(this.save, visit.area) ? (visit.every - (this.save.day % visit.every)) % visit.every : null;
+  }
+
+  /** 今日受けられる依頼。日付で決まり、開き直しても変わらない。受けた物や済ませた物の穴は、その日は埋めない。guest なら、訪ねてきた人の依頼 */
+  offers(guest = false): string[] {
     const { day, quests, world } = this.save, { list, daily } = this.data;
     const open = Object.keys(list).filter((id) => (list[id]?.trust ?? 0) <= this.trust && reached(this.save, list[id]?.area));
-    const rng = new Rng(day * 6151 + 29), left = { ...daily };
+    const rng = new Rng(day * 6151 + 29), left = { ...daily }, { visit } = this.data;
+    if (guest && this.visitIn !== 0) return [];
     const pool = Object.keys(list).filter((id) => !list[id]?.once), today: string[] = [];
     while (pool.length) { // 信用が上がっても並びが入れ替わらないよう、全部を並べてから選ぶ
       const [id = ""] = pool.splice(rng.int(0, pool.length - 1), 1), from = list[id]?.from ?? "op";
-      if (open.includes(id) && left[from]-- > 0) today.push(id);
+      const room = left[from] ?? 0;
+      if (!open.includes(id) || room <= 0) continue;
+      left[from] = room - 1;
+      today.push(id);
     }
     return [...open.filter((id) => list[id]?.once && !quests.done.includes(id)), ...today]
-      .filter((id) => !quests.active.some((q) => q.id === id) && world.flags[TAKEN + id] !== day);
+      .filter((id) => (list[id]?.from === visit?.from) === guest && !quests.active.some((q) => q.id === id) && world.flags[TAKEN + id] !== day);
   }
 
   accept(id: string): boolean {
     const def = this.data.list[id];
-    if (!def || this.full || !this.offers().includes(id)) return false;
+    if (!def || this.full || !this.offers(def.from === this.data.visit?.from).includes(id)) return false;
     const beaten = def.foe !== undefined && this.save.world.bosses.includes(def.foe); // もう倒したボスは、報告だけで済む
     this.save.quests.active.push({ id, progress: beaten ? def.n ?? 1 : 0, dueDay: def.days ? this.save.day + def.days : 0 });
     return true;

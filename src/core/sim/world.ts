@@ -35,6 +35,8 @@ export interface PlayerTuning {
   gunArt?: string; gunKey?: string;
   /** 1回の発射で出る弾の数、広がる角度の幅（度） */
   pellets?: number; spread?: number;
+  /** 撃ち続けると散る銃：1発ごとに増えるぶれ、その上限（度）、撃つのをやめたときに1秒で収まる角度 */
+  bloom?: { per: number; max: number; calm: number };
   /** 銃口から staggerRange までの間に当たった1粒がためるよろめき（1でよろめく） */
   stagger?: number; staggerRange?: number;
   /** 装填の動きと、発射の音 */
@@ -146,6 +148,7 @@ export interface Player extends Box {
   /** 振っている残り時間 */
   swing: number;
   /** 見た目用の経過時間 */
+  /** 撃ち続けてたまった、弾のぶれ（度） */ heat: number;
   runTime: number; stateTime: number; landTime: number; flashTime: number;
   /** 銃を構えている残り時間。0なら下ろして持つ */
   readyTime: number;
@@ -276,7 +279,7 @@ export class World {
       vx: 0, vy: 0, facing: 1, grounded: false, crouching: false, aim: 0, stamina: tune.staminaMax,
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
       dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0, boosted: false, jetTime: 0,
-      runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickHold: 0, pickTime: 0, picked: null,
+      heat: 0, runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickHold: 0, pickTime: 0, picked: null,
       hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reloadTime: 0, mode: "gun", swing: 0,
     };
     if (!this.canStand()) this.slide(1, 0); // 狭い所で中断したら、滑っている途中から続ける
@@ -379,6 +382,7 @@ export class World {
     p.stateTime += dt;
     for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime", "swing", "jetTime", "readyTime", "pickTime"] as const)
       p[key] = p[key] - dt > 1e-9 ? p[key] - dt : 0; // 小数の誤差で1回余分に続くのを防ぐ
+    if (p.fireCooldown <= 0 || p.reloadTime > 0) p.heat = Math.max(0, p.heat - (k.bloom?.calm ?? 0) * dt);
     if (input.jump) p.jumpBuffer = k.bufferSec;
     if (input.dodge) p.dodgeBuffer = k.bufferSec;
     if (p.grounded) {
@@ -660,6 +664,7 @@ export class World {
     this.other = { tune: { ...this.tune }, ammo: p.ammo };
     Object.assign(this.tune, other.tune);
     p.ammo = other.ammo;
+    p.heat = 0;
     p.hp = Math.min(p.hp, this.tune.hpMax);
     p.mode = "gun";
     p.reloadTime = 0;
@@ -768,10 +773,12 @@ export class World {
         continue;
       }
       // 散弾は扇形に広げ、1粒ごとに速さを少し変えて、かたまりに見えないようにする
-      const rad = ((p.aim + (pellets > 1 ? (i / (pellets - 1) - 0.5) * (k.spread ?? 0) : 0)) * Math.PI) / 180;
+      const off = pellets > 1 ? (i / (pellets - 1) - 0.5) * (k.spread ?? 0) : Math.sin(this.shots * 2.4) * p.heat;
+      const rad = ((p.aim + off) * Math.PI) / 180;
       const speed = k.bulletSpeed * (pellets > 1 ? 0.9 + ((i * 5) % 8) * 0.03 : 1);
       this.bullets.push({ x, y, prevX: x, prevY: y, vx: Math.cos(rad) * p.facing * speed, vy: -Math.sin(rad) * speed, left: k.bulletRange, damage: k.power, hostile: false, pierce, through });
     }
+    if (k.bloom) p.heat = Math.min(k.bloom.max, p.heat + k.bloom.per);
   }
 
   private updateItems(input: InputFrame, dt: number): void {

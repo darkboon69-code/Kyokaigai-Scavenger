@@ -47,5 +47,5 @@
   "magazine": 12,
   "reloadSec": 1.2,
   "cal": "hg",
-  "ammoMax": { "hg": 50, "sg": 15 }
+  "ammoMax": { "hg": 50, "sg": 15, "ar": 60 }
 }

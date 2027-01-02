@@ -1,6 +1,6 @@
 # Geminiに渡すもの：エリア5「外縁防壁・最果ての検問」と、エリア6以降の専用武器・防具（26枚）
 
-- 頼む時期：いま。エリア1〜4の絵はそろった。
+- 頼む時期：いま。24枚は受け取り済みで、残りは描き直しの `W-SP-2` と `HB-ROOM-3` の2枚。
 - **1回に1枚、1枚ごとに新しい会話**で頼む。「添付」の画像を、書いてある順に付けてから、枠の中の英文をすべて貼る。
 - 比率を選べるときは「比率」に合わせ、大きいサイズを選べるなら選ぶ。
 - 背景消しや縮小はしない。元の画質のまま、名前を `ID.png` にしてClaudeに渡す。
@@ -8,32 +8,32 @@
 
 | 済 | 順 | ID | 中身 | 添付（この順で） | 比率 | 背景 |
 | :-: | :-: | :--- | :--- | :--- | :-- | :-- |
-| ☐ | 1 | `EN-R5-01` | 哨兵（旧防衛の機械） | ① `ST-00` ② `EN-R1-02` | 16:9 | 緑一色 |
-| ☐ | 2 | `EN-R5-02` | キリオヨギ（霧を泳ぐ生き物） | ① `ST-00` ② `EN-R1-01` | 16:9 | 緑一色 |
-| ☐ | 3 | `EN-R5-03` | ガケワタ（風に乗る綿の生き物） | ① `ST-00` ② `EN-R1-01` | 16:9 | 緑一色 |
-| ☐ | 4 | `BG-R5-FAR` | 背景：遠景 | ① `ST-00` ② `BG-R1-FAR` | 21:9 | 全面を描く |
-| ☐ | 5 | `BG-R5-MID` | 背景：中景 | ① `ST-00` ② `BG-R1-MID` | 21:9 | 緑一色 |
-| ☐ | 6 | `BG-R5-NEAR` | 背景：近景 | ① `ST-00` ② `BG-R1-NEAR` | 21:9 | 緑一色 |
-| ☐ | 7 | `BG-R5-IN` | 背景：屋内 | ① `ST-00` ② `BG-R1-FAR` | 21:9 | 全面を描く |
-| ☐ | 8 | `TL-R5-GND` | 地面の中身 | ① `ST-00` ② `TL-R1-GND` | 1:1 | 全面を描く |
-| ☐ | 9 | `TL-R5-WAL` | 奥の壁 | ① `ST-00` ② `TL-R1-WAL` | 1:1 | 全面を描く |
-| ☐ | 10 | `TL-R5-EDG` | 床のふちと足場 | ① `ST-00` ② `TL-R1-EDG` | 16:9 | ピンク一色 |
-| ☐ | 11 | `TL-R5-PRP` | 小物（12種） | ① `ST-00` ② `TL-R1-PRP` | 4:3 | ピンク一色 |
-| ☐ | 12 | `BG-R5-END` | 外のテラスから見た景色（第一部の終わり） | ① `ST-00` ② `BG-R1-FAR` | 21:9 | 全面を描く |
-| ☐ | 13 | `BO-R5-A` | ボス「最終検問」（1） | ① `ST-00` ② `BO-R1-A` | 3:2 | 緑一色 |
-| ☐ | 14 | `BO-R5-B` | ボス「最終検問」（2） | `ST-00` | 3:2 | 緑一色 |
+| ✅ | 1 | `EN-R5-01` | 哨兵（旧防衛の機械） | ① `ST-00` ② `EN-R1-02` | 16:9 | 緑一色 |
+| ✅ | 2 | `EN-R5-02` | キリオヨギ（霧を泳ぐ生き物） | ① `ST-00` ② `EN-R1-01` | 16:9 | 緑一色 |
+| ✅ | 3 | `EN-R5-03` | ガケワタ（風に乗る綿の生き物） | ① `ST-00` ② `EN-R1-01` | 16:9 | 緑一色 |
+| ✅ | 4 | `BG-R5-FAR` | 背景：遠景 | ① `ST-00` ② `BG-R1-FAR` | 21:9 | 全面を描く |
+| ✅ | 5 | `BG-R5-MID` | 背景：中景 | ① `ST-00` ② `BG-R1-MID` | 21:9 | 緑一色 |
+| ✅ | 6 | `BG-R5-NEAR` | 背景：近景 | ① `ST-00` ② `BG-R1-NEAR` | 21:9 | 緑一色 |
+| ✅ | 7 | `BG-R5-IN` | 背景：屋内 | ① `ST-00` ② `BG-R1-FAR` | 21:9 | 全面を描く |
+| ✅ | 8 | `TL-R5-GND` | 地面の中身 | ① `ST-00` ② `TL-R1-GND` | 1:1 | 全面を描く |
+| ✅ | 9 | `TL-R5-WAL` | 奥の壁 | ① `ST-00` ② `TL-R1-WAL` | 1:1 | 全面を描く |
+| ✅ | 10 | `TL-R5-EDG` | 床のふちと足場 | ① `ST-00` ② `TL-R1-EDG` | 16:9 | ピンク一色 |
+| ✅ | 11 | `TL-R5-PRP` | 小物（12種） | ① `ST-00` ② `TL-R1-PRP` | 4:3 | ピンク一色 |
+| ✅ | 12 | `BG-R5-END` | 外のテラスから見た景色（第一部の終わり） | ① `ST-00` ② `BG-R1-FAR` | 21:9 | 全面を描く |
+| ✅ | 13 | `BO-R5-A` | ボス「最終検問」（1） | ① `ST-00` ② `BO-R1-A` | 3:2 | 緑一色 |
+| ✅ | 14 | `BO-R5-B` | ボス「最終検問」（2） | `ST-00` | 3:2 | 緑一色 |
 | ☐ | 15 | `W-SP-2` | 放電機 | ① `ST-00` ② `W-SP-1` | 16:9 | 緑一色 |
-| ☐ | 16 | `PL-A4-PRT` | 複合装甲の肩当てと膝当て | ① `ST-00` ② `PL-A1-PRT` | 16:9 | 緑一色 |
-| ☐ | 17 | `IC-ITM-03` | 未知の物質（16種） | ① `ST-00` ② `IC-ITM-01` | 1:1 | 緑一色 |
-| ☐ | 18 | `FX-04` | 結晶が砕ける光 | ① `ST-00` ② `FX-02` | 16:9 | 黒一色 |
+| ✅ | 16 | `PL-A4-PRT` | 複合装甲の肩当てと膝当て | ① `ST-00` ② `PL-A1-PRT` | 16:9 | 緑一色 |
+| ✅ | 17 | `IC-ITM-03` | 未知の物質（16種） | ① `ST-00` ② `IC-ITM-01` | 1:1 | 緑一色 |
+| ✅ | 18 | `FX-04` | 結晶が砕ける光 | ① `ST-00` ② `FX-02` | 16:9 | 黒一色 |
 | ☐ | 19 | `HB-ROOM-3` | 拠点の部屋・3段階目 | ① `ST-00` ② `HB-ROOM-2` | 21:9 | 全面を描く |
-| ☐ | 20 | `KV-01` | タイトルの絵 | `ST-00` | 16:9 | 全面を描く |
-| ☐ | 21 | `W-HG-3` | 専用武器：晶銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
-| ☐ | 22 | `W-SG-3` | 専用武器：破晶砲 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
-| ☐ | 23 | `W-AR-3` | 専用武器：浮鳴銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
-| ☐ | 24 | `W-SR-3` | 専用武器：境界砲 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
-| ☐ | 25 | `W-SP-3` | 専用武器：名前のない銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
-| ☐ | 26 | `PL-A5-PRT` | 専用防具：外縁外骨格の肩当てと膝当て | ① `ST-00` ② `PL-A1-PRT` | 16:9 | 緑一色 |
+| ✅ | 20 | `KV-01` | タイトルの絵 | `ST-00` | 16:9 | 全面を描く |
+| ✅ | 21 | `W-HG-3` | 専用武器：晶銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
+| ✅ | 22 | `W-SG-3` | 専用武器：破晶砲 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
+| ✅ | 23 | `W-AR-3` | 専用武器：浮鳴銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
+| ✅ | 24 | `W-SR-3` | 専用武器：境界砲 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
+| ✅ | 25 | `W-SP-3` | 専用武器：名前のない銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
+| ✅ | 26 | `PL-A5-PRT` | 専用防具：外縁外骨格の肩当てと膝当て | ① `ST-00` ② `PL-A1-PRT` | 16:9 | 緑一色 |
 
 ## 貼り付ける文
 
@@ -388,14 +388,15 @@ SUBJECT: 8-frame teal and violet crystal shatter burst.
 High-detail 2D pixel art in the style of late PS2-era 2D games. Crisp hard-edged pixels, dense hand-placed detail, rich shading with a limited muted palette (rust brown, concrete gray, faded olive, warm amber lamp light). Dry, melancholic, lived-in post-apocalyptic mood. Soft ambient light from the upper left. Darker-hue outlines, never pure black outlines.
 No text, no letters, no numbers, no logos, no watermark, no grid lines, no borders, no drop shadow, no glow bloom, no motion blur, no muzzle flash.
 Match the art style, pixel density and palette of the first attached image. Take only the style from it, not its subject.
-The second attached image is the current room. Keep the same camera, walls, floor height and proportions.
+The second attached image is the current room. Draw the same room after a loving renovation. Keep exactly the same camera, the same container shape, the same wall, floor and ceiling lines, the same height of the floor, and the same places for the bed, the stove pipe, the hanging lamp, the vent and the small shelf.
 Fill the whole image; no empty background.
 No teal or violet anywhere.
 Aspect ratio 21:9.
-SUBJECT: the same container interior and layout as in the attached room reference: warm lamps, wood panels, curtains, still humble, mostly empty floor.
+SUBJECT: the same container home, now fully repaired, dry, clean and cozy. The walls are covered with neat warm wood panels without gaps, the floor is made of complete, even, polished planks, the ceiling is closed with clean boards. Simple whole curtains hang along the left and right walls. Two extra warm oil lamps give soft amber light. Still small and humble, made by hand, but clearly much better kept than the second attached image. The back wall and the middle of the floor stay empty, because furniture will be placed there.
+Absolutely no water leak, no drip, no puddle, no bucket, no hole, no broken plank, no torn cloth, no peeling wall, no rubble, no window.
 ```
 
-確かめるところ：今の部屋と同じ形と奥行き。床の中央が空いている。文字がない。
+確かめるところ：2段階目の部屋と同じ形と奥行き。2段階目よりきれいで、暖かく見える。雨漏り、水たまり、バケツがない。床や壁に穴や破れがない。奥の壁と床の中央が空いている。文字がない。
 
 ### 20. KV-01　タイトルの絵
 

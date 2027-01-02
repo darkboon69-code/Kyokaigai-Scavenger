@@ -21,7 +21,7 @@ import type { QuestData } from "../core/quests";
 import { QuestLog } from "../core/quests";
 import type { SaveData } from "../core/save/schema";
 import { newSave } from "../core/save/schema";
-import { drain, flood, flooded, foesOf, openBarrier, openedBarriers } from "../core/region";
+import { drain, flood, flooded, foesOf, keepNote, openBarrier, openedBarriers, readNotes } from "../core/region";
 import { SaveStore } from "../core/save/store";
 import type { EnemyDef } from "../core/sim/enemy";
 import type { Drop, LootData } from "../core/sim/loot";
@@ -42,6 +42,7 @@ import { ITEMS, loadIcons } from "../ui/icons";
 import { Hud } from "../ui/hud";
 import { HubScreen, loadHubArt } from "../ui/hub-screen";
 import { mapScreen } from "../ui/map-screen";
+import { noteScreen } from "../ui/note-screen";
 import { questName, questNotes, questRooms } from "../ui/quest-parts";
 import { Screens } from "../ui/screens";
 import type { TextKey } from "../ui/text";
@@ -116,7 +117,7 @@ function newWorld(carry?: WorldStart["carry"]): void {
   if (!carry) killed = 0;
   rng = new Rng(save.rng.loot ?? 1);
   const second = hubOf().tuneSecond(tuning, save.run);
-  world = new World(map, hubOf().tune(tuning, save.run), foesOf(region, enemies as unknown as Record<string, EnemyDef>), at && { ...at, rounds: save.ammo, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), ...(second ? { second: { tune: second, ammo: at.ammo2 } } : {}), skills: save.skills, blueprints: save.blueprints, bosses: save.world.bosses }, { ...tables, items: ITEMS, rng } as unknown as LootData & { rng: Rng });
+  world = new World(map, hubOf().tune(tuning, save.run), foesOf(region, enemies as unknown as Record<string, EnemyDef>), at && { ...at, rounds: save.ammo, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), ...(second ? { second: { tune: second, ammo: at.ammo2 } } : {}), skills: save.skills, blueprints: save.blueprints, notes: readNotes(save), bosses: save.world.bosses }, { ...tables, items: ITEMS, rng } as unknown as LootData & { rng: Rng });
   view.setWorld(world);
   downSec = 0;
 }
@@ -309,6 +310,19 @@ function openCrate(): void {
   learned(skill ? `key_${skill}` : id, () => { play(); });
 }
 
+/** 書き置きを読む。1度読めば、倒れても残る */
+function openNote(): void {
+  const id = map.room.note?.id;
+  if (!id) return;
+  audio.play("cloth", { v: 0.4 });
+  world.notes.add(id);
+  keepNote(save, id);
+  mode = "camp";
+  persist();
+  setPlaying(false);
+  noteScreen([id], 0, play, true);
+}
+
 function drainEvents(): void {
   for (const id of world.slain.splice(0)) advance("foe", id);
   const { gunKey } = world.tune;
@@ -320,6 +334,7 @@ function drainEvents(): void {
     }
     if (e.type === "camp") return openCamp();
     if (e.type === "crate") return openCrate();
+    if (e.type === "note") return openNote();
     if (e.type === "exit") return enterRoom(e.item);
     if (e.type === "valve") { // 水門。同じエリアの、つながった水がまとめて変わる
       const { region } = atlasOf(map.room.id);

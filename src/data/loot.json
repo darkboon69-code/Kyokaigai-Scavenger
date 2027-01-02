@@ -1,5 +1,13 @@
 {
- "spots": { "r1": 0.35, "r1_relic": 0.3 },
+ "spots": {
+  "r1": 0.35,
+  "r1_relic": 0.3,
+  "r2": 0.28,
+  "r2_relic": 0.3,
+  "bio_reed": 0.5,
+  "bio_pool": 0.45,
+  "bio_glow": 0.85
+ },
  "tables": {
   "ammo": {
    "amm_rounds": 1,
@@ -79,6 +87,65 @@
    "itm_board": 3,
    "itm_lcd": 2,
    "itm_screws": 5
+  },
+  "r2": {
+   "itm_gauge": 10,
+   "itm_bvalve": 11,
+   "itm_pump": 6,
+   "itm_filter": 8,
+   "itm_hose": 10,
+   "itm_meter": 10,
+   "itm_tablet": 7,
+   "itm_rotor": 9,
+   "itm_board": 5,
+   "itm_copper": 3,
+   "itm_lcd": 3,
+   "itm_clock": 2,
+   "use_bandage": 5,
+   "use_medkit": 2,
+   "use_canfood": 3
+  },
+  "r2_relic": {
+   "rel_handheld": 4,
+   "rel_bottle": 5,
+   "rel_camera": 4,
+   "rel_cassette": 7,
+   "rel_toycar": 6,
+   "rel_watch": 5,
+   "rel_postcard": 4,
+   "rel_plush": 6,
+   "art_unknown_0": 5,
+   "art_unknown_1": 8,
+   "art_unknown_2": 3,
+   "acc_dogtag": 0.4,
+   "acc_gloves": 0.4,
+   "acc_belt": 0.4,
+   "acc_scope": 0.4,
+   "acc_boots": 0.4,
+   "acc_charm": 0.4,
+   "acc_ring": 0.4,
+   "acc_wallet": 0.4,
+   "acc_plate": 0.4
+  },
+  "bio_reed": {
+   "bio_shoot": 6,
+   "bio_moss": 4,
+   "bio_clam": 2
+  },
+  "bio_pool": {
+   "bio_fish": 6,
+   "bio_clam": 4,
+   "bio_moss": 2
+  },
+  "bio_glow": {
+   "bio_water": 3,
+   "bio_lamp": 1
+  },
+  "r2_mud": {
+   "bio_hide": 1
+  },
+  "r2_bird": {
+   "bio_birdmeat": 1
   }
  },
  "foes": {
@@ -98,6 +165,14 @@
   "EN-R1-02": {
    "rate": 0.35,
    "table": "r1_drone"
+  },
+  "EN-R2-01": {
+   "rate": 0.3,
+   "table": "r2_mud"
+  },
+  "EN-R2-02": {
+   "rate": 0.8,
+   "table": "r2_bird"
   }
  }
 }

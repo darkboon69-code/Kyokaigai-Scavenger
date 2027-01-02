@@ -389,11 +389,11 @@ describe("調理コンロ", () => {
     expect([t.hpMax, t.staminaMax]).toEqual([125, 125]);
     expect(t.power).toBeCloseTo(tuning.power * 1.1);
   });
-  it("料理を作って売っても、材料を買う値段より安い", () => {
+  it("料理を作って売っても、得をしない", () => {
     for (const r of economy.recipes as unknown as { needs: Record<string, number>; makes?: { item: string; n: number } }[]) {
       if (!r.makes) continue;
-      const cost = (r.needs.use_canfood ?? 0) * economy.upkeep.food + (r.needs.use_water ?? 0) * economy.upkeep.water;
-      expect((defs[r.makes.item]?.value ?? 0) * r.makes.n).toBeLessThan(cost);
+      const cost = (r.needs.use_canfood ?? 0) * economy.upkeep.food + (r.needs.use_water ?? 0) * economy.upkeep.water + Object.entries(r.needs).reduce((n, [id, c]) => n + (defs[id]?.area ? c * defs[id].value : 0), 0); // 奥のエリアの材料は買えないので、そのまま売った値段と比べる
+      expect((defs[r.makes.item]?.value ?? 0) * r.makes.n).toBeLessThanOrEqual(cost);
     }
   });
 });

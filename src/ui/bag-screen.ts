@@ -5,6 +5,7 @@ import { accBase, accEffect, accLevel } from "../core/accessory";
 import { ACC, ITEMS, itemIcon } from "./icons";
 import type { TextKey } from "./text";
 import { t } from "./text";
+import texts from "../data/text.ja.json";
 
 export const itemName = (id: string): string => (ITEMS[id] ? `${t(`item.${accBase(id)}` as TextKey)}${accLevel(id) ? ` +${accLevel(id)}` : ""}` : t("bag.unknown"));
 /** アクセサリーの効き目。ほかの品なら空 */
@@ -15,6 +16,8 @@ export function accText(id: string): string {
   const n = e.stat === "pick" ? e.value.toFixed(1) : e.stat === "hp" ? e.value : Math.round((e.stat === "guard" ? e.value / (100 + e.value) : e.value) * 100);
   return t(`acc.${e.stat}`, { n });
 }
+/** 品の使い道。書いてなければ空 */
+export const itemHint = (id: string): string => (`hint.${id}` in texts ? t(`hint.${id}` as TextKey) : "");
 export const isAmmo = (id: string): boolean => ITEMS[id]?.kind === "ammo";
 export const itemValue = (id: string): number => ITEMS[id]?.value ?? 0;
 export const totalValue = (bag: string[]): number => bag.reduce((n, id) => n + itemValue(id), 0);
@@ -35,6 +38,7 @@ export class BagScreen {
         el("div", { class: "dim" }, d ? t(`kind.${d.kind}` as TextKey) : ""),
         el("div", {}, t("bag.value", { value: itemValue(id) })),
         accText(id) && el("div", { class: "msg0" }, accText(id)),
+        itemHint(id) && el("div", { class: "dim hint" }, itemHint(id)),
         heal > 0 && el("div", {}, t("bag.heal", { n: heal }))));
   }
 

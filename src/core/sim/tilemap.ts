@@ -37,6 +37,8 @@ export interface RoomData {
   safe?: { id: string; at: [number, number] };
   /** 探索スキルの装備が入った箱 */
   crate?: { skill?: string; blueprint?: string; at: [number, number] };
+  /** 読める書き置き */
+  note?: { id: string; at: [number, number] };
   /** 飾り。当たり判定はない */
   props?: { prop: number; at: [number, number]; flip?: boolean }[];
   /** 品の置き場所と抽選表 */

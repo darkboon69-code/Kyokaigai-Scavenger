@@ -68,6 +68,14 @@ export class Atlas {
 export const deepest = (atlases: Atlas[], save: SaveData): number =>
   Math.max(save.world.bestDepth, ...atlases.flatMap((a) => save.world.visitedRooms.filter((id) => a.has(id)).map((id) => a.depth(id))));
 
+/** そのエリアへ行ったことがあるか。area がなければ、いつでも true */
+export const reached = (save: SaveData, area?: string): boolean => !area || save.world.visitedRooms.some((id) => id.startsWith(`${area}_`));
+
+const NOTE = "note:";
+/** 読んだ書き置き。倒れても残る */
+export const readNotes = (save: SaveData): string[] => Object.keys(save.world.flags).filter((k) => k.startsWith(NOTE) && save.world.flags[k]).map((k) => k.slice(NOTE.length)).sort();
+export const keepNote = (save: SaveData, id: string): void => { save.world.flags[NOTE + id] = true; };
+
 const WATER = "water:";
 /** 水門で水を入れてあるエリアか。出撃のたびに元へ戻る */
 export const flooded = (save: SaveData, region: string): boolean => !!save.world.flags[WATER + region];

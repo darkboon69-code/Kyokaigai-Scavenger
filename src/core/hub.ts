@@ -4,6 +4,7 @@ import type { CraftData } from "./craft";
 import { affixValue, applyAffixes, BODY_AFFIXES, roll } from "./craft";
 import type { QuestData } from "./quests";
 import { QuestLog } from "./quests";
+import { reached } from "./region";
 import { Rng } from "./rng";
 import type { Affix, GearItem, SaveData } from "./save/schema";
 import type { ItemDef } from "./sim/loot";
@@ -12,9 +13,9 @@ import type { MeleeDef, PlayerTuning, Rounds } from "./sim/world";
 export interface Cost { credits: number; items: Record<string, number> }
 export type FacilityId = "fac_bench" | "fac_bed" | "fac_pc" | "fac_locker" | "fac_stove" | "fac_lab" | "fac_fridge" | "fac_shower";
 /** 料理の効き目。次の出撃だけ続く */
-export interface Boost { hp?: number; stamina?: number; /** 攻撃力の上乗せの割合 */ power?: number }
-/** 作れる料理。makes は持ち歩く品、boost は出撃前に食べるもの */
-export interface Recipe { id: string; icon: string; needs: Record<string, number>; makes?: { item: string; n: number }; boost?: Boost }
+export interface Boost { hp?: number; stamina?: number; /** 攻撃力の上乗せの割合 */ power?: number; /** 水の中で遅くならない */ wade?: boolean }
+/** 作れる料理。makes は倉庫に入る品、boost は出撃前に食べるもの。area があれば、そのエリアへ行くと、コンロの段階によらず作れる */
+export interface Recipe { id: string; area?: string; icon: string; needs: Record<string, number>; makes?: { item: string; n: number }; boost?: Boost }
 /** 解析の結果の1つ。w は出やすさ */
 export interface Finding { item: string; n: number; w: number }
 /** 出撃中の体の調子 */
@@ -36,6 +37,8 @@ export interface Economy {
   bags: { price: number; add: number }[];
   /** 簡易倉庫に入る数 */
   camp: { slots: number };
+  /** これから作れるようになる装備の材料。作れるようにしたら、ここから外す */
+  later: Record<string, number>;
   /** 備蓄に回せる品 */
   stock: Record<string, "food" | "water">;
   /** effect は段階ごとの効き目、next は次の段階への費用 */
@@ -108,20 +111,28 @@ export class Hub {
   hot(): string[] {
     if (this.save.arrears.power) return [];
     const rng = new Rng(this.save.day * 7919 + 17);
-    const pool = Object.keys(this.items).filter((id) => this.items[id]?.kind === "junk");
+    const pool = Object.keys(this.items).filter((id) => this.items[id]?.kind === "junk" && reached(this.save, this.items[id]?.area));
     return Array.from({ length: this.effect("fac_pc") }, () => pool.splice(rng.int(0, pool.length - 1), 1)[0] ?? "");
   }
 
   price(id: string): number {
     // 消耗品に売値の特性を付けると、買ってすぐ売るだけで増えてしまう
-    const bonus = this.isMaterial(id) ? affixValue(this.affixes(), "afx_value") : 0;
+    const bonus = this.isMaterial(id) || this.items[id]?.kind === "bio" ? affixValue(this.affixes(), "afx_value") : 0;
     return Math.round((this.items[id]?.value ?? 0) * (this.hot().includes(id) ? this.eco.hotRate : 1) * (1 + bonus));
+  }
+
+  /** 奥のエリアの品は、まだ先の強化に使う分まで数える。めったに行けず、売ると集め直しが大変なため */
+  private ahead(id: string): number {
+    const { eco, guns, save } = this;
+    if (!this.items[id]?.area) return 0;
+    const steps = Object.values(save.gear).filter((g) => guns[g.def]).map((g) => (eco.weapon.next[1] ?? []).slice((guns[g.def]?.stage ?? 1) === 2 ? g.level : 0));
+    return Math.max(0, ...steps.map((list) => list.reduce((n, c) => n + (c.items[id] ?? 0), 0))) + (eco.later[id] ?? 0);
   }
 
   /** 次の設備と武器の強化と、受けている依頼に使う数 */
   needed(id: string): number {
     const costs = [...this.worn().map((a) => this.enhanceCost(a)), ...FACILITIES.map((f) => this.facilityCost(f)), this.weaponCost(), this.armorCost(), ...this.plans().map((g) => this.guns[g]?.build ?? null)];
-    return costs.reduce((n, c) => n + (c?.items[id] ?? 0), this.quests.needed(id));
+    return Math.max(this.ahead(id), costs.reduce((n, c) => n + (c?.items[id] ?? 0), 0)) + this.quests.needed(id);
   }
 
   /** 拠点で毎日使う食料と水。まとめて売る対象から外し、1個ずつだけ売れる */
@@ -129,7 +140,7 @@ export class Hub {
     return id in this.eco.stock;
   }
 
-  /** 廃品と旧時代品のうち、強化に使わない分 */
+  /** 廃品と旧時代品のうち、強化に使わない分。採れた物は料理に使うので入れない */
   spare(): [id: string, n: number][] {
     return Object.keys(this.save.storage.stacks)
       .filter((id) => this.isMaterial(id) && !this.isSupply(id))
@@ -611,7 +622,8 @@ export class Hub {
   /** 今の段階で作れる料理と、次の段階で増える料理 */
   recipes(): { known: Recipe[]; next: Recipe | null } {
     const n = this.effect("fac_stove");
-    return { known: this.eco.recipes.slice(0, n), next: this.eco.recipes[n] ?? null };
+    const base = this.eco.recipes.filter((r) => !r.area);
+    return { known: [...base.slice(0, n), ...this.eco.recipes.filter((r) => r.area && reached(this.save, r.area))], next: base[n] ?? null };
   }
 
   /** 料理に使える数。倉庫の分に、備蓄を足す */
@@ -717,6 +729,7 @@ export class Hub {
       basePower: (base.basePower ?? base.power) * strong,
       hpMax: Math.round(hp * (state?.hungry ? 1 - penalty.hungryHp : 1)),
       staminaMax: Math.round((base.staminaMax + wash + (meal.stamina ?? 0)) * (state?.thirsty ? 1 - penalty.thirstyStamina : 1)),
+      wade: meal.wade ?? false,
       bagSize: this.bagSize(base.bagSize),
       bagLevel: this.save.equipment.bag,
       ammoMax: Object.fromEntries(Object.keys(this.eco.ammo).map((cal) => [cal, this.ammoMax(cal)])),

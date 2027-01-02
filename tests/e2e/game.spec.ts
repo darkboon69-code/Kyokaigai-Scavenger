@@ -1144,3 +1144,35 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
     expect((await state(page)).ammo).toBe((await state(page)).magazine);
   });
 }
+
+test("エリア2：書き置きを読む。読んだ紙は、開き直しても出てこない", async ({ page }) => {
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.visitedRooms = ["r1_start", "r2_inlet"]; d.run = run("r2_office", 31 * 32 + 16, 384, { rooms: { r2_office: { drops: [], dead: [] } } }); });
+  await start(page);
+  await page.keyboard.press("KeyE");
+  await expect(page.locator("#memo")).toContainText("澄んだ");
+  await page.locator("#btn-memo-close").click();
+  await expect(page.locator("#memo")).toHaveCount(0);
+  await expect.poll(async () => (await state(page)).spot).toBe(null); // 2度は出ない
+  await page.reload();
+  await start(page);
+  expect((await state(page)).spot).toBe(null);
+});
+
+test("エリア2：採れた物を料理に使い、作る予定の部品は「まとめて売る」で残る", async ({ page }) => {
+  await seed(page, (d) => { d.world.visitedRooms = ["r1_start", "r2_inlet"]; d.world.flags["note:water_1"] = true; d.storage.stacks = { bio_birdmeat: 1, itm_tablet: 1, itm_pump: 2 }; });
+  await page.locator("#btn-start").click();
+  await page.locator("#btn-shop").click();
+  await page.locator("#btn-sell-spare").click();
+  expect((await state(page)).stored).toMatchObject({ itm_pump: 1, bio_birdmeat: 1 });
+  await page.locator("#btn-back").click();
+  await page.locator("#hub-fac_pc").click();
+  await page.locator("#btn-notes").click();
+  await expect(page.locator("#memo")).toContainText("検針");
+  await page.locator("#btn-memo-close").click();
+  await page.locator("#btn-back").click();
+  await page.locator("#hub-fac_stove").click();
+  await page.locator("#btn-cook-meal_skewer").click();
+  await page.locator("#btn-back").click();
+  await depart(page);
+  expect(await state(page)).toMatchObject({ mode: "play", ate: "meal_skewer", hpMax: 120 });
+});

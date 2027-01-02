@@ -63,6 +63,8 @@ for (const [f, r] of roomFiles) {
   if (r.safe) standing(r.safe.at, "セーフゾーン");
   if (r.crate) { standing(r.crate.at, "箱"); const got = r.crate.blueprint ?? r.crate.skill; need((r.crate.blueprint ?? `key_${got}`) in items && `skill.${got}` in texts, `${f}: 箱の ${got} の品か文言がありません`); }
   if (r.valve) standing(r.valve.at, "水門");
+  if (r.note) { standing(r.note.at, "書き置き"); need(`note.${r.note.id}` in texts && `note.${r.note.id}.body` in texts, `${f}: 書き置き ${r.note.id} の文言がありません`); }
+  for (const s of r.loot ?? []) need(s.table !== "bio_glow" || r.life?.some((l) => s.at[0] >= l.at[0] - 1 && s.at[0] <= l.at[1] + 1), `${f}: 飲める水 ${s.at} は、ミズアカリのいる所に置いてください`);
   for (const v of r.water ?? []) for (const y of [v.low, v.high ?? v.low]) for (let c = v.at[0]; c <= v.at[1]; c++) need(r.solid.slice(Math.ceil(y)).some((l) => l[c] === "#"), `${f}: 水 ${v.at} の下に底がありません`);
   if (r.gas) need(r.gas[0] > 0 && r.gas[0] < r.gas[1], `${f}: 毒の範囲が正しくありません`);
   if (r.barrier?.needs) need(everyRoom.some((o) => o.crate?.skill === r.barrier.needs), `${f}: 鍵 ${r.barrier.needs} がどの箱にもありません`);
@@ -150,9 +152,12 @@ need(eco.recipes.length >= eco.facilities.fac_stove.effect.at(-1), "economy.json
 for (const r of eco.recipes) {
   need(`recipe.${r.id}` in texts && items[r.icon], `economy.json: 料理 ${r.id} の文言か絵がありません`);
   need(Object.keys(r.needs).every((id) => items[id] && (id in eco.stock || eco.shop.some((s) => s.item === id) || Object.values(loot.tables).some((t) => id in t))), `economy.json: 料理 ${r.id} の材料が手に入りません`);
-  need(r.makes ? items[r.makes.item]?.use && !r.boost : r.boost, `economy.json: 料理 ${r.id} の効き目がありません`);
+  need(r.makes ? (items[r.makes.item]?.use || r.makes.item in eco.stock) && !r.boost : r.boost, `economy.json: 料理 ${r.id} の効き目がありません`);
 }
 const quests = json("src/data/quests.json");
+// 奥のエリアの品がいる依頼と料理には、area を付ける。付け忘れると、行けないうちに並ぶ
+for (const [who, d, uses] of [...Object.entries(quests.list).map(([id, q]) => [id, q, Object.keys(q.items ?? {})]), ...eco.recipes.map((r) => [r.id, r, Object.keys(r.needs)])]) for (const id of uses) need(!items[id]?.area || d.area === items[id].area, `${who}: ${id} は ${items[id]?.area} の品です。area を付けてください`);
+for (const r of regions) for (const room of r.rooms) for (const l of room.loot ?? []) for (const id of Object.keys(loot.tables[l.table] ?? {})) need(!items[id]?.area || items[id].area <= r.id, `${room.id}: 奥のエリアの品 ${id} が出ます`);
 for (const [id, q] of Object.entries(quests.list)) {
   need(`quest.${id}` in texts && `quest.${id}.note` in texts && `quest.from.${q.from}` in texts, `quests.json: 文言 quest.${id} がありません`);
   need([q.items, q.foe, q.room].filter(Boolean).length === 1 && (q.once || q.days > 0) && q.reward.credits > 0, `quests.json: ${id} の目標か期限が正しくありません`);

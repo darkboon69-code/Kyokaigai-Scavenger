@@ -56,6 +56,8 @@ export class Stage {
   private camp: (Sprite | null)[] = [];
   private crate: Sprite | null = null;
   private barrier: Sprite | null = null;
+  /** 書き置き。読むまで、紙の縁が光る */
+  private note: { paper: Graphics; glow: Graphics } | null = null;
   /** 切り出した絵。部屋を替えても使い回す */
   private readonly crops = new Map<string, Texture>();
   private ground = 0;
@@ -110,7 +112,17 @@ export class Stage {
     const box = crate && this.put("crate.0", (crate.at[0] + 0.5) * TILE, crate.at[1] * TILE + 2);
     if (box) this.crate = box;
 
-    const { barrier } = map.room;
+    const { barrier, note } = map.room;
+    this.note = null;
+    if (note) {
+      const [x, y] = [(note.at[0] + 0.5) * TILE, note.at[1] * TILE - 62], glow = this.front.addChild(new Graphics()), paper = this.front.addChild(new Graphics());
+      for (const r of [30, 22, 15]) glow.circle(0, 0, r).fill({ color: 0xf2e3a8, alpha: 0.1 });
+      paper.poly([-10, -13, 9, -14, 11, 9, 6, 14, -11, 13]).fill(0xcfc7ad).poly([11, 9, 5, 8, 6, 14]).fill(0xa39a80);
+      for (let i = 0; i < 5; i++) paper.moveTo(-7, -7 + i * 4).lineTo(i === 4 ? 1 : 6, -8 + i * 4).stroke({ width: 1, color: 0x4d4a41, alpha: 0.75 });
+      paper.circle(0, -11, 1.8).fill(0x8d3b2c);
+      for (const part of [glow, paper]) { part.position.set(x, y); part.rotation = -0.07; }
+      this.note = { paper, glow };
+    }
     if (barrier) {
       const f = TILE_FRAMES["gate.0"], gate = this.textures.get("gate.0");
       if (f && gate) { // 昇降機の格子戸の片側を、通路をふさぐ戸として使う
@@ -215,7 +227,12 @@ export class Stage {
   }
 
   /** 昇降機の扉、設営の有無、開けた箱を、今の状態に合わせる */
-  show(gate: boolean, camp: boolean, emptied: boolean, open: boolean): void {
+  show(gate: boolean, camp: boolean, emptied: boolean, open: boolean, unread: boolean, time: number): void {
+    if (this.note) {
+      this.note.glow.visible = unread;
+      this.note.glow.alpha = 0.7 + 0.3 * Math.sin(time * 2.4);
+      this.note.paper.tint = unread ? 0xffffff : 0xa8a49a;
+    }
     if (this.barrier) this.barrier.visible = !open;
     this.swap(this.gate, `gate.${gate ? 1 : 0}`);
     this.camp.forEach((s, i) => { if (s) s.visible = camp === i > 0; });

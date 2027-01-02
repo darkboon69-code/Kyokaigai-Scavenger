@@ -1,4 +1,5 @@
 import { Rng } from "./rng";
+import { reached } from "./region";
 import type { SaveData } from "./save/schema";
 
 export type Client = "op" | "col";
@@ -7,6 +8,8 @@ export interface QuestDef {
   from: Client;
   /** 受けられるようになる信用（これまでに達成した数） */
   trust: number;
+  /** そのエリアへ行くまで並ばない */
+  area?: string;
   /** 1度きりの依頼。期限がなく、達成するまで並び続ける */
   once?: boolean;
   /** 受けた日から数えた期限 */
@@ -42,7 +45,7 @@ export class QuestLog {
   /** 今日受けられる依頼。日付で決まり、開き直しても変わらない。受けた物や済ませた物の穴は、その日は埋めない */
   offers(): string[] {
     const { day, quests, world } = this.save, { list, daily } = this.data;
-    const open = Object.keys(list).filter((id) => (list[id]?.trust ?? 0) <= this.trust);
+    const open = Object.keys(list).filter((id) => (list[id]?.trust ?? 0) <= this.trust && reached(this.save, list[id]?.area));
     const rng = new Rng(day * 6151 + 29), left = { ...daily };
     const pool = Object.keys(list).filter((id) => !list[id]?.once), today: string[] = [];
     while (pool.length) { // 信用が上がっても並びが入れ替わらないよう、全部を並べてから選ぶ

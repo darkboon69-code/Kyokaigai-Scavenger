@@ -267,3 +267,9 @@
 .outside { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; filter: brightness(.62); }
 .outside + .title { position: relative; }
 @media (max-width: 700px) { .hub-panel .head .from { min-width: 0; gap: 0; } .hub-panel .head .from button { padding-inline: 8px; font-size: 13px; min-width: 0; white-space: nowrap; } .hub-panel .head > button { flex: none; white-space: nowrap; } }
+
+/* 拾った書き置き */
+.memo { max-width: 620px; }
+.memo .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.memo .head .row { margin: 0; flex: none; flex-wrap: nowrap; }
+.memo .hand { margin: 0 0 6px; font: 400 18px/1.75 var(--hand); background: url("./tex/pencil-rule.webp") 0 100% / 100% 3px no-repeat; }

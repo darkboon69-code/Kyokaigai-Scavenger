@@ -234,7 +234,7 @@ export class GameView {
     const py = lerp(p.prevY, p.y, alpha);
     this.fx.begin();
     this.fx.drawItems(world);
-    this.stage.show(world.spot === "gate", camp, world.crateDone, world.map.barrierOpen);
+    this.stage.show(world.spot === "gate", camp, world.crateDone, world.map.barrierOpen, !world.notes.has(world.map.room.note?.id ?? ""), world.time);
     this.follow(world, px, py, dt);
     this.foes.render(world, alpha);
     this.life.render(world);

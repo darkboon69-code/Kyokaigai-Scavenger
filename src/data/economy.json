@@ -12,7 +12,8 @@
   "pouches": [{ "price": 250, "add": { "hg": 25, "sg": 8 } }, { "price": 700, "add": { "hg": 50, "sg": 15 } }, { "price": 1500, "add": { "hg": 100, "sg": 30 } }],
   "bags": [{ "price": 300, "add": 4 }, { "price": 700, "add": 8 }, { "price": 1400, "add": 12 }, { "price": 2600, "add": 16 }, { "price": 4500, "add": 20 }],
   "camp": { "slots": 8 },
-  "stock": { "use_canfood": "food", "use_water": "water" },
+  "later": { "itm_pump": 1, "itm_hose": 2, "itm_rotor": 1, "itm_filter": 1, "bio_hide": 2 },
+  "stock": { "use_canfood": "food", "use_water": "water", "bio_water": "water" },
   "facilities": {
     "fac_bench": { "effect": [2, 3, 4, 5], "next": [
       { "credits": 250, "items": { "itm_screws": 2, "itm_wrench": 1 } },
@@ -52,7 +53,10 @@
     { "id": "meal_soup", "icon": "use_soup", "needs": { "use_canfood": 1, "use_water": 1 }, "makes": { "item": "use_soup", "n": 2 } },
     { "id": "meal_set", "icon": "use_coffee", "needs": { "use_canfood": 1, "use_coffee": 1 }, "boost": { "hp": 10, "stamina": 25 } },
     { "id": "meal_stew", "icon": "use_soup", "needs": { "use_canfood": 2, "use_water": 1 }, "boost": { "hp": 20, "power": 0.08 } },
-    { "id": "meal_full", "icon": "use_ration", "needs": { "use_canfood": 2, "use_water": 1, "use_coffee": 1 }, "boost": { "hp": 25, "stamina": 25, "power": 0.1 } }],
+    { "id": "meal_full", "icon": "use_ration", "needs": { "use_canfood": 2, "use_water": 1, "use_coffee": 1 }, "boost": { "hp": 25, "stamina": 25, "power": 0.1 } },
+    { "id": "meal_water", "area": "r2", "icon": "bio_water", "needs": { "itm_tablet": 1 }, "makes": { "item": "bio_water", "n": 2 } },
+    { "id": "meal_skewer", "area": "r2", "icon": "bio_birdmeat", "needs": { "bio_birdmeat": 1 }, "boost": { "hp": 20 } },
+    { "id": "meal_fish", "area": "r2", "icon": "bio_fish", "needs": { "bio_fish": 1, "bio_shoot": 1, "bio_water": 1 }, "boost": { "stamina": 30, "wade": true } }],
   "accessories": {
     "slots": [800, 2400],
     "next": [
@@ -105,9 +109,9 @@
     { "credits": 900, "items": { "itm_board": 2, "itm_chain": 1 } }], [
     { "credits": 400, "items": { "itm_screws": 2, "itm_wrench": 1 } },
     { "credits": 650, "items": { "itm_copper": 2, "itm_cord": 1 } },
-    { "credits": 1000, "items": { "itm_board": 1, "itm_battery": 3 } },
-    { "credits": 1500, "items": { "itm_board": 2, "itm_copper": 2 } },
-    { "credits": 2200, "items": { "itm_board": 3, "itm_lcd": 2 } }]] },
+    { "credits": 1000, "items": { "itm_gauge": 1, "itm_bvalve": 1 } },
+    { "credits": 1500, "items": { "itm_gauge": 1, "itm_meter": 2, "itm_board": 1 } },
+    { "credits": 2200, "items": { "itm_gauge": 2, "itm_bvalve": 2, "itm_lcd": 2 } }]] },
   "craft": {
     "slots": 5,
     "odds": [

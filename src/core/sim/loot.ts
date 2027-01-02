@@ -2,7 +2,9 @@ import type { Rng } from "../rng";
 import type { Box, TileMap } from "./tilemap";
 
 export interface ItemDef {
-  kind: "junk" | "relic" | "consumable" | "key" | "ammo" | "unknown" | "accessory";
+  kind: "junk" | "relic" | "consumable" | "key" | "ammo" | "unknown" | "accessory" | "bio";
+  /** この品が出るエリア。なければエリア1。行くまでは、無線の「高く売れる品」に出さない */
+  area?: string;
   rarity: number;
   /** 基本売値（C） */
   value: number;

@@ -27,6 +27,16 @@
     "col_toy": { "from": "col", "trust": 2, "days": 6, "items": { "rel_toycar": 1, "rel_plush": 1 }, "reward": { "credits": 430 } },
     "col_watch": { "from": "col", "trust": 2, "days": 6, "items": { "rel_watch": 1 }, "reward": { "credits": 340 } },
     "col_game": { "from": "col", "trust": 3, "once": true, "items": { "rel_handheld": 1 }, "reward": { "credits": 450, "items": { "acc_ring": 1 } } },
-    "col_camera": { "from": "col", "trust": 5, "once": true, "items": { "rel_camera": 1, "rel_postcard": 2 }, "reward": { "credits": 750, "items": { "acc_charm": 1 } } }
+    "col_camera": { "from": "col", "trust": 5, "once": true, "items": { "rel_camera": 1, "rel_postcard": 2 }, "reward": { "credits": 750, "items": { "acc_charm": 1 } } },
+
+    "qst_canal": { "from": "op", "area": "r2", "trust": 4, "once": true, "room": "r2_pump", "reward": { "credits": 300, "items": { "use_campkit": 1 } } },
+    "qst_reader": { "from": "op", "area": "r2", "trust": 5, "once": true, "room": "r2_office", "reward": { "credits": 350, "items": { "use_medkit": 1 } } },
+    "qst_tower": { "from": "op", "area": "r2", "trust": 7, "once": true, "room": "r2_tower", "reward": { "credits": 600, "items": { "art_unknown_1": 1 } } },
+    "qst_gauge": { "from": "op", "area": "r2", "trust": 4, "days": 5, "items": { "itm_gauge": 1, "itm_hose": 2 }, "reward": { "credits": 340 } },
+    "qst_rotor": { "from": "op", "area": "r2", "trust": 4, "days": 5, "items": { "itm_rotor": 2, "itm_bvalve": 1 }, "reward": { "credits": 360 } },
+    "qst_clean": { "from": "op", "area": "r2", "trust": 4, "days": 5, "items": { "bio_water": 3 }, "reward": { "credits": 200 } },
+    "qst_broth": { "from": "op", "area": "r2", "trust": 4, "days": 5, "items": { "bio_fish": 1, "bio_shoot": 2 }, "reward": { "credits": 270 } },
+    "qst_mud": { "from": "op", "area": "r2", "trust": 4, "days": 4, "foe": "EN-R2-01", "n": 3, "reward": { "credits": 420 } },
+    "col_lamp": { "from": "col", "area": "r2", "trust": 4, "days": 6, "items": { "bio_lamp": 1, "rel_bottle": 1 }, "reward": { "credits": 400 } }
   }
 }

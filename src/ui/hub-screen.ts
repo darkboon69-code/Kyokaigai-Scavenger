@@ -7,7 +7,9 @@ import { cutRate, FACILITIES } from "../core/hub";
 import type { Atlas } from "../core/region";
 import type { PlayerTuning } from "../core/sim/world";
 import { loadBitmap, loadFonts } from "../platform/assets";
-import { accText, itemName } from "./bag-screen";
+import { accText, itemHint, itemName } from "./bag-screen";
+import { readNotes } from "../core/region";
+import { noteScreen } from "./note-screen";
 import { button, byId, el } from "./dom";
 import { accLines, armorLine, ammoAll, ammoLines, ammoName, costLine, craftLines, FRAMES, gunLines, gunNote, gunPower, loadSheet, picture, sheet } from "./hub-parts";
 import { ITEMS, itemIcon } from "./icons";
@@ -313,6 +315,7 @@ export class HubScreen {
           el("b", {}, itemName(id)),
           el("div", {}, t("shop.price", { value: hub.price(id), n: hub.count(id) })),
           hub.hot().includes(id) && el("div", { class: "msg0" }, t("shop.hot")),
+          itemHint(id) && el("div", { class: "dim hint" }, itemHint(id)),
           hub.isSupply(id) && el("div", { class: "dim", id: "sell-supply" }, t("shop.supply")),
           accText(id) && el("div", { class: "msg0" }, accText(id)),
           hub.isUnknown(id) && el("div", { class: "dim" }, t("shop.unknown")),
@@ -439,7 +442,7 @@ export class HubScreen {
     }
     const heal = id ? ITEMS[id]?.use?.amount : 0;
     return this.frame(t("store.title"), el("div", { class: "cols" }, this.grid(this.stored()), el("div", { class: "side" },
-      id ? el("div", {}, el("b", {}, itemName(id)), el("span", { class: "dim" }, `　${accText(id) ? accText(id) : heal ? t("bag.heal", { n: heal }) : t("bag.value", { value: hub.price(id) })}`)) : el("p", { class: "dim" }, t("store.hint")),
+      id ? el("div", {}, el("b", {}, itemName(id)), el("span", { class: "dim" }, `　${accText(id) ? accText(id) : heal ? t("bag.heal", { n: heal }) : t("bag.value", { value: hub.price(id) })}`), itemHint(id) && el("div", { class: "dim hint" }, itemHint(id))) : el("p", { class: "dim" }, t("store.hint")),
       actions,
       el("div", { class: "found0" }, t("store.packed", { n: pack.length, max })),
       pack.length ? packed : el("p", { class: "dim" }, t("store.noPack")))));
@@ -509,6 +512,9 @@ export class HubScreen {
     if (id === "fac_pc") {
       const hot = hub.hot();
       parts.push(el("div", { class: "line", id: "pc-map" }, el("div", { class: "grow" }, el("b", {}, t("map.wide")), el("div", { class: "dim" }, t("map.wideNote"))), button(t("map.look"), () => this.open("wide"), "btn-wide")));
+      const notes = readNotes(hub.save);
+      if (notes.length) parts.push(el("div", { class: "line", id: "pc-notes" }, el("div", { class: "grow" }, el("b", {}, `${t("note.btn")}　${t("note.count", { n: notes.length })}`), el("div", { class: "dim" }, t("note.sub"))),
+        button(t("hud.note"), () => noteScreen(notes, 0, () => this.draw()), "btn-notes")));
       parts.push(el("div", { class: "sub" }, el("b", {}, t(hot.length ? "fac.hot" : "fac.noPower")),
         el("div", { class: "costs", id: "hot-list" }, ...hot.map((k) => el("span", {}, itemIcon(k), `${itemName(k)} ${hub.price(k)}C`)))));
     }
@@ -545,7 +551,7 @@ export class HubScreen {
   }
 
   private boostText(b: Boost): string {
-    return [b.hp && t("boost.hp", { n: b.hp }), b.stamina && t("boost.stamina", { n: b.stamina }), b.power && t("boost.power", { n: Math.round(b.power * 100) })].filter(Boolean).join("・");
+    return [b.hp && t("boost.hp", { n: b.hp }), b.stamina && t("boost.stamina", { n: b.stamina }), b.power && t("boost.power", { n: Math.round(b.power * 100) }), b.wade && t("boost.wade")].filter(Boolean).join("・");
   }
 
   private stove(): HTMLElement[] {
@@ -559,7 +565,8 @@ export class HubScreen {
         this.commit();
       }, `btn-cook-${r.id}`, "main");
       go.disabled = !hub.canCook(r);
-      const what = r.makes ? t("recipe.portable", { heal: ITEMS[r.makes.item]?.use?.amount ?? 0, n: r.makes.n }) : this.boostText(r.boost ?? {});
+      const heal = ITEMS[r.makes?.item ?? ""]?.use?.amount;
+      const what = r.makes ? (heal ? t("recipe.portable", { heal, n: r.makes.n }) : t("recipe.water", { name: itemName(r.makes.item), n: r.makes.n })) : this.boostText(r.boost ?? {});
       return el("div", { class: "line" }, itemIcon(r.icon), el("div", { class: "grow" }, el("b", {}, name(r)), el("span", { class: "dim" }, `　${what}`),
         el("div", { class: "costs small" }, ...Object.entries(r.needs).map(([id, n]) => el("span", { class: hub.larder(id) < n ? "short" : "" }, itemIcon(id), `${itemName(id)} ${hub.larder(id)}/${n}`)))), go);
     };

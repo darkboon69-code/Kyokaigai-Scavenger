@@ -9,6 +9,8 @@ import type { Box, TileMap } from "./tilemap";
 import { TILE } from "./tilemap";
 
 export interface PlayerTuning {
+  /** 水の中でも走る速さが落ちない */
+  wade?: boolean;
   width: number; standH: number; crouchH: number;
   runSpeed: number; accelGround: number; accelAir: number;
   jumpHeight: number; airJumpHeight: number; jumpApexSec: number; jumpCut: number; maxFall: number;
@@ -92,7 +94,7 @@ export interface InputFrame {
 }
 
 /** 前回の続き。無いものは初期値から始める */
-export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; /** 弾の種類ごとの総数。装填済みの分も含む */ rounds?: Rounds; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[]; blueprints?: string[];
+export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; /** 弾の種類ごとの総数。装填済みの分も含む */ rounds?: Rounds; bag?: string[]; drops?: { item: string; x: number; y: number }[] | null; skills?: string[]; blueprints?: string[]; /** もう読んだ書き置き */ notes?: string[];
   /** この部屋でもう倒した敵の番号 */
   dead?: number[];
   /** 倒したことのあるボス */
@@ -104,7 +106,7 @@ export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; 
 }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit" | "gun" | "valve" | "gas"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit" | "gun" | "valve" | "gas" | "note"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
 
 /** 音を鳴らすための出来事。1計算ごとに作り直す。v は強さ */
 export interface Cue { id: string; x: number; y: number; v: number }
@@ -218,7 +220,7 @@ export class World {
   /** 手の届く所にある品 */
   near: Drop | null = null;
   /** 目の前にある物。品が手元にあるときは、先に品を拾う */
-  spot: "gate" | "camp" | "crate" | "barrier" | "locked" | "valve" | null = null;
+  spot: "gate" | "camp" | "crate" | "barrier" | "locked" | "valve" | "note" | null = null;
   /** 毒の中で、あと何秒息が続くか */
   breath = BREATH_SEC;
   private choke = 0;
@@ -230,6 +232,7 @@ export class World {
   /** 覚えた探索スキル */
   readonly skills: Set<string>;
   readonly blueprints: Set<string>;
+  readonly notes: Set<string>;
   events: WorldEvent[] = [];
   cues: Cue[] = [];
   /** 今の一振りで当てた敵 */
@@ -263,6 +266,7 @@ export class World {
     let start = spawn;
     this.skills = new Set(at?.skills);
     this.blueprints = new Set(at?.blueprints);
+    this.notes = new Set(at?.notes);
     this.dead = [...at?.dead ?? []];
     this.beaten = new Set(at?.bosses);
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y) && at.y > 0 && at.y <= map.height
@@ -484,7 +488,7 @@ export class World {
     } else if (this.dodging) {
       p.vx = (p.dodgeDir * k.dodgeDistance) / k.dodgeSec;
     } else {
-      const want = p.crouching || Math.abs(input.x) < 0.2 ? 0 : Math.sign(input.x) * k.runSpeed * (this.wet ? WADE_RUN : 1);
+      const want = p.crouching || Math.abs(input.x) < 0.2 ? 0 : Math.sign(input.x) * k.runSpeed * (this.wet && !k.wade ? WADE_RUN : 1);
       // 回避の直後に滑らないよう、走る速さより上は残さない
       p.vx = Math.max(-k.runSpeed, Math.min(k.runSpeed, p.vx));
       p.vx = approach(p.vx, want, (p.grounded ? k.accelGround : k.accelAir) * dt);
@@ -780,13 +784,14 @@ export class World {
       p.pickHold = 0;
       return;
     }
-    const { gate, safe, crate, barrier, valve } = this.map.room;
+    const { gate, safe, crate, barrier, valve, note } = this.map.room;
     const by = (at: [number, number] | undefined, reach: number): boolean => !!at && p.grounded && !p.sliding && Math.abs((at[0] + 0.5) * TILE - p.x) < reach && Math.abs(at[1] * TILE - p.y) < 1;
     if (by(gate, 60)) this.spot = "gate";
     else if (by(safe?.at, 80)) this.spot = "camp";
     else if (crate && !this.crateDone && by(crate.at, 50)) this.spot = "crate";
     else if (barrier && !this.map.barrierOpen && by(barrier.at, 64)) this.spot = barrier.from === (p.x > (barrier.at[0] + 0.5) * TILE ? "r" : "l") && (!barrier.needs || this.skills.has(barrier.needs)) ? "barrier" : "locked";
     else if (by(valve?.at, 50)) this.spot = "valve";
+    else if (note && !this.notes.has(note.id) && by(note.at, 50)) this.spot = "note";
     let best = Infinity;
     for (const d of this.drops) {
       const dx = Math.abs(d.x - p.x);

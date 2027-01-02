@@ -1,7 +1,13 @@
 {
   "wpn_hg_1": {
     "art": "W-HG-1",
-    "tune": { "power": 12, "pellets": 1, "spread": 0, "stagger": 0, "staggerRange": 0, "cal": "hg", "fireRate": 4, "magazine": 12, "reloadSec": 1.2, "bulletRange": 360, "muzzleReach": 87, "muzzleRise": 6, "reloadStyle": "mag", "report": "shot" }
+    "tune": { "power": 12, "pellets": 1, "spread": 0, "stagger": 0, "staggerRange": 0, "cal": "hg", "fireRate": 4, "magazine": 12, "reloadSec": 1.2, "bulletRange": 360, "muzzleReach": 87, "muzzleRise": 6, "reloadStyle": "mag", "report": "shot" },
+    "evolve": { "to": "wpn_hg_2", "cost": { "credits": 1800, "items": { "itm_board": 3, "itm_wrench": 2, "itm_chain": 2 } } }
+  },
+  "wpn_hg_2": {
+    "art": "W-HG-2",
+    "stage": 2,
+    "tune": { "power": 24, "pellets": 1, "spread": 0, "stagger": 0, "staggerRange": 0, "cal": "hg", "fireRate": 4, "magazine": 12, "reloadSec": 1.2, "bulletRange": 400, "muzzleReach": 87, "muzzleRise": 7, "reloadStyle": "mag", "report": "shot" }
   },
   "wpn_sg_1": {
     "art": "W-SG-1",

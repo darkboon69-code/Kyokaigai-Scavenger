@@ -395,11 +395,15 @@ export class HubScreen {
       costLine(hub, hub.facilityCost(id), t(NONE.has(id) && stage === 0 ? "fac.build" : "fac.upgrade"), "btn-upgrade", () => { hub.upgrade(id); this.commit(); }, null),
     ];
     if (id === "fac_bench" && hub.gun) {
-      const tune = hub.tune(this.base, null);
-      const line = costLine(hub, hub.weaponCost(), t("fac.weaponUp"), "btn-weapon", () => { hub.upgradeWeapon(); this.commit(); }, hub.weaponCapped ? t("fac.capped") : null);
+      const tune = hub.tune(this.base, null), grown = hub.nextGun, { growth } = hub;
+      const power = gunPower(tune.power, tune.pellets), nextName = growth ? t(`gun.${growth.to}` as TextKey) : "";
+      const line = costLine(hub, hub.weaponCost(), t(grown ? "gun.evolveTo" : "fac.weaponUp", grown ? { name: t(`gun.${grown}` as TextKey) } : {}), "btn-weapon", () => { hub.upgradeWeapon(); this.commit(); }, hub.weaponCapped ? t("fac.capped") : null);
       const forge = button(t(hub.gun.pending ? "forge.choose" : "forge.go"), () => this.open("forge"), "btn-forge", hub.gun.pending ? "main" : "");
+      const growing = grown ? el("div", { class: "line", id: "evolve" }, picture(hub.guns[hub.gun.def]?.art ?? "", "arms"), el("span", { class: "dim" }, "→"), picture(hub.guns[grown]?.art ?? "", "arms"),
+        el("div", { class: "grow" }, el("b", {}, nextName), el("div", { class: "dim" }, t("gun.evolveNote", { now: power, next: gunPower(hub.grownPower(this.base), hub.guns[grown]?.tune.pellets) }))))
+        : growth && el("div", { class: "dim", id: "evolve-hint" }, t("gun.evolveHint", { n: growth.level, name: nextName }));
       parts.push(el("div", { class: "sub" },
-        el("b", {}, t("fac.weapon", { name: this.gunName(), n: hub.weaponLevel, power: gunPower(tune.power, tune.pellets) }), "　", this.badge(hub.gun.rarity)),
+        el("b", {}, t("fac.weapon", { name: this.gunName(), n: hub.weaponLevel, power }), "　", this.badge(hub.gun.rarity)), growing,
         el("div", { class: "buy" }, line, forge)));
       const plans = hub.plans().map((gun) => el("div", { class: "line gun-plan" }, picture(hub.guns[gun]?.art ?? "", "arms"), el("div", { class: "grow" },
         el("b", {}, t(`gun.${gun}` as TextKey)), el("div", { class: "dim" }, gunNote(hub, gun)),

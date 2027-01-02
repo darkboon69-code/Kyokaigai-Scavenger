@@ -159,6 +159,7 @@
   },
   "weapons": {
     "W-HG-1": { "scale": 0.051, "grip": [235, 400], "muzzle": [1250, 248], "hold": "grip", "aim": [35.6, 1.4], "support": [20, 0.5], "sway": 1, "mag": [21, 2], "kick": 2.5, "flash": "muzzle" },
+    "W-HG-2": { "scale": 0.054, "grip": [235, 400], "muzzle": [1180, 244], "hold": "grip", "aim": [35.6, 1.4], "support": [20, 0.5], "sway": 1, "mag": [21, 2], "kick": 3.4, "flash": "muzzle" },
     "W-SG-1": { "scale": 0.065, "grip": [160, 425], "muzzle": [1238, 288], "aim": [18, 2], "low": [5, 21], "lowAngle": -26, "support": [31, -2.4], "sway": 0.6, "kick": 6, "flash": "blast" }
   }
 }

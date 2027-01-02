@@ -650,6 +650,35 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 }
 
 for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`+5の拳銃を作業台で改修拳銃に作り替え、持って出撃できる（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const edit = (d: SaveData): void => {
+      d.credits = 2000; d.facilities.fac_bench = 3; d.storage.stacks = { itm_board: 3, itm_wrench: 2, itm_chain: 2 };
+      if (d.gear.g1) Object.assign(d.gear.g1, { level: 5, rarity: 1, affixes: [{ id: "afx_mag", value: 2 }] });
+    };
+    await seed(page, edit);
+    await page.locator("#btn-start").click();
+    await expect(page.locator("#hub-fac_bench")).toBeVisible();
+    await expect(page.locator("#hub-fac_bench .new")).toHaveCount(1);
+    await page.locator("#hub-fac_bench").click();
+    await expect(page.locator("#evolve")).toContainText("威力 17 → 24");
+    await page.locator("#btn-weapon").scrollIntoViewIfNeeded();
+    await expect(page.locator("#btn-weapon")).toHaveText("改修拳銃に作り替える");
+    await expect(page.locator("#btn-weapon")).toBeInViewport({ ratio: 0.99 });
+    await page.locator("#btn-weapon").click();
+    await expect(page.locator("#evolve")).toHaveCount(0);
+    await expect(page.locator("#screen")).toContainText("改修拳銃 +0（威力 24）");
+    expect((await state(page)).gun).toMatchObject({ def: "wpn_hg_2", level: 0, rarity: 1 });
+    await page.locator("#btn-back").click();
+    await depart(page);
+    await page.keyboard.press("j");
+    await expect.poll(async () => (await state(page)).shots).toBe(1);
+    const now = await state(page);
+    expect([now.gunArt, now.ammo, now.missing]).toEqual(["W-HG-2", 13, []]);
+  });
+}
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
   test(`補強作業服を仕立てると、姿が変わり、受ける傷が減る（${width}×${height}）`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await seed(page, (d) => { d.credits = 2000; d.storage.stacks = { itm_cloth: 6, itm_screws: 3, itm_chain: 1 }; });

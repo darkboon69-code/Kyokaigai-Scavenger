@@ -75,7 +75,7 @@ for (const [f, r] of roomFiles) {
 
 const eco = json("src/data/economy.json");
 const hubFrames = json("assets/hub.json").frames;
-const costs = [...eco.accessories.next, ...Object.values(eco.facilities).flatMap((f) => f.next), ...eco.weapon.next, ...Object.values(json("src/data/guns.json")).flatMap((g) => g.build ?? [])];
+const costs = [...eco.accessories.next, ...Object.values(eco.facilities).flatMap((f) => f.next), ...eco.weapon.next.flat(), ...Object.values(json("src/data/guns.json")).flatMap((g) => [g.build ?? [], g.evolve?.cost ?? []].flat())];
 for (const c of costs) for (const [id, n] of Object.entries(c.items)) {
   need(items[id] && Object.values(loot.tables).some((t) => id in t), `economy.json: 材料 ${id} が手に入りません`);
   need(n > 0 && c.credits > 0, `economy.json: ${id} の費用が正しくありません`);
@@ -91,7 +91,11 @@ for (const [id, m] of Object.entries(json("src/data/melee.json"))) {
   need(`melee.${id}` in texts && `melee.${id}.note` in texts, `melee.json: 文言 melee.${id} がありません`);
   need(m.from < m.to && m.to < 1 && m.reach > 40, `melee.json: ${id} の当たる時間か距離が正しくありません`);
 }
-for (const [id, g] of Object.entries(json("src/data/guns.json"))) {
+const guns = json("src/data/guns.json");
+for (const [id, g] of Object.entries(guns)) {
+  const up = guns[g.evolve?.to], stage = g.stage ?? 1;
+  need(eco.weapon.next[stage - 1]?.length === 5 && eco.weapon.stages[stage - 1] > 0, `guns.json: ${id} の段階 ${stage} の強化費用がありません`);
+  need(!g.evolve || (up && up.stage === stage + 1 && up.tune.cal === g.tune.cal && up.tune.power === (g.tune.power * eco.weapon.stages[stage]) / eco.weapon.stages[stage - 1]), `guns.json: ${id} の作り替えの先が正しくありません`);
   need(json("assets/player.json").weapons[g.art] && hubFrames[g.art] && ids.has(g.art), `guns.json: ${g.art} の絵か注文がありません`);
   need(g.tune.cal in eco.ammo, `guns.json: ${id} の弾の種類がありません`);
   need(`gun.${id}` in texts && `gun.${id}.note` in texts, `guns.json: 文言 gun.${id} がありません`);

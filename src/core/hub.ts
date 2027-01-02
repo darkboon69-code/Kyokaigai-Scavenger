@@ -38,7 +38,8 @@ export interface Economy {
   stock: Record<string, "food" | "water">;
   /** effect は段階ごとの効き目、next は次の段階への費用 */
   facilities: Record<FacilityId, { effect: number[]; next: Cost[] }>;
-  weapon: { powerPerLevel: number; next: Cost[] };
+  /** stages は段階ごとの威力の倍率、next は段階ごとの強化の費用 */
+  weapon: { powerPerLevel: number; stages: number[]; next: Cost[][] };
   armor: Record<string, ArmorDef>;
   craft: CraftData;
   /** 未鑑定品ごとの、中身の抽選表 */
@@ -53,6 +54,10 @@ export interface GunDef {
   art: string;
   blueprint?: string;
   build?: Cost;
+  /** 武器の段階。書かなければ1 */
+  stage?: number;
+  /** いちばん上まで強化すると、作り替えられる銃 */
+  evolve?: { to: string; cost: Cost };
   tune: Pick<PlayerTuning, "cal" | "power" | "fireRate" | "magazine" | "reloadSec" | "bulletRange" | "muzzleReach" | "muzzleRise"> & Partial<PlayerTuning>;
 }
 
@@ -370,7 +375,9 @@ export class Hub {
   /** 設計図があり、まだ組み立てていない銃 */
   plans(): string[] {
     const have = new Set(this.owned().map(([, def]) => def));
-    return Object.entries(this.guns).filter(([id, g]) => g.blueprint && this.save.blueprints.includes(g.blueprint) && !have.has(id)).map(([id]) => id);
+    // 作り替えた後の銃を持っていれば、元の銃はもう組み立てない
+    const grown = (id: string): boolean => have.has(id) || (this.guns[id]?.evolve ? grown(this.guns[id]?.evolve?.to ?? "") : false);
+    return Object.entries(this.guns).filter(([id, g]) => g.blueprint && this.save.blueprints.includes(g.blueprint) && !grown(id)).map(([id]) => id);
   }
 
   /** 設計図から組み立てて、そのまま装備する */
@@ -408,13 +415,29 @@ export class Hub {
     return this.gun?.level ?? 0;
   }
 
+  private get gunSteps(): Cost[] {
+    return this.eco.weapon.next[(this.guns[this.gun?.def ?? ""]?.stage ?? 1) - 1] ?? [];
+  }
+
+  /** 手の銃を作り替えられる先と、それに要る強化の段階。なければ null */
+  get growth(): { to: string; level: number } | null {
+    const next = this.guns[this.gun?.def ?? ""]?.evolve;
+    return next ? { to: next.to, level: this.gunSteps.length } : null;
+  }
+
+  /** いま作り替えられるなら、次の銃のID */
+  get nextGun(): string | null {
+    return this.growth && this.weaponLevel >= this.growth.level ? this.growth.to : null;
+  }
+
+  /** 次の強化か作り替えの費用。終わりなら null */
   weaponCost(): Cost | null {
-    return this.eco.weapon.next[this.weaponLevel] ?? null;
+    return this.gunSteps[this.weaponLevel] ?? (this.nextGun ? this.guns[this.gun?.def ?? ""]?.evolve?.cost ?? null : null);
   }
 
   /** 作業台の段階が、武器を強化できる上限を決める */
   get weaponCapped(): boolean {
-    return this.weaponLevel >= this.effect("fac_bench");
+    return !this.nextGun && this.weaponLevel >= this.effect("fac_bench");
   }
 
   affordable(cost: Cost | null): cost is Cost {
@@ -436,10 +459,11 @@ export class Hub {
 
   upgradeWeapon(): boolean {
     const cost = this.weaponCost();
-    const gear = this.gun;
+    const gear = this.gun, made = this.nextGun;
     if (!gear || this.weaponCapped || !this.affordable(cost)) return false;
     this.spend(cost);
-    gear.level++;
+    if (made) Object.assign(gear, { def: made, level: 0 }); // 等級・特性・決めていない再構築は引き継ぐ
+    else gear.level++;
     return true;
   }
 
@@ -656,10 +680,10 @@ export class Hub {
   tune(raw: PlayerTuning, state: Body | null, key = this.save.equipment.weapon): PlayerTuning {
     const { penalty, weapon } = this.eco;
     const { guns, save } = this, level = save.gear[key]?.level ?? 0, def = guns[save.gear[key]?.def ?? ""];
-    // 強化の伸びは、どの銃でも同じ割合。近接は、いちばん強化した銃に合わせる
+    // 強化の伸びは、どの銃でも同じ割合。近接は、いちばん育てた銃に合わせる
     const lift = (n: number): number => 1 + (n * weapon.powerPerLevel) / raw.power;
-    const best = Math.max(this.weaponLevel, ...this.owned().map(([k]) => save.gear[k]?.level ?? 0));
-    const base = applyAccessories(applyAffixes({ ...raw, defense: raw.defense + this.armorDefense(), suitArt: this.armor.def.art, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * lift(best) }, this.affixes(key)), this.eco.accessories, this.worn());
+    const best = Math.max(lift(this.weaponLevel), ...this.owned().map(([k, id]) => (weapon.stages[(guns[id]?.stage ?? 1) - 1] ?? 1) * lift(save.gear[k]?.level ?? 0)));
+    const base = applyAccessories(applyAffixes({ ...raw, defense: raw.defense + this.armorDefense(), suitArt: this.armor.def.art, ...def?.tune, ...(def ? { gunArt: def.art, gunKey: key } : {}), power: (def?.tune.power ?? raw.power) * lift(level), basePower: raw.power * best }, this.affixes(key)), this.eco.accessories, this.worn());
     const meal = this.eco.recipes.find((r) => r.id === state?.meal)?.boost ?? {}, strong = 1 + (meal.power ?? 0);
     const wash = state?.dark ?? save.arrears.power ? 0 : this.effect("fac_shower");
     const hp = base.hpMax + this.effect("fac_bed") + (meal.hp ?? 0);
@@ -674,6 +698,13 @@ export class Hub {
       ammoMax: Object.fromEntries(Object.keys(this.eco.ammo).map((cal) => [cal, this.ammoMax(cal)])),
       ...(this.melees[this.save.equipment.melee] ? { melee: this.melees[this.save.equipment.melee] } : {}),
     };
+  }
+
+  /** 作り替えた後の、手の銃の威力 */
+  grownPower(raw: PlayerTuning): number {
+    const now = this.guns[this.gun?.def ?? ""], next = this.guns[this.growth?.to ?? ""];
+    const lift = 1 + (this.weaponLevel * this.eco.weapon.powerPerLevel) / raw.power;
+    return this.tune(raw, null).power * ((next?.tune.power ?? 0) / ((now?.tune.power ?? raw.power) * lift));
   }
 
   /** もう1丁を持ったときの性能。なければ null */

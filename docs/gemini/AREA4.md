@@ -19,8 +19,8 @@
 | ☐ | 9 | `TL-R4-WAL` | 奥の壁 | ① `ST-00` ② `TL-R1-WAL` | 1:1 | 全面を描く |
 | ☐ | 10 | `TL-R4-EDG` | 床のふちと足場 | ① `ST-00` ② `TL-R1-EDG` | 16:9 | ピンク一色 |
 | ☐ | 11 | `TL-R4-PRP` | 小物（12種） | ① `ST-00` ② `TL-R1-PRP` | 4:3 | ピンク一色 |
-| ☐ | 12 | `W-AR-2` | 旧軍小銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
-| ☐ | 13 | `W-SR-2` | 電磁狙撃銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
+| ☐ | 12 | `W-AR-2` | 旧軍小銃 | ① `ST-00` ② `W-AR-1` | 16:9 | 緑一色 |
+| ☐ | 13 | `W-SR-2` | 電磁狙撃銃 | ① `ST-00` ② `W-SR-1` | 16:9 | 緑一色 |
 | ☐ | 14 | `W-SP-1` | 電子レンジ銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
 | ☐ | 15 | `PL-A3-PRT` | 防護服の肩当てと膝当て | ① `ST-00` ② `PL-A1-PRT` | 16:9 | 緑一色 |
 | ☐ | 16 | `IC-ITM-08` | エリア4・5の品（16種） | ① `ST-00` ② `IC-ITM-01` | 1:1 | 緑一色 |
@@ -240,41 +240,43 @@ SUBJECT: small telescope on a tripod; radio receiver rack; fallen dish antenna; 
 
 ### 12. W-AR-2　旧軍小銃
 
-添付：`ST-00`、`W-SG-1`　／　比率：16:9
+添付：`ST-00`、`W-AR-1`　／　比率：16:9
 
 ```text
 High-detail 2D pixel art in the style of late PS2-era 2D games. Crisp hard-edged pixels, dense hand-placed detail, rich shading with a limited muted palette (rust brown, concrete gray, faded olive, warm amber lamp light). Dry, melancholic, lived-in post-apocalyptic mood. Soft ambient light from the upper left. Darker-hue outlines, never pure black outlines.
 No text, no letters, no numbers, no logos, no watermark, no grid lines, no borders, no drop shadow, no glow bloom, no motion blur, no muzzle flash.
 Match the art style, pixel density and palette of the first attached image. Take only the style from it, not its subject.
-The second attached image is a finished weapon from the same game. Match its view, size in the frame, line weight and level of detail. Do not copy its shape.
-One weapon only, simple bold silhouette that stays readable when shrunk to 40 pixels wide, thick barrel, strict side view, muzzle pointing right, horizontal, whole weapon visible and centered. No hands, no arms, no person.
-FINE DETAIL: use very small pixels, so that the weapon is about 300 pixels long. Clearly show screws, welds, seams, tape, scratches and worn edges.
-Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject.
+The second attached image is an improvised automatic rifle before the upgrade. Draw the upgraded version of that same gun, rebuilt by the same person with better parts. Keep the same side view, the same pixel size and the same level of detail. Keep the rear grip, the trigger and the part held by the front hand at the same place and the same size in the frame, because the same hands must hold it. The whole gun is about as long as before.
+Change the silhouette clearly, so that the upgrade is visible even at 40 pixels wide.
+One weapon only, simple bold silhouette, strict side view, muzzle pointing right, barrel exactly horizontal, whole weapon visible with a green margin on every side. No hands, no arms, no person, no loose parts, no second view.
+FINE DETAIL: use very small pixels, so that the weapon is about 300 pixels long. Clearly show screws, welds, seams, scratches and worn edges.
+Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject. The gap inside the trigger guard is also pure green.
 No teal or violet anywhere.
 Aspect ratio 16:9.
-SUBJECT: refurbished military assault rifle, rail, foregrip, faded paint.
+SUBJECT: a restored old military automatic rifle grown out of the improvised rifle. Keep the curved magazine and the wooden front handguard at the same place, so that it is clearly the same gun. Replace the mismatched rusty parts with matching dark blued steel, a straight solid wooden stock, a longer clean barrel with a slim muzzle brake and a simple iron sight. Old but well cared for, oiled steel with bare bright edges and only a few spots of rust.
 ```
 
-確かめるところ：銃が1丁だけ、銃口が右。手や腕がない。文字がない。はしが切れていない。
+確かめるところ：銃が1丁だけで、銃口が右。銃身が水平。曲がった弾倉と木の部品が残っている。継ぎはぎではなく、そろった部品の小銃になっている。付けた絵と長さがほぼ同じ。手や文字がない。はしが切れていない。
 
 ### 13. W-SR-2　電磁狙撃銃
 
-添付：`ST-00`、`W-SG-1`　／　比率：16:9
+添付：`ST-00`、`W-SR-1`　／　比率：16:9
 
 ```text
 High-detail 2D pixel art in the style of late PS2-era 2D games. Crisp hard-edged pixels, dense hand-placed detail, rich shading with a limited muted palette (rust brown, concrete gray, faded olive, warm amber lamp light). Dry, melancholic, lived-in post-apocalyptic mood. Soft ambient light from the upper left. Darker-hue outlines, never pure black outlines.
 No text, no letters, no numbers, no logos, no watermark, no grid lines, no borders, no drop shadow, no glow bloom, no motion blur, no muzzle flash.
 Match the art style, pixel density and palette of the first attached image. Take only the style from it, not its subject.
-The second attached image is a finished weapon from the same game. Match its view, size in the frame, line weight and level of detail. Do not copy its shape.
-One weapon only, simple bold silhouette that stays readable when shrunk to 40 pixels wide, thick barrel, strict side view, muzzle pointing right, horizontal, whole weapon visible and centered. No hands, no arms, no person.
-FINE DETAIL: use very small pixels, so that the weapon is about 300 pixels long. Clearly show screws, welds, seams, tape, scratches and worn edges.
-Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject.
+The second attached image is a hunting rifle with a camera lens as a scope before the upgrade. Draw the upgraded version of that same gun, rebuilt by the same person with better parts. Keep the same side view, the same pixel size and the same level of detail. Keep the rear grip, the trigger and the part held by the front hand at the same place and the same size in the frame, because the same hands must hold it. The whole gun is about as long as before.
+Change the silhouette clearly, so that the upgrade is visible even at 40 pixels wide.
+One weapon only, simple bold silhouette, strict side view, muzzle pointing right, barrel exactly horizontal, whole weapon visible with a green margin on every side. No hands, no arms, no person, no loose parts, no second view.
+FINE DETAIL: use very small pixels, so that the weapon is about 300 pixels long. Clearly show screws, welds, seams, scratches and worn edges.
+Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject. The gap inside the trigger guard is also pure green.
 No teal or violet anywhere.
 Aspect ratio 16:9.
-SUBJECT: coil-assisted sniper rifle with exposed copper coils and battery pack.
+SUBJECT: an improvised electromagnetic sniper rifle grown out of the hunting rifle. Keep the worn wooden stock and the big taped camera lens on top, so that it is clearly the same gun. Replace the thin barrel with two thick parallel steel rails held by four square copper coils, add a small metal battery box under the front part and a few thick black cables running back to it. Unlit, no glow, no sparks, practical hand-built repair work.
 ```
 
-確かめるところ：銃が1丁だけ、銃口が右。手や腕がない。文字がない。はしが切れていない。
+確かめるところ：銃が1丁だけで、銃口が右。銃身が水平。木の銃床と大きなレンズが残っている。銃身に銅線を巻いた輪がある。光っていない。付けた絵と長さがほぼ同じ。手や文字がない。はしが切れていない。
 
 ### 14. W-SP-1　電子レンジ銃
 

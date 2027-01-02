@@ -640,6 +640,7 @@ await writeFile("assets/tiles.json", JSON.stringify({ density: D, frames: tileAt
 
 // 拠点：部屋の絵、4段階の設備、姉御の表情
 await sharp(`${RAW}/HB-ROOM-1.jpg`).webp({ quality: 82, effort: 6 }).toFile("assets/HB-ROOM-1.webp");
+await sharp(`${RAW}/HB-OUT.jpg`).webp({ quality: 76, effort: 6 }).toFile("assets/HB-OUT.webp");
 const hub = [];
 for (const id of [...recipe.hub.facilities, ...recipe.hub.people]) {
   const img = keyGreen(await load(id), id === "HB-ANL"), half = img.w / 2; // 解析機だけは青緑の光を残す
@@ -657,6 +658,17 @@ for (const id of [...Object.keys(recipe.melee), ...Object.keys(recipe.weapons)])
   for (let n = 1; n <= b.levels; n++) {
     const cell = crop(img, (n % b.cols) * w, Math.floor(n / b.cols) * h, w, h);
     hub.push({ name: `BAG.${n}`, img: render(cell, middle(cell), (0.24 * 1536) / img.w, 0, 200, 100, 100, true) });
+  }
+}
+{ // 生活小物。足元をそろえて切り出す
+  const img = keyMagenta(await load("HB-GDS")), w = Math.floor(img.w / 4), h = Math.floor(img.h / 3);
+  for (let i = 0; i < 12; i++) {
+    const cell = crop(img, (i % 4) * w, Math.floor(i / 4) * h, w, h), { px } = cell;
+    for (let j = 0; j < px.length; j += 4) { // 透けたテープに残った紅紫を、紙の色に戻す
+      const g = px[j + 1];
+      if (g > 140 && px[j] > g + 5 && px[j + 2] > g - 6) px.set([g * 1.04, g, g * 0.86], j);
+    }
+    hub.push({ name: `HB-GDS.${i}`, img: render(cell, [middle(cell)[0], bottomOf(cell) + 1], 1, 0, 300, 150, 290, true) });
   }
 }
 hub.push(...figures);

@@ -258,3 +258,9 @@
 .beyond b { font-size: 26px; line-height: 1; }
 @media (max-height: 340px) { .panel .area { min-height: 88px; } .area .map { max-height: 56px; } .wide-strip { max-height: calc(100dvh - 205px); } }
 @media (max-width: 700px) { .toast { top: 50px; } }
+
+/* 生活小物と、タイトルの後ろの景色 */
+.good { flex: none; width: 60px; height: 56px; object-fit: contain; }
+.hub.look > :not(canvas) { visibility: hidden; }
+.outside { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; filter: brightness(.62); }
+.outside + .title { position: relative; }

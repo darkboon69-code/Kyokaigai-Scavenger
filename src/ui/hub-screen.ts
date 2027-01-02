@@ -1,5 +1,6 @@
 import atlas from "../../assets/hub.json";
 import { oddsFor, RARITIES, sure } from "../core/craft";
+import GOODS from "../data/goods.json";
 import type { Roll } from "../core/save/schema";
 import type { Boost, FacilityId, Finding, Hub, Need, Pay, Plan, Recipe } from "../core/hub";
 import { cutRate, FACILITIES } from "../core/hub";
@@ -32,6 +33,12 @@ const NONE = new Set<FacilityId>(["fac_lab", "fac_fridge", "fac_shower"]);
 /** 雨漏りを受けるバケツ。奥に置くコンロより手前に描き直す */
 const BUCKET: [number, number][] = [[534, 430], [626, 430], [626, 462], [614, 530], [550, 530], [534, 462]];
 const SHOP_NOTE: Record<string, TextKey> = { use_coffee: "shop.coffee", use_canfood: "shop.food", use_water: "shop.water", use_campkit: "shop.campkit" };
+/** 部屋の絵にある棚板。小物を載せる棚は、これを写して作る */
+const SHELF = { x: 166, y: 279, w: 125, h: 39 };
+const SHELF_CUT = [
+  [[166, 280], [207, 280], [290, 285], [291, 292], [274, 293], [255, 312], [255, 318], [248, 318], [248, 292], [201, 289], [182, 309], [182, 317], [174, 317], [173, 288], [166, 288]],
+  [[181, 290], [193, 290], [181, 306]], [[255, 293], [267, 293], [255, 308]], // 腕木のすきま
+];
 /** どの画面でも必ず見せる横幅 */
 const KEEP_W = 1300;
 
@@ -46,7 +53,7 @@ function marked(b: HTMLButtonElement, on: boolean): HTMLButtonElement {
   return b;
 }
 
-type ShopTab = "sell" | "buy" | "gear" | "repay";
+type ShopTab = "sell" | "buy" | "gear" | "room-goods" | "repay";
 type Panel = "room" | "quest" | "wide" | "area" | ShopTab | "store" | "wear" | "go" | "forge" | FacilityId;
 type Face = 0 | 1 | 2 | 3; // 普通、笑顔、不機嫌、心配
 
@@ -108,6 +115,7 @@ export class HubScreen {
     if (g) {
       g.setTransform(dpr * scale, 0, 0, dpr * scale, left * dpr, top * dpr);
       if (room) g.drawImage(room, 0, 0, ROOM.w, ROOM.h);
+      this.goods(g, "wall");
       const byDepth = [...FACILITIES].sort((a, b) => PLACE[a].y - PLACE[b].y); // 奥の物から描く
       for (const id of byDepth) {
         const p = PLACE[id], stage = this.hub.stage(id), f = FRAMES[`${p.sheet}.${stage}`];
@@ -122,11 +130,59 @@ export class HubScreen {
         g.drawImage(room, 0, 0, ROOM.w, ROOM.h);
         g.restore();
       }
+      this.goods(g, "floor");
       if (this.hub.save.arrears.power) { // 電気が止まった部屋は暗い
         g.fillStyle = "rgb(8 10 18 / .6)";
         g.fillRect(0, 0, ROOM.w, ROOM.h);
       }
     }
+    this.tags(box, left, top, scale);
+  }
+
+  /** 飾ってある生活小物。壁の物は設備の奥、床の物は設備の手前に描く */
+  private goods(g: CanvasRenderingContext2D, on: string): void {
+    const list = GOODS.list.map((good, i) => ({ ...good, f: FRAMES[`${GOODS.sheet}.${i}`] })).filter((good) => good.on === on && this.hub.shown(good.id)).sort((a, b) => a.y - b.y);
+    if (on === "wall") for (const s of GOODS.shelves) if (room && s.holds.some((id) => this.hub.shown(id))) {
+      const k = s.w / SHELF.w;
+      g.save();
+      g.translate(s.x - SHELF.x * k, s.y - 4 - SHELF.y * k);
+      g.scale(k, k);
+      g.beginPath();
+      for (const ring of SHELF_CUT) {
+        ring.forEach(([x = 0, y = 0], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+        g.closePath();
+      }
+      g.clip("evenodd");
+      g.drawImage(room, SHELF.x, SHELF.y, SHELF.w, SHELF.h, SHELF.x, SHELF.y, SHELF.w, SHELF.h);
+      g.restore();
+    }
+    for (const { f, x, y, scale: k } of list) {
+      if (!f || !sheet) continue;
+      if (on === "floor") {
+        g.fillStyle = "rgb(0 0 0 / .3)";
+        g.beginPath();
+        g.ellipse(x, y - 2, f[2] * k * 0.42, 6, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.drawImage(sheet, f[0], f[1], f[2], f[3], x - f[4] * k, y - f[5] * k, f[2] * k, f[3] * k);
+    }
+    if (this.hub.save.arrears.power) return;
+    g.save();
+    g.globalCompositeOperation = "lighter";
+    for (const { glow, x, y } of list) {
+      const [dx, dy, r] = glow ?? [];
+      if (dx === undefined || dy === undefined || r === undefined) continue;
+      const light = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+      light.addColorStop(0, "rgb(255 190 90 / .3)");
+      light.addColorStop(1, "rgb(255 190 90 / 0)");
+      g.fillStyle = light;
+      g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+    }
+    g.restore();
+  }
+
+  /** 設備の札を、設備の頭の上に置く */
+  private tags(box: HTMLElement, left: number, top: number, scale: number): void {
     const tags: { el: HTMLElement; x: number; y: number }[] = [];
     for (const id of FACILITIES) {
       const tag = box.querySelector<HTMLElement>(`#hub-${id}`);
@@ -164,6 +220,7 @@ export class HubScreen {
       save.arrears.power && el("span", { class: "warnText" }, t("hub.dark")));
 
     const root = el("div", { class: "hub" }, this.canvas, top);
+    this.canvas.onclick = this.panel === "room" ? () => root.classList.toggle("look") : null; // 何もない所を押すと、札をよけて部屋を眺める
     if (this.panel === "room") {
       for (const id of FACILITIES) {
         const cost = this.hub.facilityCost(id);
@@ -188,7 +245,7 @@ export class HubScreen {
   }
 
   private body(panel: Panel): HTMLElement {
-    if (panel === "sell" || panel === "buy" || panel === "gear" || panel === "repay") return this.shop(panel);
+    if (panel === "sell" || panel === "buy" || panel === "gear" || panel === "room-goods" || panel === "repay") return this.shop(panel);
     if (panel === "store") return this.store();
     if (panel === "wear") return this.wear();
     if (panel === "quest") return this.quest();
@@ -230,11 +287,12 @@ export class HubScreen {
     const { save } = hub;
     const talk = this.say ?? (save.debt > 0 ? { face: 2 as Face, text: t("sis.debt") }
       : save.credits < 100 && !this.stored().length ? { face: 3 as Face, text: t("sis.poor") }
-      : { face: 0 as Face, text: t(tab === "sell" ? "sis.sell" : tab === "gear" ? "sis.gear" : "sis.buy") });
+      : { face: 0 as Face, text: t(tab === "sell" ? "sis.sell" : tab === "gear" ? "sis.gear" : tab === "room-goods" ? "sis.room" : "sis.buy") });
     const tabs = el("div", { class: "row tabs" },
       button(t("shop.sell"), () => this.open("sell"), "tab-sell", tab === "sell" ? "on" : ""),
       button(t("shop.buy"), () => this.open("buy"), "tab-buy", tab === "buy" ? "on" : ""),
       button(t("shop.gear"), () => this.open("gear"), "tab-gear", tab === "gear" ? "on" : ""),
+      button(t("shop.room"), () => this.open("room-goods"), "tab-room", tab === "room-goods" ? "on" : ""),
       (save.debt > 0 || tab === "repay") && button(t("shop.repay"), () => this.open("repay"), "tab-repay", tab === "repay" ? "on" : ""));
     const sell = (list: [string, number][]): void => {
       const { gain, repaid } = hub.sell(list);
@@ -265,6 +323,7 @@ export class HubScreen {
           : el("p", { class: "dim" }, t("shop.hint")),
         el("div", { class: "row" }, all)));
     } else if (tab === "gear") main = this.gear();
+    else if (tab === "room-goods") main = this.goodsList();
     else if (tab === "repay") main = this.repay();
     else {
       main = el("div", { class: "hub-scroll wide" }, ...ammoLines(hub, (name) => this.bought(name)), ...hub.eco.shop.map(({ item, price }) => {
@@ -284,6 +343,19 @@ export class HubScreen {
       el("div", { class: "grow" },
         el("div", { class: "head" }, el("p", { id: "sis-say" }, talk.text), button(t("common.back"), () => this.open("room"), "btn-back")),
         tabs, main));
+  }
+
+  /** 生活小物。強さは変わらない。買うと部屋に飾られ、あとからしまえる */
+  private goodsList(): HTMLElement {
+    const { hub } = this;
+    return el("div", { class: "hub-scroll wide" }, el("p", { class: "dim" }, t("goods.look")), ...GOODS.list.map(({ id, price }, i) => {
+      const owned = hub.save.goods.includes(id), name = t(`goods.${id}` as TextKey);
+      const act = button(owned ? t(hub.shown(id) ? "goods.away" : "goods.put") : `${price}C`, () => {
+        if (owned) { hub.toggleGood(id); this.commit(); } else if (hub.buyGood(id, price)) this.bought(name);
+      }, `good-${id}`, owned ? "" : "main");
+      act.disabled = !owned && hub.save.credits < price;
+      return el("div", { class: "line" }, picture(`${GOODS.sheet}.${i}`, "good"), el("div", { class: "grow" }, el("b", {}, name), el("div", { class: "dim" }, t(`goods.${id}.note` as TextKey))), act);
+    }));
   }
 
   /** 立て替えの返済。一部だけでも返せる */

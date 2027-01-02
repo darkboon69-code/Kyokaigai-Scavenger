@@ -77,6 +77,8 @@ export const MIGRATIONS: Record<number, Migration> = {
     const data = d as { facilities: object };
     return { ...data, fridge: [], facilities: { ...data.facilities, fac_fridge: 0, fac_shower: 0 } };
   },
+  // 13版：生活小物
+  12: (d) => ({ ...(d as object), goodsAway: [] }),
 };
 
 /** FNV-1a（32bit）。破損の検出だけが目的 */

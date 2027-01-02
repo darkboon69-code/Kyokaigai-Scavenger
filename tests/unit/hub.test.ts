@@ -106,6 +106,16 @@ describe("弾薬と近接武器", () => {
     expect([h.takeMelee("mel_pipe"), h.takeMelee("mel_knife"), h.save.credits]).toEqual([true, true, 320]);
     expect(h.tune(tuning, null).melee?.art).toBe("W-KN-1");
   });
+  it("生活小物は1つずつ買え、しまっても持ったまま", () => {
+    const h = make({ credits: 100 });
+    expect([h.buyGood("gds_fan", 260), h.buyGood("gds_plant", 60), h.buyGood("gds_plant", 30), h.save.credits]).toEqual([false, true, false, 40]);
+    expect(h.shown("gds_plant")).toBe(true);
+    h.toggleGood("gds_plant");
+    h.toggleGood("gds_fan"); // 持っていない物には何も起きない
+    expect([h.shown("gds_plant"), h.save.goods, h.save.goodsAway]).toEqual([false, ["gds_plant"], ["gds_plant"]]);
+    h.toggleGood("gds_plant");
+    expect(h.shown("gds_plant")).toBe(true);
+  });
   it.each(["hg", "sg"] as const)("%sの弾を作る材料は、買うより安く済む", (cal) => {
     const { items: parts, yield: n } = economy.ammo[cal];
     const cost = Object.entries(parts).reduce((sum, [id, c]) => sum + (defs[id]?.value ?? 0) * c, 0);

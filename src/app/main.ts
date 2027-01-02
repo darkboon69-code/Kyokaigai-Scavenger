@@ -506,7 +506,7 @@ async function boot(): Promise<void> {
   // 初回と正常なセーブだけ書く。壊れたセーブは消さずに残す
   if (loaded.status === "ok" || loaded.status === "empty") store.write(SLOT, save);
 
-  await Promise.all([loadIcons().then((icons) => view.init(byId("game") as HTMLCanvasElement, icons)), loadHubArt()]);
+  await Promise.all([loadIcons().then((icons) => view.init(byId("game") as HTMLCanvasElement, icons)), loadHubArt(), screens.loadArt()]);
   newWorld();
   layout();
   addEventListener("resize", layout);

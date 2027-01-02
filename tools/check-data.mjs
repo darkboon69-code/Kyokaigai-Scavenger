@@ -77,6 +77,13 @@ for (const [f, r] of roomFiles) {
 
 const eco = json("src/data/economy.json");
 const hubFrames = json("assets/hub.json").frames;
+const goods = json("src/data/goods.json");
+need(new Set(goods.list.map((g) => g.id)).size === 12, "goods.json: 生活小物は12種が必要です");
+goods.list.forEach((g, i) => {
+  need(`goods.${g.id}` in texts && `goods.${g.id}.note` in texts, `goods.json: 文言 goods.${g.id} がありません`);
+  need(hubFrames[`${goods.sheet}.${i}`], `goods.json: ${g.id} の絵がありません`);
+  need(g.price > 0 && ["wall", "floor"].includes(g.on) && g.x > 96 && g.x < 1397, `goods.json: ${g.id} の値段か位置が正しくありません`);
+});
 const costs = [...eco.accessories.next, ...Object.values(eco.facilities).flatMap((f) => f.next), ...eco.weapon.next.flat(), ...Object.values(json("src/data/guns.json")).flatMap((g) => [g.build ?? [], g.evolve?.cost ?? []].flat())];
 for (const c of costs) for (const [id, n] of Object.entries(c.items)) {
   need(items[id] && Object.values(loot.tables).some((t) => id in t), `economy.json: 材料 ${id} が手に入りません`);
@@ -182,7 +189,7 @@ for (const [id, a] of Object.entries(eco.armor)) need(`arm.${id}` in texts && `a
 const glyphs = new Set(json("assets/fonts.json").chars);
 const lost = new Set([...Object.values(texts).join("")].filter((c) => c.codePointAt(0) > 0x2000 && !glyphs.has(c) && c !== "⇄"));
 need(!lost.size, `手書きの書体にない字があります: ${[...lost].join("")}。tools/build-fonts.py で作り直してください`);
-for (const f of ["font-hand.woff2", "player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "BG-R1-IN.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
+for (const f of ["font-hand.woff2", "player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "BG-R1-IN.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "HB-OUT.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`データ検査 OK（素材 ${assets.length} 件、文言 ${Object.keys(texts).length} 件）`);

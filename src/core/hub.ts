@@ -253,6 +253,27 @@ export class Hub {
     return true;
   }
 
+  // ---- 生活小物 ----
+
+  /** 買って、部屋に飾る。1つずつしか買えない */
+  buyGood(id: string, price: number): boolean {
+    if (this.save.goods.includes(id) || this.save.credits < price) return false;
+    this.save.credits -= price;
+    this.save.goods.push(id);
+    return true;
+  }
+
+  /** 部屋に飾ってあるか */
+  shown(id: string): boolean {
+    return this.save.goods.includes(id) && !this.save.goodsAway.includes(id);
+  }
+
+  /** 飾る、しまうを切り替える */
+  toggleGood(id: string): void {
+    const { goods, goodsAway } = this.save;
+    if (goods.includes(id)) this.save.goodsAway = goodsAway.includes(id) ? goodsAway.filter((g) => g !== id) : [...goodsAway, id];
+  }
+
   // ---- アクセサリー ----
 
   get accSlots(): number {

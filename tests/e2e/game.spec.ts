@@ -488,6 +488,36 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
   });
 }
 
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+  test(`生活小物を買うと部屋の絵に飾られ、札をよけて眺められる（${width}×${height}）`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, (d) => { d.credits = 130; });
+    await page.locator("#btn-start").click();
+    const look = (): Promise<string> => page.locator(".hub-room").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+    const bare = await look();
+    await page.locator("#btn-shop").click();
+    await page.locator("#tab-room").click();
+    await expect(page.locator("#good-gds_coffee")).toBeDisabled();
+    await page.locator("#good-gds_kettle").click();
+    await expect(page.locator("#hub-credits")).toHaveText("40C");
+    await expect(page.locator("#good-gds_kettle")).toHaveText("しまう");
+    await page.locator("#btn-back").click();
+    expect(await look()).not.toBe(bare);
+    // 何もない所を押すと札が消え、もう一度押すと戻る
+    await page.mouse.click(width * 0.7, height * 0.2);
+    await expect(page.locator("#btn-go")).toBeHidden();
+    await page.mouse.click(width * 0.7, height * 0.2);
+    await expect(page.locator("#btn-go")).toBeVisible();
+    await page.locator("#btn-shop").click();
+    await page.locator("#tab-room").click();
+    await page.locator("#good-gds_kettle").click();
+    await expect(page.locator("#good-gds_kettle")).toHaveText("飾る");
+    await page.reload();
+    await page.locator("#btn-start").click({ timeout: 30_000 });
+    expect(await look()).toBe(bare);
+  });
+}
+
 test("膝当てを手に入れると、指の操作で狭い通路を滑り抜けられる", async ({ page }) => {
   await seed(page, (d) => { d.run = { ...atCamp(144, [], 100)!, room: "r1_apt2", y: 736 }; });
   await start(page);

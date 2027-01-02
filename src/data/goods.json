@@ -1,0 +1,21 @@
+{
+  "sheet": "HB-GDS",
+  "shelves": [
+    { "x": 444, "y": 262, "w": 114, "holds": ["gds_kettle", "gds_photo"] },
+    { "x": 888, "y": 304, "w": 158, "holds": ["gds_coffee", "gds_record"] }
+  ],
+  "list": [
+    { "id": "gds_plant", "price": 60, "on": "floor", "x": 472, "y": 552, "scale": 0.48 },
+    { "id": "gds_coffee", "price": 220, "on": "wall", "x": 932, "y": 304, "scale": 0.3 },
+    { "id": "gds_record", "price": 700, "on": "wall", "x": 1002, "y": 304, "scale": 0.35 },
+    { "id": "gds_lamp", "price": 380, "on": "floor", "x": 1205, "y": 546, "scale": 0.95, "glow": [0, -205, 210] },
+    { "id": "gds_clock", "price": 140, "on": "wall", "x": 392, "y": 252, "scale": 0.4 },
+    { "id": "gds_poster", "price": 110, "on": "wall", "x": 1130, "y": 300, "scale": 0.56 },
+    { "id": "gds_lights", "price": 450, "on": "wall", "x": 790, "y": 244, "scale": 0.75, "glow": [0, -50, 190] },
+    { "id": "gds_cushion", "price": 120, "on": "floor", "x": 322, "y": 452, "scale": 0.45 },
+    { "id": "gds_books", "price": 320, "on": "floor", "x": 930, "y": 552, "scale": 0.58 },
+    { "id": "gds_fan", "price": 260, "on": "floor", "x": 1018, "y": 552, "scale": 0.42 },
+    { "id": "gds_kettle", "price": 90, "on": "wall", "x": 478, "y": 262, "scale": 0.33 },
+    { "id": "gds_photo", "price": 50, "on": "wall", "x": 530, "y": 262, "scale": 0.3 }
+  ]
+}

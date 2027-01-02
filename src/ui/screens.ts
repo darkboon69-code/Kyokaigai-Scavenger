@@ -1,4 +1,5 @@
 import type { Volumes } from "../audio/engine";
+import { loadBitmap } from "../platform/assets";
 import type { SaveData } from "../core/save/schema";
 import type { LoadResult } from "../core/save/store";
 import { button, byId, el } from "./dom";
@@ -36,6 +37,17 @@ export class Screens {
     return this.root.childElementCount > 0;
   }
 
+  /** タイトルの後ろに敷く、拠点の外の景色 */
+  private readonly outside = el("canvas", { class: "outside" });
+  async loadArt(): Promise<void> {
+    const art = await loadBitmap("HB-OUT.webp");
+    if (!art) return;
+    this.outside.width = art.width;
+    this.outside.height = art.height;
+    this.outside.getContext("2d")?.drawImage(art, 0, 0);
+    art.close();
+  }
+
   title(state: LoadResult, info: { storage: boolean; install: boolean; boots: number }): void {
     const notes: TextKey[] = [];
     if (!info.storage) notes.push("title.noStorage");
@@ -47,6 +59,7 @@ export class Screens {
     const time = when && !Number.isNaN(when.getTime()) ? when.toLocaleString("ja-JP", { dateStyle: "short", timeStyle: "short" }) : "-";
     const back = (): void => this.title(state, info);
     this.root.replaceChildren(
+      this.outside,
       el("div", { class: "title" },
         el("h1", {}, t("app.title")),
         el("p", { class: "dim" }, `${t("app.phase")}　v${__APP_VERSION__}`),

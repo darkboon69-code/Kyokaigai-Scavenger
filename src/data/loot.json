@@ -148,6 +148,11 @@
   },
   "r2_bird": {
    "bio_birdmeat": 1
+  },
+  "r3_shine": {
+   "itm_can": 2,
+   "itm_bulb": 2,
+   "itm_bvalve": 1
   }
  },
  "foes": {

@@ -110,6 +110,11 @@ export class Soundscape {
     else if (c.id === "drone.die" || c.id === "hurt") this.out.dip(0.35);
   }
 
+  /** ヌケミチが逃げ出す声と足音 */
+  flee(at: { x: number; y: number }, world: World): void {
+    this.cue({ id: "nuke.run", ...at, v: 1 }, world);
+  }
+
   /** 1計算ごとの出来事 */
   step(world: World): void {
     for (const c of world.cues) this.cue(c, world);
@@ -223,14 +228,16 @@ export class Soundscape {
     l?.set((0.15 + move * 0.2) * near * (live ? 1 : 0.5), 1, pan, 700 + 7000 * near);
   }
 
-  /** 水辺の生き物の気配。潜んでいるドロハミの泡と、鳥のつぶやき。姿より先に、耳で分かる */
+  /** 水辺の生き物の気配。潜んでいるドロハミの泡と、鳥のつぶやき、天井のカゲバリが脚を鳴らす音。姿より先に、耳で分かる */
   private creatures(dt: number, world: World): void {
     this.cluck -= dt;
     if (this.cluck > 0) return;
     this.cluck = between([0.7, 1.9]);
-    const list = world.enemies.filter((e) => (e.def.ai === "mud" && e.sunk >= 1) || (e.def.ai === "bird" && e.state === "idle"));
+    const list = world.enemies.filter((e) => (e.def.ai === "mud" && e.sunk >= 1) || ((e.def.ai === "bird" || e.def.ai === "lurk") && e.state === "idle"));
     const e = list[Math.floor(Math.random() * list.length)];
-    if (e) this.place(e.def.ai === "mud" ? "mud.bubble" : "bird.cluck", e.x, e.y, e.def.ai === "mud" ? 0.4 : 0.26, world);
+    if (!e) return;
+    const [name, v] = e.def.ai === "mud" ? ["mud.bubble", 0.4] as const : e.def.ai === "bird" ? ["bird.cluck", 0.26] as const : ["lurk.tick", 0.34] as const;
+    this.place(name, e.x, e.y, v, world);
   }
 
   /** ドローンの羽音。近さ、速さ、狙っているかで変わる */

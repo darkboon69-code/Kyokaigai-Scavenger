@@ -20,7 +20,7 @@ function blade(): SVGSVGElement {
   return svg;
 }
 
-export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; boss: { name: string; hp: number } | null; /** 毒のある部屋で、息があとどれだけ続くか（0〜1） */ breath: number | null; bag: number; bagSize: number; heals: number; /** 2丁持っているとき、手の銃ともう1丁 */ guns: { now: string; next: string; ammo: number; rounds: number } | null; /** 拾う長押しの進み（0〜1） */ hold: number; near: Drop | null; /** そばの品が、受けている依頼の品なら集めた数 */ quest: string; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
+export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; boss: { name: string; hp: number } | null; /** 毒のある部屋で、息があとどれだけ続くか（0〜1） */ breath: number | null; bag: number; bagSize: number; heals: number; /** 2丁持っているとき、手の銃ともう1丁 */ guns: { now: string; next: string; ammo: number; rounds: number } | null; /** 拾う長押しの進み（0〜1） */ hold: number; near: Drop | null; /** そばの品が、受けている依頼の品なら集めた数 */ quest: string; /** 手に持っている光り物と、荷物にある数 */ holding: { item: string; n: number } | null; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -118,7 +118,7 @@ export class Hud {
     this.healText.textContent = `${s0.heals}`;
     this.nodes.get("heal")?.classList.toggle("off", s0.heals === 0 || s0.hp >= s0.hpMax);
     const use = this.nodes.get("use");
-    const act = s0.near !== null || s0.spot !== null;
+    const act = s0.near !== null || s0.spot !== null || s0.holding !== null;
     if (use) {
       use.hidden = !act;
       use.classList.toggle("gate", !s0.near && !!s0.spot?.gate);
@@ -135,6 +135,7 @@ export class Hud {
       this.nearText.textContent = s0.spot ? `${text}\n${t("hud.tap", { text: s0.spot.text })}` : text;
     }
     else if (s0.spot) this.nearText.textContent = s0.spot.text;
+    else if (s0.holding) this.nearText.textContent = t("hud.throw", { name: itemName(s0.holding.item), n: s0.holding.n });
     this.hpFill.style.width = `${(s0.hp / s0.hpMax) * 100}%`;
     this.air.hidden = s0.breath === null;
     this.airFill.style.width = `${(s0.breath ?? 1) * 100}%`;

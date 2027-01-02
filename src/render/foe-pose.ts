@@ -69,6 +69,21 @@ export function mudFrame(e: Enemy): number {
   return 0;
 }
 
+/** カゲバリ。コマの並び：0-1 伏せる、2-5 這う、6 鎌を振り上げる、7 飛びつく */
+export function lurkFrame(e: Enemy): number {
+  if (e.state === "windup") return e.time > 0.08 ? 6 : 1;
+  if (e.state === "attack" || !e.grounded && e.state === "recover") return 7;
+  if (e.state === "chase") return 2 + (Math.floor(e.time / 0.1) % 4);
+  return Math.floor(e.time / 0.8) % 2;
+}
+
+/** 仕分け機。コマの並び：0-5 車輪が回る、6 押し板を引く、7 突き出す */
+export function sorterFrame(e: Enemy): number {
+  if (e.state === "windup") return e.time > 0.15 ? 6 : 0;
+  if (e.state === "attack" || (e.state === "recover" && e.time < 0.35)) return 7;
+  return ((Math.floor((e.x * e.facing) / 11) % 6) + 6) % 6;
+}
+
 /** ドロツツキ。コマの並び：0 立つ、1 ついばむ、2-5 歩く、6 首を立てる、7 走って逃げる */
 export function birdFrame(e: Enemy): number {
   if (e.state === "windup" || e.state === "recover") return 6;

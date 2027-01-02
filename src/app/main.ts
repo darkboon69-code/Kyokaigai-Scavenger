@@ -66,6 +66,7 @@ function readVolumes(): Volumes {
 let volumes = readVolumes();
 const audio = new AudioEngine(volumes);
 const sound = new Soundscape(audio);
+view.life.onRun = (at) => sound.flee(at, world);
 const loop = new FixedLoop();
 const stats = new FrameStats();
 /** 拠点を出てすぐの部屋 */
@@ -206,15 +207,18 @@ function enterRoom(exit: string): void {
   const p = world.player;
   const from = atlasOf(map.room.id), to = from.beyond(map.room, exit, p.w), area = atlasOf(to.room.id);
   if (!save.run) return;
+  const first = !save.world.visitedRooms.includes(to.room.id);
   save.run = { ...save.run, room: to.room.id, x: to.x, y: to.y };
   const kills = killed + world.kills;
   if (map.room.surge) surging = world.surge === null ? null : { room: map.room.id, at: world.surge };
-  newWorld({ facing: p.facing, vx: p.vx, stamina: p.stamina, mode: p.mode, runTime: p.runTime, aim: p.aim });
+  newWorld({ facing: p.facing, vx: p.vx, stamina: p.stamina, mode: p.mode, runTime: p.runTime, aim: p.aim, hold: world.holding });
   killed = kills;
   discover();
   persist();
   const name = `${t(map.room.name as TextKey)}　${t("map.km", { n: area.depth(map.room.id, to.x).toFixed(1) })}`;
   hud.toast(area === from ? name : `${t(area.region.name as TextKey)}\n${name}`, area === from ? undefined : 3000);
+  const { tip, id } = map.room;
+  if (first && tip) window.setTimeout(() => { if (mode === "play" && map.room.id === id) hud.toast(t(tip as TextKey), 5200); }, 2400);
 }
 
 /** 1日分の支払いを済ませて、選んだ昇降機から出撃する */
@@ -528,7 +532,7 @@ function frame(now: number): void {
     const p = world.player;
     hud.update({ hp: p.hp, hpMax: world.tune.hpMax, stamina: p.stamina, ammo: p.ammo, reserve: world.reserve, magazine: world.tune.magazine, melee: p.mode === "melee", reloading: p.reloadTime > 0, kills: killed + world.kills, boss: bossOf(), breath: map.room.gas && !world.skills.has("gas") ? world.breath / BREATH_SEC : null,
       guns: world.other && { now: gunLabel(world.tune.gunKey), next: gunLabel(world.other.tune.gunKey), ammo: world.other.ammo, rounds: world.ammo[world.other.tune.cal] ?? 0 }, hold: p.pickHold / world.tune.pickSec,
-      bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near, quest: world.near ? questItem(world.near.item, 1) : "",
+      bag: world.bag.length, bagSize: world.tune.bagSize, heals: world.bag.filter((id) => world.healOf(id) > 0).length, near: world.near, holding: world.holding === null ? null : { item: world.holding, n: world.bag.filter((id) => id === world.holding).length }, quest: world.near ? questItem(world.near.item, 1) : "",
       spot: world.spot && { gate: world.spot === "gate", text: t(world.spot === "camp" && !campBuilt() ? "hud.safe" : world.spot === "locked" && map.room.barrier?.rubble ? "hud.rubble" : world.spot === "locked" && map.room.barrier?.needs ? "hud.noPass" : world.spot === "locked" && map.room.barrier?.from === "boss" ? "hud.sealed" : world.spot === "valve" ? (map.high ? "hud.valveLow" : "hud.valveHigh") : `hud.${world.spot}`) } });
     const { gateId } = map.room;
     if (world.spot === "gate" && gateId && !save.world.gates.includes(gateId)) {
@@ -576,7 +580,7 @@ async function boot(): Promise<void> {
   // 実行中の状態を通し試験から読むための窓口（読み取り専用）
   Object.defineProperty(window, "kyokaigai", { value: { get state() {
     const p = world.player;
-    return { mode, room: map.room.id, visited: [...save.world.visitedRooms], gates: [...save.world.gates], opened: [...openedBarriers(save)], missing: [...view.missing], x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, music: sound.music, played: Object.fromEntries(audio.played) }, spot: world.spot, high: map.high, depth: world.depth, breath: world.breath, skills: [...save.skills], blueprints: [...save.blueprints], gunArt: world.tune.gunArt, gun2: world.other?.tune.gunArt ?? null, ammo2: world.other?.ammo ?? 0, hold: p.pickHold, camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: world.reserve, weapon: p.mode, rounds: { ...save.ammo }, melee: save.equipment.melee, accessories: [...save.equipment.accessories], accessorySlots: save.accessorySlots, pickSec: world.tune.pickSec, kills: killed + world.kills, enemies: world.enemies.length, boss: bossOf()?.hp ?? null, bossDoes: world.enemies.find((e) => e.def.boss)?.state ?? null, bosses: [...save.world.bosses], bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], supplies: { ...save.supplies }, meal: save.meal, fridge: [...save.fridge], ate: save.run?.meal ?? "", lab: { ...save.lab }, quests: structuredClone(save.quests), trust: questLog().trust, staminaMax: world.tune.staminaMax, debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, suit: world.tune.suitArt ?? "", defense: world.tune.defense, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
+    return { mode, room: map.room.id, visited: [...save.world.visitedRooms], gates: [...save.world.gates], opened: [...openedBarriers(save)], missing: [...view.missing], x: p.x, y: p.y, grounded: p.grounded, crouching: p.crouching, sliding: p.sliding, sound: { state: audio.state, loaded: audio.loaded, failed: audio.failed, music: sound.music, played: Object.fromEntries(audio.played) }, spot: world.spot, high: map.high, depth: world.depth, breath: world.breath, skills: [...save.skills], blueprints: [...save.blueprints], gunArt: world.tune.gunArt, gun2: world.other?.tune.gunArt ?? null, ammo2: world.other?.ammo ?? 0, hold: p.pickHold, camps: structuredClone(save.world.camps), shots: world.shots, hp: p.hp, ammo: p.ammo, reserve: world.reserve, weapon: p.mode, rounds: { ...save.ammo }, melee: save.equipment.melee, accessories: [...save.equipment.accessories], accessorySlots: save.accessorySlots, pickSec: world.tune.pickSec, kills: killed + world.kills, enemies: world.enemies.length, boss: bossOf()?.hp ?? null, bossDoes: world.enemies.find((e) => e.def.boss)?.state ?? null, bosses: [...save.world.bosses], bag: [...world.bag], drops: world.drops.length, near: world.near?.item ?? null, holding: world.holding, lure: world.lure && { ...world.lure }, day: save.day, stored: { ...save.storage.stacks }, pack: [...save.pack], supplies: { ...save.supplies }, meal: save.meal, fridge: [...save.fridge], ate: save.run?.meal ?? "", lab: { ...save.lab }, quests: structuredClone(save.quests), trust: questLog().trust, staminaMax: world.tune.staminaMax, debt: save.debt, hpMax: world.tune.hpMax, power: world.tune.power, magazine: world.tune.magazine, suit: world.tune.suitArt ?? "", defense: world.tune.defense, gun: structuredClone(save.gear[save.equipment.weapon]), boots: boots(), credits: save.credits, bootMs };
   } } });
   registerWorker();
 }

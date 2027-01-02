@@ -9,7 +9,7 @@ import { newSave } from "../../src/core/save/schema";
 interface Rooms { rooms: { id: string; solid: string[]; exits: { side: string; at: number }[] }[] }
 const REGIONS = ["r1", "r2", "r3"].map((id) => JSON.parse(readFileSync(`src/data/region-${id}.json`, "utf8")) as Rooms);
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; suit: string; defense: number; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; music: boolean; played: Record<string, number> }; spot: string | null; high: boolean; breath: number; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
+interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; holding: string | null; lure: { item: string } | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; suit: string; defense: number; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; music: boolean; played: Record<string, number> }; spot: string | null; high: boolean; breath: number; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -618,6 +618,25 @@ test("巣の箱でワイヤーを得て、折れた高架の向こうへ、フ�
   // 折れた道の先は、高架の上からしかクレーンへ出られない
   await expect.poll(async () => (await state(page)).room, { timeout: 15000 }).toBe("r3_crane");
   await page.keyboard.up("KeyD");
+});
+
+test("荷物の画面で光り物を手に持ち、投げて、天井のカゲバリを引きつけられる", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = run("r3_via1", 76 * 32 + 16, 18 * 32, { bag: ["itm_can", "use_bandage"] }); });
+  await page.locator("#btn-start").click();
+  await page.locator("#hud-bag").click();
+  await page.locator("#slot-1").click();
+  await expect(page.locator("#btn-hold")).toHaveCount(0); // 包帯は投げられない
+  await page.locator("#slot-0").click();
+  await page.locator("#btn-hold").click();
+  expect((await state(page)).holding).toBe("itm_can");
+  await expect(page.locator("#hud-near")).toContainText("投げる　空き缶（あと1）");
+  await page.keyboard.press("KeyE");
+  await expect.poll(async () => (await state(page)).lure?.item).toBe("itm_can");
+  await expect.poll(async () => (await state(page)).sound.played["lurk.hiss"] ?? 0).toBeGreaterThan(0);
+  const s = await state(page);
+  expect([s.bag, s.holding, s.hp, s.missing]).toEqual([["use_bandage"], null, 100, []]);
+  await expect(page.locator("#hud-near")).toBeHidden();
 });
 
 test("水門で水位が変わり、中断しても残る。次の出撃では元に戻る", async ({ page }) => {

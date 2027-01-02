@@ -49,11 +49,25 @@ for (const [f, r] of roomFiles) {
   need(r.solid.every((l) => l.length === w), `${f}: 行の長さが揃っていません`);
   need(r.solid.every((l) => /^[#=.]+$/.test(l)), `${f}: 知らない記号があります`);
   need(r.name in texts, `${f}: 文言 ${r.name} がありません`);
-  for (const l of r.life ?? []) need(json("assets/foes.json").frames[`${l.id}.0`] && l.n > 0 && l.n <= 6 && l.at[0] < l.at[1] && r.water?.some((p) => l.at[0] >= p.at[0] && l.at[1] <= p.at[1]), `${f}: 生き物 ${l.id} が水の上にいません`);
+  for (const l of r.life ?? []) need(json("assets/foes.json").frames[`${l.id}.0`] && l.n > 0 && l.n <= 6 && l.at[0] < l.at[1] && (l.hole !== undefined || r.water?.some((p) => l.at[0] >= p.at[0] && l.at[1] <= p.at[1])), `${f}: 生き物 ${l.id} が水の上にいません`);
+  for (const l of r.life ?? []) if (l.hole !== undefined) {
+    const [a, b] = [Math.min(l.at[0], l.hole), Math.max(l.at[1], l.hole)];
+    for (let c = a; c <= b; c++) need(r.solid[l.row]?.[c] === "#" && r.solid[l.row - 1]?.[c] === ".", `${f}: ${l.id} の通り道 ${c} に床がありません`);
+  }
+  need(!r.tip || r.tip in texts, `${f}: 文言 ${r.tip} がありません`);
+  need(!r.husk || r.solid[r.husk[1] - 1]?.[r.husk[0]] === "#", `${f}: 掛かったドローンの上に天井がありません`);
   for (const e of r.enemies ?? []) {
     need(foes[e.id]?.ai !== "mud" || r.water?.some((p) => e.at[0] >= p.at[0] + 1 && e.at[0] <= p.at[1] - 1), `${f}: ${e.id} は水の中に置いてください`);
     need(e.id in foes, `${f}: 敵 ${e.id} の定義がありません`);
-    need(r.solid[e.at[1] - 1]?.[e.at[0]] === ".", `${f}: 敵 ${e.id} の位置が壁の中です`);
+    if (foes[e.id]?.ai === "lurk") { // at は天井の下の行。真下12マスのうちに床がある
+      for (const c of [-1, 0, 1]) need(r.solid[e.at[1] - 1]?.[e.at[0] + c] === "#" && r.solid[e.at[1]]?.[e.at[0] + c] === ".", `${f}: ${e.id} ${e.at} の上に天井がありません`);
+      need(Array.from({ length: 12 }, (_, i) => r.solid[e.at[1] + 3 + i]?.[e.at[0]]).some((t) => t === "#" || t === "="), `${f}: ${e.id} ${e.at} の下に床がありません`);
+    }
+    if (foes[e.id]?.ai === "sorter") {
+      need(e.path && e.path[0] < e.at[0] && e.at[0] < e.path[1], `${f}: ${e.id} に往復する道がありません`);
+      for (let c = (e.path?.[0] ?? 0) - 1; c <= (e.path?.[1] ?? 0) + 1; c++) need(r.solid[e.at[1]]?.[c] === "#" && [1, 2, 3].every((n) => r.solid[e.at[1] - n]?.[c] !== "#"), `${f}: ${e.id} の道 ${c} がふさがっています`);
+    }
+    need(foes[e.id]?.ai === "lurk" || r.solid[e.at[1] - 1]?.[e.at[0]] === ".", `${f}: 敵 ${e.id} の位置が壁の中です`);
   }
   for (const s of r.loot ?? []) {
     need(s.table in loot.tables, `${f}: 抽選表 ${s.table} がありません`);

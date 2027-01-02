@@ -4,7 +4,7 @@ import { TILE } from "./tilemap";
 
 export interface EnemyDef {
   name: string;
-  ai: "dog" | "drone" | "raider" | "truck" | "mud" | "bird";
+  ai: "dog" | "drone" | "raider" | "truck" | "mud" | "bird" | "lurk" | "sorter";
   /** 奥のエリアにいる同じ敵の、毛色や塗装の違い */
   tint?: number;
   /** 一度倒すと、次の出撃からは残骸だけになる */
@@ -46,7 +46,13 @@ export interface Enemy extends Box {
   state: EnemyState;
   /** 今の状態に入ってからの時間 */
   time: number;
-  homeX: number;
+  homeX: number; homeY: number;
+  /** 仕分け機：往復する左右の端 */
+  path: [number, number] | null;
+  /** カゲバリ：天井に逆さに張りついているか。飛びつく先 */
+  up: boolean; goal: { x: number; y: number };
+  /** 光り物に気を取られているか */
+  baited: boolean;
   grounded: boolean;
   /** この攻撃をもう当てたか */
   struck: boolean;
@@ -76,6 +82,8 @@ export interface Target { x: number; y: number; h: number; alive: boolean;
   loud?: boolean;
   /** 落ちてくる水の、大きな音のする所 */
   roar?: number;
+  /** 投げられた光り物が、音を立てて転がっている所 */
+  lure?: { x: number; y: number };
 }
 export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number; /** 放り投げた物が落ちる速さ */ fall?: number }
 
@@ -83,10 +91,11 @@ const GRAVITY = 1700;
 /** 狙いを固定してから撃つまでの時間。見てから避けられるようにする */
 export const LOCK_SEC = 0.25;
 
-export function createEnemy(id: string, def: EnemyDef, x: number, y: number, slot = 0): Enemy {
+export function createEnemy(id: string, def: EnemyDef, x: number, y: number, slot = 0, path: [number, number] | null = null): Enemy {
+  if (def.ai === "lurk") y += def.h; // 部屋の札は天井の下の面を指す
   return {
-    id, slot, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: -1, hp: def.hp,
-    state: "idle", time: 0, homeX: x, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0, burn: 0, burnPower: 0,
+    id, slot, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: def.ai === "sorter" ? 1 : -1, hp: def.hp,
+    state: "idle", time: 0, homeX: x, homeY: y, path, up: def.ai === "lurk", goal: { x, y }, baited: false, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0, burn: 0, burnPower: 0,
     act: "ram", acts: 0, open: false, turn: 0, chained: false, sunk: def.ai === "mud" ? 1 : 0, gone: false,
   };
 }
@@ -94,7 +103,8 @@ export function createEnemy(id: string, def: EnemyDef, x: number, y: number, slo
 export function weakRect(e: Enemy): Rect {
   const [x, y, w, h] = (e.state === "windup" && e.def.weakWindup) || (e.state === "attack" && e.def.weakAttack) || e.def.weak;
   const x0 = e.facing === 1 ? e.x + x : e.x - x - w;
-  return { x0, y0: e.y + y, x1: x0 + w, y1: e.y + y + h };
+  const y0 = e.up ? e.y - e.h - y - h : e.y + y; // 逆さなら上下が入れ替わる
+  return { x0, y0, x1: x0 + w, y1: y0 + h };
 }
 
 /** 泥に潜っていて、狙うことも当てることもできない */
@@ -128,11 +138,126 @@ export function stepEnemy(e: Enemy, t: Target, map: TileMap, dt: number): EnemyS
   e.stun = Math.max(0, e.stun - dt * 0.15);
   if (e.def.ai === "mud") return stepMud(e, t, map, dt);
   if (e.def.ai === "bird") return stepBird(e, t, map, dt);
+  if (e.def.ai === "lurk") return stepLurk(e, t, map, dt);
+  if (e.def.ai === "sorter") return stepSorter(e, t, map, dt);
+  e.baited = e.def.ai !== "truck" && (e.state === "idle" || e.state === "chase") && !!t.lure && Math.hypot(t.lure.x - e.x, t.lure.y - e.y) < BAIT_REACH && !(t.alive && Math.hypot(t.x - e.x, t.y - e.y) < BAIT_BREAK);
+  if (e.baited && t.lure) return stepBaited(e, t.lure, map, dt);
   if (e.state === "idle" && canSee(e, t, map)) enter(e, "chase");
   if (e.state === "chase" && !t.alive) enter(e, "idle");
   if (e.def.ai === "truck") return stepTruck(e, t, map, dt);
   if (e.def.ai === "raider") return stepRaider(e, t, map, dt);
   return e.def.ai === "dog" ? stepDog(e, t, map, dt) : stepDrone(e, t, map, dt);
+}
+
+/** 光り物に気づく距離と、それより近くに相手がいれば相手を選ぶ距離 */
+const BAIT_REACH = 440, BAIT_BREAK = 90;
+
+/** 光り物へ寄っていき、そばで見つめる。その間は襲わない */
+function stepBaited(e: Enemy, lure: { x: number; y: number }, map: TileMap, dt: number): null {
+  const gap = lure.x - e.x, room = 30 + (e.slot % 3) * 26, go = Math.abs(gap) > room ? Math.sign(gap) : 0;
+  if (Math.abs(gap) > 8) e.facing = gap > 0 ? 1 : -1;
+  if (e.state !== "idle") enter(e, "idle");
+  e.homeX = e.x;
+  if (e.def.ai === "drone") {
+    const k = Math.min(1, dt * 4);
+    e.vx += (go * e.def.speed * 0.8 - e.vx) * k;
+    e.vy += (Math.max(-90, Math.min(90, lure.y - 80 - e.y)) - e.vy) * k;
+    if (map.moveX(e, e.vx * dt)) e.vx = 0;
+    if (map.moveY(e, e.vy * dt, true)) e.vy = 0;
+    return null;
+  }
+  e.vx = go && (e.def.ai === "dog" || !e.grounded || hasFloor(e, go, map)) ? go * e.def.speed : 0;
+  if (walkOn(e, map, dt) && e.grounded) e.vy = -400;
+  return null;
+}
+
+/** カゲバリが飛びつける高さと、縄張りを出て飛べる幅、撃たれて仕返しに来る距離 */
+const LURK_DROP = 400, LURK_OUT = 280, LURK_ANGRY = 360;
+const LURK_FALL = 1700;
+
+/** 撃たれたカゲバリ。近くの相手なら飛びかかる */
+export function provoke(e: Enemy, x: number, y: number): void {
+  if (e.state !== "idle" || Math.abs(x - e.homeX) > LURK_ANGRY) return;
+  e.goal = { x, y };
+  enter(e, "windup");
+}
+
+/** カゲバリ。天井で待ち、縄張りの下に来た相手か光り物へ飛びつく。外したあとは隙だらけになり、糸をたぐって天井へ戻る */
+function stepLurk(e: Enemy, t: Target, map: TileMap, dt: number): null {
+  const d = e.def;
+  const below = (x: number, y: number, wide: number): boolean => Math.abs(x - e.homeX) < wide && y > e.homeY + 20 && y - e.homeY < LURK_DROP && !map.raycast(e.homeX, e.homeY, x, y - 12);
+  const { lure } = t, bait = !!lure && below(lure.x, lure.y, LURK_OUT);
+  const prey = bait && lure ? lure : t.alive && below(t.x, t.y - t.h * 0.4, d.near) ? t : null;
+  if (e.state === "idle") {
+    e.up = true;
+    e.vx = e.vy = 0;
+    e.baited = false;
+    if (Math.abs(t.x - e.x) < d.sight && Math.abs(t.x - e.x) > 12) e.facing = towards(e, t);
+    if (prey && e.time > 0.6) {
+      e.goal = { x: prey.x, y: prey.y };
+      e.baited = prey === lure;
+      enter(e, "windup");
+    }
+  } else if (e.state === "windup") {
+    if (prey && e.time < d.windup - LOCK_SEC) e.goal = { x: prey.x, y: prey.y };
+    e.facing = e.goal.x >= e.x ? 1 : -1;
+    if (e.time >= d.windup) {
+      const drop = Math.max(20, e.goal.y - e.y), sec = Math.max(0.2, Math.sqrt((2 * drop) / LURK_FALL)), x = Math.max(e.homeX - LURK_OUT, Math.min(e.homeX + LURK_OUT, e.goal.x));
+      enter(e, "attack");
+      e.struck = e.up = false;
+      e.vx = (x - e.x) / sec;
+      e.vy = 0;
+    }
+  } else if (e.state === "chase") { // 糸をたぐって戻る
+    const dx = e.homeX - e.x, dy = e.homeY - e.y, n = Math.hypot(dx, dy);
+    e.up = e.grounded = false;
+    e.vx = (dx / (n || 1)) * d.speed;
+    e.vy = (dy / (n || 1)) * d.speed;
+    if (n <= d.speed * dt) {
+      e.x = e.homeX;
+      e.y = e.homeY;
+      enter(e, "idle");
+    } else {
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+    }
+  } else {
+    e.up = false;
+    e.vy = Math.min(1000, e.vy + LURK_FALL * dt);
+    if (map.moveX(e, e.vx * dt)) e.vx = 0;
+    const hit = map.moveY(e, e.vy * dt, e.state === "attack" && e.y < e.goal.y - 10); // 狙った床より上の足場は通り抜ける
+    if (hit) e.vy = 0;
+    e.grounded = hit === "floor";
+    if (e.grounded) e.vx *= 0.8;
+    if (e.state === "attack" ? e.grounded || e.time > 1.2 : e.grounded && e.time >= d.recover && !(e.baited && bait && Math.abs((lure?.x ?? 0) - e.x) < 130)) enter(e, e.state === "attack" ? "recover" : "chase");
+  }
+  return null;
+}
+
+/** 向きを変える時間と、後ろから撃たれて振り向くまでの時間 */
+const SORT_TURN = 0.7;
+export const SORT_ANGRY = 1.1;
+
+/** 仕分け機。決まった道を往復する。前に立つと、押し板を引いてから突き出す。追ってはこない */
+function stepSorter(e: Enemy, t: Target, map: TileMap, dt: number): null {
+  const d = e.def, [left, right] = e.path ?? [e.homeX - 120, e.homeX + 120], ahead = (t.x - e.x) * e.facing;
+  if (e.state === "idle" || e.state === "chase") {
+    e.state = "idle";
+    const turning = e.turn > 0;
+    if (turning && (e.turn = Math.max(0, e.turn - dt)) === 0) e.facing = e.facing === 1 ? -1 : 1;
+    else if (!turning && (e.facing === 1 ? e.x >= right : e.x <= left)) e.turn = SORT_TURN;
+    e.vx = e.turn > 0 || turning ? 0 : e.facing * d.walk;
+    if (!turning && e.time > 0.5 && t.alive && ahead > 0 && ahead < d.near && Math.abs(t.y - e.y) < 50 && !map.raycast(e.x, e.y - 40, t.x, t.y - 40)) enter(e, "windup");
+  } else {
+    e.vx = 0;
+    if (e.state === "windup" && e.time >= d.windup) {
+      enter(e, "attack");
+      e.struck = false;
+    } else if (e.state === "attack" && e.time >= d.attackSec) enter(e, "recover");
+    else if (e.state === "recover" && e.time >= d.recover) enter(e, "idle");
+  }
+  if (walkOn(e, map, dt) && e.turn <= 0) e.turn = SORT_TURN;
+  return null;
 }
 
 /** 投げたくずが届くまでの秒数と、落ちる速さ */

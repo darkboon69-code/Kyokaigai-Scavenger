@@ -205,5 +205,22 @@
   "truck.throw.2": {"at": 2730880, "size": 4747, "sec": 0.44},
   "truck.crash.0": {"at": 2735627, "size": 15719, "sec": 1.519},
   "truck.steam.0": {"at": 2751346, "size": 20421, "sec": 2.0},
-  "bgm.boss": {"at": 2771767, "size": 672750, "sec": 55.728, "loop": 0.15}
+  "bgm.boss": {"at": 2771767, "size": 672750, "sec": 55.728, "loop": 0.15},
+  "lurk.tick.0": {"at": 3444517, "size": 2919, "sec": 0.243},
+  "lurk.tick.1": {"at": 3447436, "size": 3441, "sec": 0.308},
+  "lurk.hiss.0": {"at": 3450877, "size": 10494, "sec": 1.0},
+  "lurk.leap.0": {"at": 3461371, "size": 5792, "sec": 0.526},
+  "lurk.land.0": {"at": 3467163, "size": 6576, "sec": 0.601},
+  "lurk.climb.0": {"at": 3473739, "size": 6576, "sec": 0.615},
+  "lurk.die.0": {"at": 3480315, "size": 14151, "sec": 1.363},
+  "sorter.roll.0": {"at": 3494466, "size": 14935, "sec": 1.447},
+  "sorter.roll.1": {"at": 3509401, "size": 14935, "sec": 1.447},
+  "sorter.turn.0": {"at": 3524336, "size": 12323, "sec": 1.191},
+  "sorter.draw.0": {"at": 3536659, "size": 10494, "sec": 1.0},
+  "sorter.ram.0": {"at": 3547153, "size": 5531, "sec": 0.499},
+  "nuke.run.0": {"at": 3552684, "size": 6576, "sec": 0.62},
+  "lure.throw.0": {"at": 3559260, "size": 3441, "sec": 0.3},
+  "lure.hit.0": {"at": 3562701, "size": 6315, "sec": 0.58},
+  "lure.hit.1": {"at": 3569016, "size": 6315, "sec": 0.58},
+  "lure.hit.2": {"at": 3575331, "size": 6315, "sec": 0.58}
 }

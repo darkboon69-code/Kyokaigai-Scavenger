@@ -1,10 +1,11 @@
 import type { Texture } from "pixi.js";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import type { Enemy } from "../core/sim/enemy";
-import { aimRing, bang, foeBar } from "./scrawl";
+import { aimRing, ask, bang, foeBar, web } from "./scrawl";
 import { LOCK_SEC, aimPoint, aimTilt, buried, raging, muzzleOf, weakRect } from "../core/sim/enemy";
+import { TILE } from "../core/sim/tilemap";
 import type { World } from "../core/sim/world";
-import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, WHEELS, birdFrame, dogFrame, droneFrame, droneTilt, hasFoeArt, mudFrame, raiderFrame } from "./foe-pose";
+import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, WHEELS, birdFrame, dogFrame, droneFrame, droneTilt, hasFoeArt, lurkFrame, mudFrame, raiderFrame, sorterFrame } from "./foe-pose";
 
 /** ドロハミが潜ったとき、体が沈む深さ */
 const MUD_DEEP = 31;
@@ -19,12 +20,14 @@ export class FoeView {
   private readonly sprites = new Map<Enemy, { box: Container; legs: Sprite; body: Sprite; flash: Sprite; blades: Sprite[]; soil: Graphics | null }>();
   private readonly art = new Container();
   /** 収集車。残骸になっても同じ絵を使い続ける */
+  /** 糸に掛かった、死んだドローン */
+  private readonly husk = new Sprite();
   private truck: { box: Container; body: Sprite; flash: Sprite; wheels: Sprite[] } | null = null;
   /** 「ID.コマ番号」の絵 */
   readonly textures = new Map<string, Texture>();
 
   constructor() {
-    this.root.addChild(this.art, this.shapes);
+    this.root.addChild(this.art, this.husk, this.shapes);
   }
 
   render(world: World, alpha: number): void {
@@ -37,6 +40,8 @@ export class FoeView {
       s.box.destroy({ children: true });
       this.sprites.delete(e);
     }
+    for (const w of world.webs) web(g, w.x, w.y);
+    this.drawHusk(world, g);
     this.drawTruck(world, alpha, g);
     for (const e of world.enemies) {
       if (e.def.ai === "truck") continue;
@@ -46,6 +51,7 @@ export class FoeView {
       const art = hasFoeArt(e.id) && this.textures.size > 0;
       const top = art ? (FOE_FRAMES[`${e.id}.0`]?.[5] ?? 0) / FOE_DENSITY + (LIFT[e.id] ?? 0) : e.h;
       const w = weakRect(e);
+      if (e.def.ai === "lurk" && !e.up && (e.state === "attack" || e.state === "chase")) g.moveTo(e.homeX, e.homeY - e.h).lineTo(x - 30 * e.facing, y - 34).stroke({ width: 1.4, color: 0xd9dcd6, alpha: 0.7 });
       if (art) {
         if (e.def.ai === "drone" || e.def.ai === "raider") this.beam(g, e, x, y, world);
         this.picture(e, x, y, warn, world.time);
@@ -57,9 +63,11 @@ export class FoeView {
         else this.drone(g, e, x, y, color, line, world);
         g.roundRect(w.x0 - e.x + x + 6, w.y0 - e.y + y + 6, w.x1 - w.x0 - 12, w.y1 - w.y0 - 12, 5).fill({ color: 0xe8b04c, alpha: 0.75 });
       }
-      if (e.hp < e.def.hp && !buried(e)) foeBar(g, x, y - top - 16, e.hp / e.def.hp);
-      if (warn) bang(g, x, y - top - 43, 23);
-      if (world.target === e) aimRing(g, x, y - top / 2, e.w / 2 + (art ? 18 : 6), top / 2 + 6);
+      if (e.hp < e.def.hp && !buried(e)) foeBar(g, x, e.up ? y + 10 : y - top - 16, e.hp / e.def.hp);
+      const at = e.up ? y + 24 : y - top - 43; // 天井の敵の印は、体の下に出す
+      if (warn) bang(g, x, at, 23);
+      else if (e.baited) ask(g, x, at, 23);
+      if (world.target === e) aimRing(g, x, e.up ? y - e.h / 2 : y - top / 2, e.w / 2 + (art ? 18 : 6), top / 2 + 6);
       if (art) continue;
 
       let label = this.labels.get(e);
@@ -88,12 +96,14 @@ export class FoeView {
     }
     const drone = e.def.ai === "drone";
     const raider = e.def.ai === "raider";
-    const n = drone ? droneFrame(e) : raider ? raiderFrame(e) : e.def.ai === "mud" ? mudFrame(e) : e.def.ai === "bird" ? birdFrame(e) : dogFrame(e);
+    const n = drone ? droneFrame(e) : raider ? raiderFrame(e) : e.def.ai === "mud" ? mudFrame(e) : e.def.ai === "bird" ? birdFrame(e) : e.def.ai === "lurk" ? lurkFrame(e) : e.def.ai === "sorter" ? sorterFrame(e) : dogFrame(e);
     const bent = raider && n >= 6; // 構えている間は、腰から上だけを狙いに合わせて傾ける
     const [px, py] = (bent && e.def.pivot) || [0, 0];
     const tilt = bent ? aimTilt(e) * (e.state === "windup" ? Math.min(1, e.time / 0.18) : 1) : 0;
     s.box.position.set(x, y - (LIFT[e.id] ?? 0));
-    s.box.scale.x = e.facing;
+    // 向きを変える間は、横幅を縮めて回り込むように見せる
+    s.box.scale.set(e.facing * (e.def.ai === "sorter" && e.turn > 0 && e.turn < 0.25 ? 0.25 + e.turn * 3 : 1), e.up ? -1 : 1);
+    if (e.up) s.box.position.y = y - e.h;
     s.box.rotation = drone ? (droneTilt(e) * e.facing * Math.PI) / 180 : 0;
     s.legs.visible = bent;
     if (bent) this.place(s.legs, `${e.id}.${n}.low`);
@@ -105,7 +115,7 @@ export class FoeView {
       if (s.soil) p.mask = s.soil;
       p.rotation = (tilt * Math.PI) / 180;
     }
-    s.body.tint = s.legs.tint = warn && !drone && !raider ? 0xffc890 : e.def.tint ?? 0xffffff;
+    s.body.tint = s.legs.tint = warn && !drone && !raider ? 0xffc890 : e.def.tint ?? (e.up ? 0xb9b2aa : 0xffffff); // 天井では、暗がりに少し溶けこませる
     s.flash.visible = e.flash > 0;
     const hub = ROTORS[e.id]?.[n];
     if (hub) s.blades.forEach((b, i) => {
@@ -119,6 +129,25 @@ export class FoeView {
   }
 
   /** 収集車。走ると車輪が回り、止まると運転席が前へ倒れる。倒した後は黒ずんだ残骸になる */
+  private drawHusk(world: World, g: Graphics): void {
+    const at = world.map.room.husk, texture = this.textures.get("EN-R1-02.0"), f = FOE_FRAMES["EN-R1-02.0"];
+    this.husk.visible = !!at;
+    if (!at || !texture || !f) return;
+    const x = (at[0] + 0.5) * TILE, top = at[1] * TILE, y = top + 104, sway = Math.sin(world.time * 0.8) * 0.05;
+    web(g, x, top);
+    for (const dx of [-30, -11, 9, 31]) g.moveTo(x + dx * 1.5, top).lineTo(x + dx, y - 26 + Math.abs(dx) * 0.2);
+    g.stroke({ width: 1.3, color: 0xdfe2dc, alpha: 0.6 });
+    this.husk.texture = texture;
+    this.husk.pivot.set(f[4], f[5]);
+    this.husk.position.set(x, y);
+    this.husk.scale.set(1 / FOE_DENSITY);
+    this.husk.rotation = 0.34 + sway;
+    this.husk.tint = 0x8d8a84;
+    // 切れかけの電灯。この光に飛びついたと分かるように、ときどき点く
+    const lit = Math.sin(world.time * 2.1) > 0.2 && Math.sin(world.time * 31) > -0.4 ? 1 : 0.15;
+    for (const [r, a] of [[24, 0.07], [12, 0.16], [4, 0.7]] as const) g.circle(x + 24, y - 12, r).fill({ color: 0xffb45e, alpha: a * lit });
+  }
+
   private drawTruck(world: World, alpha: number, g: Graphics): void {
     const e = world.enemies.find((o) => o.def.ai === "truck"), { wreck } = world;
     const on = (e ?? wreck) && this.textures.size > 0;

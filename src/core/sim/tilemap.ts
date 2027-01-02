@@ -28,8 +28,12 @@ export interface Surge {
 }
 
 export interface RoomData {
-  /** 環境の生き物。襲わず、倒せない。at は水面の上にいる範囲、n は数 */
-  life?: { id: string; at: [number, number]; n: number }[];
+  /** 環境の生き物。襲わず、倒せない。at は水面の上にいる範囲、n は数。陸の生き物は、立つ床の行 row と、逃げこむ穴の列 hole を持つ */
+  life?: { id: string; at: [number, number]; n: number; row?: number; hole?: number }[];
+  /** 天井の糸に掛かった、死んだドローンの位置（天井の下の行） */
+  husk?: [number, number];
+  /** 初めて入ったときに出す、ひとこと */
+  tip?: string;
   id: string;
   name: string;
   /** 出撃で現れる位置。昇降機のある部屋だけが持つ */
@@ -73,7 +77,7 @@ export interface RoomData {
   /** 品の置き場所と抽選表 */
   loot?: { at: [number, number]; table: string; /** 品がある確率。表の値より優先する */ rate?: number; /** 今はまだ届かない品が必要とするスキル */ needs?: string }[];
   /** 敵のIDと、足元のマス */
-  enemies?: { id: string; at: [number, number]; /** 放水が始まってから、水音に寄ってくる */ late?: true }[];
+  enemies?: { id: string; at: [number, number]; /** 放水が始まってから、水音に寄ってくる */ late?: true; /** 仕分け機が往復する左右の列 */ path?: [number, number] }[];
 }
 
 export interface Box {
@@ -186,12 +190,16 @@ export class TileMap {
     return true;
   }
 
-  /** 足元にある動く棚の番号。なければ -1 */
+  /** 仕分け機の荷台。上に立って運ばれる。World が毎回置き直す */
+  carts: { x0: number; x1: number; y: number }[] = [];
+  /** 上に乗れる動く物の、今の位置。棚、荷台の順 */
+  private plates(): { x0: number; x1: number; y: number }[] {
+    return [...(this.room.lifts ?? []).map((l) => liftNow(l, this.clock)), ...this.carts];
+  }
+
+  /** 足元にある動く棚か荷台の番号。なければ -1 */
   liftAt(b: Box): number {
-    return (this.room.lifts ?? []).findIndex((l) => {
-      const at = liftNow(l, this.clock);
-      return Math.abs(b.y - at.y) < 0.01 && b.x + b.w / 2 > at.x0 && b.x - b.w / 2 < at.x1;
-    });
+    return this.plates().findIndex((at) => Math.abs(b.y - at.y) < 0.01 && b.x + b.w / 2 > at.x0 && b.x - b.w / 2 < at.x1);
   }
 
   /** 棚を dt だけ進め、乗っている人を一緒に運ぶ */
@@ -206,8 +214,8 @@ export class TileMap {
 
   /** 縦へ動かした後に、動く棚へ乗ったか。before は動かす前の足元 */
   catchLift(b: Box, before: number, dt: number): boolean {
-    for (const l of this.room.lifts ?? []) {
-      const at = liftNow(l, this.clock), was = liftNow(l, this.clock - dt).y;
+    for (const [i, at] of this.plates().entries()) {
+      const l = this.room.lifts?.[i], was = l ? liftNow(l, this.clock - dt).y : at.y;
       if (b.x + b.w / 2 <= at.x0 || b.x - b.w / 2 >= at.x1 || before > Math.max(at.y, was) + EPS || b.y < at.y) continue;
       if ([b.x - b.w / 2 + 1, b.x, b.x + b.w / 2 - 1].some((x) => this.solidAt(x, at.y - b.h + 0.5))) continue; // 頭がつかえる
       b.y = at.y;

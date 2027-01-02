@@ -352,6 +352,23 @@ S["bgm.boss"], _ = compose(src, band, drive, thump, norm, fade)
 LOOPS.add("bgm.boss")
 
 
+# ---- エリア3の生き物と機械：カゲバリ、仕分け機、ヌケミチ、投げた光り物
+legs = lambda n, gap, r: [(band(src(P + "metalClick", 0, 0.08, r * (1 + 0.1 * (i % 3))), 900, 6500), 0.5 + 0.3 * (i % 2), i * gap * (1 + 0.15 * (i % 2))) for i in range(n)]
+add("lurk.tick", fade(mix(*legs(4, 0.055, 1.5)), 0.001, 0.05), fade(mix(*legs(6, 0.045, 1.35)), 0.001, 0.05))
+add("lurk.hiss", fade(mix((band(src(G + "hiss-2", 0, 0.8, 0.8), 300, 7000), 1), (band(src(G + "crickets-3", 0.1, 0.5, 0.5), 400, 5000), 0.7), *legs(5, 0.05, 1.2)), 0.02, 0.2))
+add("lurk.leap", mix((swish(0.45, 250, 1500), 0.8), (fade(band(src(G + "hiss-3", 0, 0.5, 0.95), 300, 7000), 0.01, 0.2), 0.7)))
+add("lurk.land", mix((drive(src(I + "impactSoft_heavy_003", rate=0.9), 2), 0.9), (src(I + "impactWood_medium_001", rate=0.8), 0.5), *legs(4, 0.03, 1.2)))
+add("lurk.climb", fade(mix((band(src(P + "creak3", 0, 0.7, 1.7), 600, 5000), 0.5), *legs(9, 0.07, 1.4)), 0.01, 0.15))
+add("lurk.die", fade(mix((band(src(G + "hiss-1", 0, 1.0, 0.62), 200, 5000), 0.9), (src(G + "squish-3", rate=0.75), 0.7, 0.08), (src(I + "impactWood_heavy_002", rate=0.75), 0.7, 0.4), *legs(7, 0.06, 1.1)), 0.005, 0.25))
+add("sorter.roll", *[fade(mix((band(src(G + "drill-1", at, 0.55, 0.38), 50, 900), 0.8), (src(I + "impactMetal_light_001", rate=0.6), 0.25, 0.12)), 0.12, 0.3) for at in (0.1, 0.35)])
+add("sorter.turn", mix((src(G + "lever-1", rate=0.75), 0.7), (tone([740], 0.13), 0.28, 0.1), (tone([740], 0.13), 0.28, 0.36), (fade(band(src(G + "drill-1", 0.2, 0.6, 0.55), 60, 1300), 0.05, 0.25), 0.5, 0.1)))
+add("sorter.draw", mix((fade(band(src(G + "drill-3", 0.05, 0.7, 0.7), 90, 2600), 0.1, 0.1), 0.7), (band(src(G + "hiss-4", 0, 0.5, 1.1), 700, 7000), 0.4, 0.25), (tone([880], 0.1), 0.3), (tone([880], 0.1), 0.3, 0.2), (tone([880], 0.1), 0.3, 0.4)))
+add("sorter.ram", mix((src(I + "impactPlate_heavy_001", rate=0.7), 1), (band(src(G + "hiss-4", 0.05, 0.4, 0.9), 500, 7000), 0.6), (thump(95, 40, 0.25), 0.8)))
+add("nuke.run", mix((band(src(F + "chicken-1", 0, 0.35, 2.7), 1500, 9000), 0.35), (grit(0.5, 50, 0.9), 0.7, 0.12)))
+add("lure.throw", swish(0.3, 300, 1700))
+add("lure.hit", *[mix((src(I + f"impactTin_medium_00{i}", rate=1.15), 0.9), (src(I + f"impactGlass_light_00{i}", rate=0.9), 0.3, 0.02), (src(F + "casing-3", 0.35, 0.4, 0.8), 0.25, 0.08)) for i in (0, 2, 3)])
+
+
 def encode(item):
     name, x = item
     x = np.atleast_2d(x)

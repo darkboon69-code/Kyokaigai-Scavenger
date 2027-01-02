@@ -1,6 +1,6 @@
 import { angleTo, assist, pickTarget } from "./aim";
 import type { Enemy, EnemyDef } from "./enemy";
-import { aimPoint, buried, createEnemy, enter, stepEnemy, exposed, weakRect } from "./enemy";
+import { aimPoint, buried, createEnemy, enter, stepEnemy, exposed, weakRect, provoke, SORT_ANGRY } from "./enemy";
 import type { Rect } from "./geom";
 import { rectOf, segmentRect, touches } from "./geom";
 import type { Drop, LootData } from "./loot";
@@ -107,7 +107,7 @@ export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; 
   /** 途中で部屋を出た放水の、始まってからの秒数 */
   surge?: number | null;
   /** 前の部屋から引き継ぐ動き */
-  carry?: Partial<Pick<Player, "facing" | "vx" | "vy" | "stamina" | "mode" | "runTime" | "aim">>;
+  carry?: Partial<Pick<Player, "facing" | "vx" | "vy" | "stamina" | "mode" | "runTime" | "aim" | "hold">>;
 }
 
 /** 画面側に知らせる出来事 */
@@ -118,6 +118,10 @@ export interface Cue { id: string; x: number; y: number; v: number }
 
 /** 走りで片足が着く間隔（runTime の秒）。絵の12コマで2歩 */
 export const STEP_SEC = 0.348;
+/** 弾や刃が当たると、金属の音がする敵 */
+const METAL = new Set(["drone", "truck", "sorter"]);
+/** 仕分け機の車輪の音の間隔と、押し板が伸びる長さ（px） */
+const SORTER_STEP = 46, PRESS = 74;
 /** 犬の足音の間隔（px） */
 const DOG_STEP = 40;
 /** ドロハミが這う音と、鳥の足音の間隔 */
@@ -161,6 +165,8 @@ export interface Player extends Box {
   readyTime: number;
   /** 品に手を伸ばし続けた時間。離したり動いたりすると0に戻る */
   pickHold: number;
+  /** 手に持っている光り物の品と、投げる動きの残り時間 */
+  hold: string | null; throwTime: number;
   /** 品を拾い上げる動きの残り時間と、その品 */
   pickTime: number; picked: { item: string; x: number; y: number } | null;
 }
@@ -181,6 +187,10 @@ const TAP_SEC = 0.25;
 const SEARCH_SEC = 0.7;
 /** ワイヤーの届く長さ、巻き取る速さ、あきらめるまでの時間。フックから足元までの長さと、離れるときに跳ね上がる速さ（ジャンプに対する割合） */
 const WIRE_REACH = 280, WIRE_SPEED = 640, WIRE_SEC = 0.7, WIRE_HANG = 112, WIRE_HOP = 0.72;
+/** 光り物が敵の気を引いている時間、投げる動きの長さ */
+export const LURE_SEC = 6, THROW_SEC = 0.32;
+/** 投げた光り物。time は、最初に床へ当たってからの残り時間 */
+export interface Lure extends Box { item: string; vx: number; vy: number; rest: boolean; time: number | null; spin: number }
 /** 噴射の炎が見える時間 */
 export const JET_SEC = 0.24;
 /** 燃え続ける時間と、傷を受ける間隔 */
@@ -233,6 +243,8 @@ export class World {
   slain: string[] = [];
   enemies: Enemy[] = [];
   target: Enemy | null = null;
+  /** カゲバリの巣が張ってある天井 */
+  readonly webs: { x: number; y: number }[];
   /** 倒したボスの残骸 */
   wreck: { id: string; x: number; y: number; facing: 1 | -1; at: number } | null = null;
   /** 地面が揺れている強さ。見た目だけに使う */
@@ -247,6 +259,8 @@ export class World {
   spot: "gate" | "camp" | "crate" | "barrier" | "locked" | "valve" | "surge" | "note" | null = null;
   /** ワイヤーが届くフックの番号。なければ -1 */
   hook = -1;
+  /** 投げてある光り物。新しく投げると、前の物は消える */
+  lure: Lure | null = null;
   /** 最後に使ったフック。着地するか、ほかのフックを使うまで、続けては使えない */
   private usedHook = -1;
   /** 放水が始まってからの秒数。落ちていなければ null */
@@ -306,7 +320,7 @@ export class World {
       vx: 0, vy: 0, facing: 1, grounded: false, crouching: false, aim: 0, stamina: tune.staminaMax,
       coyote: 0, jumpBuffer: 0, dodgeBuffer: 0, dropTimer: 0,
       dodgeTime: 0, dodgeDir: 1, backstep: false, sliding: false, fireCooldown: 0, boosted: false, jetTime: 0,
-      heat: 0, runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickHold: 0, pickTime: 0, picked: null, wire: null, slung: false,
+      heat: 0, runTime: 0, stateTime: 0, landTime: 0, flashTime: 0, readyTime: 0, pickHold: 0, pickTime: 0, picked: null, hold: null, throwTime: 0, wire: null, slung: false,
       hp: tune.hpMax, hurtTime: 0, safeTime: 0, ammo: tune.magazine, reloadTime: 0, mode: "gun", swing: 0,
     };
     if (!this.canStand()) this.slide(1, 0); // 狭い所で中断したら、滑っている途中から続ける
@@ -325,6 +339,7 @@ export class World {
       this.surge = at.surge;
       map.swell = 1;
     }
+    this.webs = (map.room.enemies ?? []).filter((e) => defs[e.id]?.ai === "lurk").map((e) => ({ x: (e.at[0] + 0.5) * TILE, y: e.at[1] * TILE }));
     this.spawnEnemies();
   }
 
@@ -352,7 +367,7 @@ export class World {
       if (this.dead.includes(slot) || (e.late && this.surge === null)) continue;
       if (this.enemies.some((o) => o.slot === slot)) continue;
       if (!def) throw new Error(`敵の定義がありません: ${e.id}`);
-      this.enemies.push(createEnemy(e.id, def, (e.at[0] + 0.5) * TILE, e.at[1] * TILE, slot));
+      this.enemies.push(createEnemy(e.id, def, (e.at[0] + 0.5) * TILE, e.at[1] * TILE, slot, e.path ? [(e.path[0] + 0.5) * TILE, (e.path[1] + 0.5) * TILE] : null));
     }
   }
 
@@ -412,7 +427,7 @@ export class World {
     p.prevX = p.x;
     p.prevY = p.y;
     p.stateTime += dt;
-    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime", "swing", "jetTime", "readyTime", "pickTime"] as const)
+    for (const key of ["coyote", "jumpBuffer", "dodgeBuffer", "dropTimer", "dodgeTime", "fireCooldown", "landTime", "flashTime", "hurtTime", "safeTime", "swing", "jetTime", "readyTime", "pickTime", "throwTime"] as const)
       p[key] = p[key] - dt > 1e-9 ? p[key] - dt : 0; // 小数の誤差で1回余分に続くのを防ぐ
     if (p.fireCooldown <= 0 || p.reloadTime > 0) p.heat = Math.max(0, p.heat - (k.bloom?.calm ?? 0) * dt);
     if (input.jump) p.jumpBuffer = k.bufferSec;
@@ -446,6 +461,7 @@ export class World {
     if (!this.still(input)) p.pickTime = 0;
     this.updateGas(dt);
     this.updateItems(input, dt);
+    this.updateLure(dt);
     this.updateEnemies(dt);
     this.updateShots(dt);
     const exit = this.left || !this.alive ? null : this.map.exitAt(p.x, p.y);
@@ -853,11 +869,11 @@ export class World {
       // 見えているエンジンに届くなら、そこを打つ
       const engine = e.open ? near(weakRect(e)) : null, at = engine ?? near(r);
       if (!at) continue;
-      const { x, y } = at;
+      const { x, y } = at, behind = e.def.ai === "sorter" && this.soft(e, p.facing); // 仕分け機の無防備な後ろ
       this.struck.add(e);
-      this.sparks.push({ x, y: Math.min(y + 8, r.y1), time: 0.15, kind: engine ? "weak" : "hit" });
-      this.cue(e.def.ai === "drone" || e.def.ai === "truck" ? "metal.hit" : `flesh.${m.blow}`, e);
-      this.damageEnemy(e, (this.tune.basePower ?? this.tune.power) * m.ratio * (e.open ? this.tune.weakRate : 1));
+      this.sparks.push({ x, y: Math.min(y + 8, r.y1), time: 0.15, kind: engine || behind ? "weak" : "hit" });
+      this.cue(METAL.has(e.def.ai) ? "metal.hit" : `flesh.${m.blow}`, e);
+      this.damageEnemy(e, (this.tune.basePower ?? this.tune.power) * m.ratio * (e.open || behind ? this.tune.weakRate : 1), this.soft(e, p.facing));
       if (!e.def.armor) this.map.moveX(e, p.facing * m.push * 0.06);
       this.stagger(e, m.stun, p.facing * m.push);
     }
@@ -951,8 +967,67 @@ export class World {
     if (!this.near || !input.useHeld) {
       if (this.spot && this.spot !== "locked") this.events.push({ type: this.spot, item: "" });
       if (this.spot === "surge") this.startSurge();
+      if (!this.near && (!this.spot || this.spot === "locked")) this.throwLure(input);
       this.tap = null;
     } else if ((this.tap += dt) >= TAP_SEC) this.tap = null;
+  }
+
+  /** 手に持っている光り物。荷物から無くなっていれば null */
+  get holding(): string | null {
+    const { hold } = this.player;
+    return hold && this.bag.includes(hold) ? hold : null;
+  }
+
+  /** 光り物を手に持つ。もう一度選ぶと、しまう */
+  grip(id: string): void {
+    this.player.hold = this.holding === id ? null : id;
+  }
+
+  /** 手の光り物を投げる。ふつうは9マスほど先、上を入れると高く、下を入れると手前に落ちる */
+  private throwLure(input: InputFrame): void {
+    const p = this.player, id = this.holding;
+    if (!id || !this.alive || this.dodging || p.hurtTime > 0 || p.throwTime > 0 || p.wire) return;
+    this.bag.splice(this.bag.lastIndexOf(id), 1);
+    if (Math.abs(input.x) > 0.3) p.facing = input.x > 0 ? 1 : -1;
+    const [vx, vy] = input.y < -0.5 ? [230, -590] : input.y > 0.5 ? [170, -180] : [310, -360];
+    const at: Box = { x: p.x, y: p.y - p.h * 0.72, w: 14, h: 14 };
+    if (!this.map.overlaps({ ...at, x: p.x + 16 * p.facing })) at.x += 16 * p.facing;
+    this.lure = { ...at, item: id, vx: vx * p.facing, vy, rest: false, time: null, spin: 0 };
+    p.throwTime = THROW_SEC;
+    if (!this.holding) p.hold = null;
+    this.cue("lure.throw");
+  }
+
+  /** 投げた光り物が、弾んで、音を立てて止まる */
+  private updateLure(dt: number): void {
+    const l = this.lure;
+    if (!l) return;
+    if (l.time !== null && (l.time -= dt) <= 0) {
+      this.sparks.push({ x: l.x, y: l.y - 8, time: 0.35, kind: "pick" });
+      this.lure = null;
+      return;
+    }
+    if (l.rest) return;
+    l.vy = Math.min(800, l.vy + 900 * dt);
+    l.spin += l.vx * dt * 0.05;
+    const land = (v: number): void => {
+      l.time ??= LURE_SEC;
+      this.cue("lure.hit", l, Math.min(1, v / 420));
+    };
+    if (this.map.moveX(l, l.vx * dt)) {
+      land(Math.abs(l.vx));
+      l.vx *= -0.35;
+    }
+    l.x = Math.max(8, Math.min(this.map.width - 8, l.x));
+    const hit = this.map.moveY(l, l.vy * dt, false);
+    if (!hit) return;
+    const v = Math.abs(l.vy);
+    if (hit === "floor") {
+      if (v > 50) land(v);
+      l.vx *= 0.5;
+      l.rest = v < 110;
+    }
+    l.vy = l.rest ? 0 : hit === "floor" ? -v * 0.38 : 0;
   }
 
   /** 品のそばで、拾うボタンか下を押し続けると拾う。押したままなら、次の品も続けて拾う */
@@ -1098,15 +1173,15 @@ export class World {
     const n = Math.hypot(x1 - x0, y1 - y0) || 1;
     const ex = x0 + ((x1 - x0) / n) * (n * at + first.w);
     const ey = y0 + ((y1 - y0) / n) * (n * at + first.w);
-    const weak = exposed(first) && segmentRect(x0, y0, ex, ey, weakRect(first)) !== null;
-    this.cue(first.def.ai === "drone" || first.def.ai === "truck" ? "bullet.metal" : "bullet.flesh", first, weak ? 1.3 : 1);
+    const open = this.soft(first, dir[0]), weak = open && segmentRect(x0, y0, ex, ey, weakRect(first)) !== null;
+    this.cue(METAL.has(first.def.ai) ? "bullet.metal" : "bullet.flesh", first, weak ? 1.3 : 1);
     through.add(first);
     if (this.tune.burn) {
       if (first.burn <= 0) this.cue("ignite", first);
       first.burn = BURN_SEC;
       first.burnPower = (this.tune.basePower ?? this.tune.power) * this.tune.burn;
     }
-    this.damageEnemy(first, power * (weak ? this.tune.weakRate : 1));
+    this.damageEnemy(first, power * (weak ? this.tune.weakRate : 1), open);
     if (stagger) this.stagger(first, stagger, Math.sign(x1 - x0) * 150);
     this.sparks.push({ x: x0 + (x1 - x0) * at, y: y0 + (y1 - y0) * at, time: 0.15, kind: weak ? "weak" : "hit" });
     return true;
@@ -1118,11 +1193,19 @@ export class World {
     return e.def.ai === "truck" && e.open && segmentRect(x, y, x + vx * n, y + vy * n, weakRect(e)) !== null;
   }
 
-  private damageEnemy(e: Enemy, amount: number): void {
-    e.hp -= exposed(e) ? amount : amount * (e.def.armor ?? 1);
+  /** 守りのない所へ当たるか。仕分け機は、前の押し板が傷を防ぐ。dirX は攻撃の向き */
+  private soft(e: Enemy, dirX: number): boolean {
+    return e.def.ai === "sorter" ? dirX * e.facing > 0 : exposed(e);
+  }
+
+  private damageEnemy(e: Enemy, amount: number, open = exposed(e)): void {
+    e.hp -= open ? amount : amount * (e.def.armor ?? 1);
     e.flash = 0.08;
     if (e.def.ai === "bird") {
       if (e.state !== "chase") enter(e, "recover");
+    } else if (e.def.ai === "lurk") provoke(e, this.player.x, this.player.y);
+    else if (e.def.ai === "sorter") { // 後ろから撃たれると、少しして振り向く
+      if (open && e.state === "idle" && e.turn <= 0) e.turn = SORT_ANGRY;
     } else if (e.state === "idle") {
       e.facing = this.player.x >= e.x ? 1 : -1;
       enter(e, "chase");
@@ -1146,7 +1229,7 @@ export class World {
       for (let i = 0; i < 5; i++) this.sparks.push({ x: e.x + (i - 2) * 62, y: e.y - 40 - ((i * 37) % 90), time: 0.8 + i * 0.16, kind: "boom" });
       this.events.push({ type: "boss", item: e.id });
     }
-    if (e.def.ai === "drone") this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.5, kind: "blast" });
+    if (e.def.ai === "drone" || e.def.ai === "sorter") this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.5, kind: "blast" });
     else this.sparks.push({ x: e.x, y: e.y - e.h / 2, time: 0.35, kind: "dead" });
   }
 
@@ -1181,7 +1264,7 @@ export class World {
       this.dead = [];
       this.spawnEnemies();
     }
-    const seen = { x: p.x, y: p.y, h: p.h, alive, wet: this.wet, quiet: p.crouching || Math.abs(p.vx) < 20, loud: this.noise > 2.5, roar: this.roar() };
+    const seen = { x: p.x, y: p.y, h: p.h, alive, wet: this.wet, quiet: p.crouching || Math.abs(p.vx) < 20, loud: this.noise > 2.5, roar: this.roar() ?? this.bait?.x, ...(this.bait ? { lure: this.bait } : {}) };
     for (const e of this.enemies) {
       if (e.burn > 0) {
         e.burn = Math.max(0, e.burn - dt);
@@ -1193,7 +1276,7 @@ export class World {
         }
       }
       if (e.burn > 0 && buried(e)) e.burn = 0; // 泥と水で火が消える
-      const { state, x } = e;
+      const { state, x, turn } = e, aboard = e.def.ai === "sorter" && p.grounded && p.dropTimer <= 0 && Math.abs(p.y - (e.y - e.h)) < 0.01 && Math.abs(p.x - e.x) < (e.w + p.w) / 2;
       const shot = stepEnemy(e, seen, this.map, dt);
       e.x = Math.max(e.w / 2, Math.min(this.map.width - e.w / 2, e.x)); // 出口から外へは出ない
       if (e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(e.def.ai === "truck" && e.act === "throw" && e.state !== "chase" ? `truck.${e.state === "windup" ? "hopper" : "toss"}` : `${e.def.ai}.${e.state}`, e);
@@ -1201,9 +1284,22 @@ export class World {
       if (e.def.ai === "mud" && e.sunk === 0 && e.grounded && Math.floor(e.x / MUD_STEP) !== Math.floor(x / MUD_STEP)) this.cue("mud.step", e);
       if (e.def.ai === "mud" && state !== e.state && (e.state === "attack" || (state === "recover" && e.state === "idle"))) this.splash(e);
       if (e.def.ai === "bird" && e.grounded && Math.floor(e.x / BIRD_STEP) !== Math.floor(x / BIRD_STEP)) this.cue("bird.step", e);
+      if (aboard) this.map.moveX(p, e.x - x);
+      if (e.def.ai === "sorter" && Math.floor(e.x / SORTER_STEP) !== Math.floor(x / SORTER_STEP)) this.cue("sorter.roll", e);
+      if (e.def.ai === "sorter" && e.turn > 0 && turn <= 0) this.cue("sorter.turn", e);
+      if (e.def.ai === "lurk" && state !== e.state && (e.state === "recover" || e.state === "chase")) this.cue(e.state === "recover" ? "lurk.land" : "lurk.climb", e);
       if (e.def.ai === "raider" && e.grounded && Math.floor(e.x / RAIDER_STEP) !== Math.floor(x / RAIDER_STEP)) this.cue("raider.step", e);
       if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, round: e.def.ai === "raider", ...(shot.fall ? { fall: shot.fall, left: 2400 } : {}), pierce: 0, through: new Set() });
-      if ((e.def.ai === "dog" || e.def.ai === "mud") && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
+      if ((e.def.ai === "dog" || e.def.ai === "mud" || e.def.ai === "lurk") && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
+      if (e.def.ai === "sorter" && e.state === "attack" && !e.struck) { // 突き出した押し板
+        const body = rectOf(e), push = { ...body, x0: e.facing > 0 ? e.x + 30 : e.x - 30 - PRESS, x1: e.facing > 0 ? e.x + 30 + PRESS : e.x - 30, y0: body.y0 + 24 };
+        if (touches(push, rectOf(p)) && this.hurt(e.def.damage, e.x)) {
+          e.struck = true;
+          p.vx = e.facing * 420;
+          p.vy = -210;
+          p.grounded = false;
+        }
+      }
       if (e.def.ai !== "truck") continue;
       if (shot) this.cue("truck.throw", e);
       if (state === "attack" && e.state === "recover" && e.act === "ram") { // 壁にぶつかった
@@ -1218,7 +1314,13 @@ export class World {
       if (((e.state === "attack" && e.act === "ram") || (state === "attack" && e.act === "ram")) && !e.struck && touches(r, rectOf(p)) && this.hurt(e.def.damage, e.x - e.facing * e.w)) e.struck = true;
     }
     this.enemies = this.enemies.filter((e) => !e.gone);
+    this.map.carts = this.enemies.filter((e) => e.def.ai === "sorter").map((e) => ({ x0: e.x - e.w / 2, x1: e.x + e.w / 2, y: e.y - e.h }));
     if (this.target?.gone) this.target = null;
+  }
+
+  /** 音を立てて転がっていて、敵の気を引く光り物 */
+  private get bait(): Lure | null {
+    return this.lure?.time != null ? this.lure : null;
   }
 
   /** 敵のまわりに上がる水しぶき */

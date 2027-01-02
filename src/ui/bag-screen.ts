@@ -38,6 +38,7 @@ export class BagScreen {
         el("div", { class: "dim" }, d ? t(`kind.${d.kind}` as TextKey) : ""),
         el("div", {}, t("bag.value", { value: itemValue(id) })),
         accText(id) && el("div", { class: "msg0" }, accText(id)),
+        !!ITEMS[id]?.lure && !this.found && el("div", { class: "dim hint" }, t("bag.lure")),
         itemHint(id) && el("div", { class: "dim hint" }, itemHint(id)),
         heal > 0 && el("div", {}, t("bag.heal", { n: heal }))));
   }
@@ -67,6 +68,7 @@ export class BagScreen {
           use.disabled = world.player.hp >= world.tune.hpMax;
           row.append(use);
         }
+        if (ITEMS[id]?.lure) row.append(button(t(world.holding === id ? "bag.unhold" : "bag.hold"), () => { world.grip(id); this.close(); }, "btn-hold"));
         row.append(button(t("bag.drop"), () => { world.discard(i); this.picked = null; this.draw(); }, "btn-drop"));
       }
     }

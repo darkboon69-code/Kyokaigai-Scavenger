@@ -78,6 +78,22 @@ export class FxView {
     }
   }
 
+  /** 投げた光り物。回りながら飛び、止まると強く光る */
+  drawLure(world: World): void {
+    const l = world.lure, n = l && itemCell(l.item), tex = typeof n === "number" ? this.icons[n] : undefined;
+    if (!l || !tex) return;
+    const fade = l.time === null ? 1 : Math.min(1, l.time * 2), s = this.next(this.items, tex);
+    s.pivot.set(48, 48);
+    s.position.set(Math.round(l.x), Math.round(l.y - 11));
+    s.scale.set(0.34);
+    s.rotation = l.spin;
+    s.alpha = fade;
+    for (const [i, [dx, dy, size]] of ([[0, 14, 1.5], [10, 22, 0.9], [-9, 7, 0.8]] as const).entries()) {
+      const g = this.put("glint.0", l.x + dx, l.y - dy, size, 0, 1, this.items);
+      if (g) g.alpha = fade * (l.time === null ? 0.35 : Math.max(0, Math.sin(world.time * 7 + i * 2.1)) ** 2);
+    }
+  }
+
   /** 収集車の土ぼこり、湯気、煙 */
   private truckSmoke(world: World, alpha: number): void {
     const e = world.enemies.find((o) => o.def.ai === "truck"), { wreck } = world;

@@ -7,7 +7,7 @@ import suit1 from "../../assets/PL-A1.json";
 import suit2 from "../../assets/PL-A2.json";
 import manifest from "../data/assets.json";
 import type { World } from "../core/sim/world";
-import { JET_SEC, turnUp } from "../core/sim/world";
+import { JET_SEC, THROW_SEC, turnUp } from "../core/sim/world";
 import { TILE } from "../core/sim/tilemap";
 import type { ViewSize } from "../core/view";
 import { VIEW_H, VIEW_W_MAX } from "../core/view";
@@ -420,6 +420,11 @@ export class GameView {
       this.showArms(r.pull > 0, false);
       if (r.pull === 0) this.put(near, low.art, shoulder, low.deg);
       this.put(far, `${SUIT}-LOW.${low.far.cell}`, farRoot, low.far.turn);
+    }
+    if (p.throwTime > 0 && r.arm === null) { // 奥の手で光り物を投げる。振りかぶってから、前へ伸ばす
+      const t = 1 - p.throwTime / THROW_SEC;
+      this.parts.farHand.visible = this.parts.farFore.visible = false;
+      this.put(far, `${SUIT}-ARM.far2`, farRoot, lerp(135, -12, t * (2 - t)));
     }
     if (r.arm !== null) this.put(near, `${SUIT}-RLD.${r.arm}`, shoulder, r.turn);
     const taken = weapon.split ? MAG_IN_HAND[r.arm ?? -1] : undefined;

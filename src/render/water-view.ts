@@ -1,0 +1,70 @@
+import { Graphics } from "pixi.js";
+import type { TileMap } from "../core/sim/tilemap";
+import { TILE } from "../core/sim/tilemap";
+import type { World } from "../core/sim/world";
+import { MARGIN } from "./stage";
+
+const WAVE = 12;
+/** 水面のゆれ。2つの波を重ねて、繰り返しに見えないようにする */
+const wave = (x: number, t: number): number => Math.sin(x * 0.045 + t * 1.9) * 1.1 + Math.sin(x * 0.021 - t * 1.3) * 0.9;
+
+/** その列で、水底になる行 */
+const bottom = (map: TileMap, c: number, row: number): number => (row >= map.rows || map.raw(c, row) === "#" ? row : bottom(map, c, row + 1));
+
+/** 水と、漂う毒。主人公より手前に描き、浸かった足が水ごしに見えるようにする */
+export class WaterView {
+  readonly root = new Graphics();
+
+  /** left から width の幅だけを描く */
+  draw(world: World, left: number, width: number): void {
+    const g = this.root.clear(), { map, time } = world;
+    for (const w of map.room.water ?? []) {
+      const top = map.top(w), row = Math.ceil(top / TILE);
+      const c0 = Math.max(w.at[0] === 0 ? -MARGIN.l : w.at[0], Math.floor(left / TILE) - 1), c1 = Math.min(w.at[1] === map.cols - 1 ? w.at[1] + MARGIN.r : w.at[1], Math.ceil((left + width) / TILE) + 1);
+      let from = c0, deep = 0;
+      for (let c = c0; c <= c1 + 1; c++) {
+        const wet = c > c1 || map.raw(c, Math.floor(top / TILE)) === "#" ? 0 : bottom(map, c, row) * TILE - top;
+        if (c > c0 && wet === deep) continue;
+        if (deep > 0) this.pool(g, from * TILE, c * TILE, top, deep, time);
+        from = c;
+        deep = wet;
+      }
+    }
+    for (const s of world.sparks) {
+      if (s.kind !== "splash") continue;
+      const t = 0.4 - s.time;
+      for (let i = -4; i <= 4; i++) {
+        const up = 120 + ((i * 53 + 400) % 90);
+        g.circle(s.x + i * (4 + 70 * t), s.y - up * t + 420 * t * t, 2.4 - t * 3).fill({ color: 0xcfe0d8, alpha: 0.85 - t * 1.8 });
+      }
+    }
+    const p = world.player, top = map.surface(p.x, p.y);
+    if (top !== null && world.depth > 4 && p.grounded) { // 体のまわりに広がる輪
+      const k = (time * (Math.abs(p.vx) > 20 ? 2.2 : 0.8)) % 1;
+      g.ellipse(p.x, top + 1, 20 + k * 24, 2 + k * 2).stroke({ color: 0xdbe8e0, width: 1.4, alpha: 0.6 * (1 - k) });
+    }
+    const { gas } = map.room;
+    if (!gas) return;
+    const x0 = gas[0] * TILE, x1 = (gas[1] + 1) * TILE + (gas[1] === map.cols - 1 ? MARGIN.r * TILE : 0);
+    for (let i = 0; i < 5; i++) g.rect(x0 + i * 14, 0, x1 - x0 - i * 14, map.height).fill({ color: 0xa9ad4a, alpha: 0.035 });
+    for (let i = 0; i * 110 < x1 - x0 - 120; i++) { // 床に近いほど濃い、ゆっくり動くもや
+      const x = x0 + 80 + i * 110 + Math.sin(time * 0.35 + i * 2.1) * 34, y = map.height - 2 * TILE - 26 - ((i * 47) % 90) + Math.sin(time * 0.5 + i) * 7;
+      if (x < left - 120 || x > left + width + 120) continue;
+      for (const r of [1, 0.72, 0.45]) g.ellipse(x, y, 96 * r, 34 * r).fill({ color: 0xbcc05a, alpha: 0.06 });
+    }
+  }
+
+  private pool(g: Graphics, x0: number, x1: number, top: number, deep: number, t: number): void {
+    const line: number[] = [];
+    for (let x = x0; x < x1 + WAVE; x += WAVE) line.push(Math.min(x, x1), top + wave(Math.min(x, x1), t));
+    g.poly([...line, x1, top + deep, x0, top + deep]).fill({ color: 0x38524f, alpha: 0.5 });
+    for (const [d, a] of [[10, 0.1], [34, 0.14], [80, 0.16]] as const) if (deep > d) g.rect(x0, top + d, x1 - x0, deep - d).fill({ color: 0x1c2f30, alpha: a }); // 深いほど暗い
+    for (let x = Math.ceil(x0 / 74) * 74; x < x1 - 20; x += 74) { // 水面に映る光のすじ
+      const y = top + 5 + ((x / 74) % 3) * 3, w = 12 + Math.sin(t * 0.9 + x) * 7;
+      if (y < top + deep - 2) g.rect(Math.min(x + Math.sin(t * 0.6 + x) * 8, x1 - w), y, w, 1.3).fill({ color: 0xc9d9d0, alpha: 0.3 });
+    }
+    g.moveTo(line[0] ?? x0, line[1] ?? top);
+    for (let i = 2; i < line.length; i += 2) g.lineTo(line[i] ?? x1, line[i + 1] ?? top);
+    g.stroke({ color: 0xc6d8cf, width: 1.6, alpha: 0.75 });
+  }
+}

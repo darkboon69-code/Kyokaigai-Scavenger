@@ -40,7 +40,7 @@ function draw(atlas: Atlas, save: SaveData, at: Spot | null, goals: string[]): S
   const { rooms } = atlas.region;
   const seen = new Set(save.world.visitedRooms), opened = openedBarriers(save);
   const next = new Set(rooms.filter((r) => seen.has(r.id)).flatMap((r) => (r.exits ?? []).map((e) => e.to.split(":")[0] ?? "")));
-  if (!atlas.walked(save)) next.add(atlas.region.start);
+  if (!atlas.walked(save) && atlas.region.start) next.add(atlas.region.start);
   // 描く部屋だけが収まる範囲に広げて見せる
   const boxes = rooms.flatMap((r) => (r.map && (seen.has(r.id) || next.has(r.id)) ? [r.map] : []));
   const left = Math.min(...boxes.map((m) => m[0])), top = Math.min(...boxes.map((m) => m[1]));
@@ -71,6 +71,7 @@ function draw(atlas: Atlas, save: SaveData, at: Spot | null, goals: string[]): S
       svg.append(node("rect", { x: x - 1, y: y - 9, width: 2, height: 9, class: opened.has(r.barrier.id) ? "open" : "shut" }));
     }
     if (r.gate) mark(r, r.gate, "昇", save.world.gates.includes(r.gateId ?? "") || r.id === atlas.region.start ? "gate" : "gate off");
+    if (r.valve) mark(r, r.valve.at, "水", "valve");
     if (r.safe) mark(r, r.safe.at, "休", r.safe.id in save.world.camps ? "camp" : "camp off");
   }
   for (const r of rooms) if (goals.includes(r.id) && (seen.has(r.id) || next.has(r.id))) mark(r, [(r.solid[0]?.length ?? 1) / 2, r.solid.length * 0.72], "依", "goal");
@@ -104,7 +105,7 @@ export function areaPanel(atlas: Atlas, save: SaveData, at: Spot | null, goals: 
       el("div", {}, el("h2", {}, t(atlas.region.name as TextKey)), el("span", { class: "dim", id: "map-here" }, ...phrases(...(at ? [t(atlas.room(at.room).name as TextKey), km(atlas.depth(at.room, at.x))] : []), known))),
       el("div", { class: "map-btns" }, ...buttons)),
     box,
-    el("div", { class: "legend dim" }, at && legend("me", "", "map.me"), legend("gate", "昇", "map.gate"), legend("camp", "休", "map.camp"), legend("shut", "", "map.shut"), legend("unknown", "？", "map.unknown"), goals.length > 0 && legend("goal", "依", "quest.mapTo")));
+    el("div", { class: "legend dim" }, at && legend("me", "", "map.me"), legend("gate", "昇", "map.gate"), legend("camp", "休", "map.camp"), legend("shut", "", "map.shut"), save.world.visitedRooms.includes(atlas.region.rooms.find((r) => r.valve)?.id ?? "") && legend("valve", "水", "map.valve"), legend("unknown", "？", "map.unknown"), goals.length > 0 && legend("goal", "依", "quest.mapTo")));
 }
 
 // 広域地図の帯。1kmの幅は変えない。エリアが増えるほど、塗った所だけが右へ伸びる

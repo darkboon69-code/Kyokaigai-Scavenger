@@ -248,6 +248,14 @@ add("flap", *[band(src(f"{P}cloth{i}", rate=0.75), 0, 2600) for i in (1, 3, 4)])
 add("creak", far(src(P + "creak1", rate=0.6), 2200, 1.2, 0.4), far(src(P + "creak3", rate=0.5), 1800, 1.2, 0.4))
 add("gust", band(src(G + "wind-1", 0.8, 5.0), 120), band(src(G + "wind-2", 0.8, 5.0), 120))
 
+# ---- 水：浅瀬を歩く、飛び込む、流れる、水門を回す
+wade = lambda n, at, d, r=1.0: fade(band(src(G + n, at, d, r), 120, 7000), 0.006, d * 0.5)
+add("step.water", mix((wade("splash-2", 0.14, 0.34, 0.9), 1), (sole(0), 0.16)), mix((wade("splash-5", 0.08, 0.34, 0.85), 1), (sole(2), 0.16)), mix((wade("splash-2", 0.1, 0.36, 1.08), 1), (sole(3), 0.16)), mix((wade("splash-4", 0.06, 0.24, 0.8), 0.9), (wade("splash-5", 0.12, 0.3, 1.05), 0.6)))
+add("splash", mix((fade(band(src(G + "splash-3", 0.75, 1.3), 90), 0.01, 0.6), 1), (src(G + "splash-1"), 0.6), (thump(120, 50, 0.18), 0.4)), mix((fade(band(src(G + "splash-3", 0.35, 1.1, 0.9), 90), 0.01, 0.5), 1), (src(G + "splash-5"), 0.6), (thump(120, 50, 0.18), 0.4)))
+add("valve", mix((src(G + "wrench-2", 0.05, 0.9, 0.7), 0.6), (src(P + "creak2", rate=0.7), 0.7, 0.25), (src(P + "creak3", rate=0.7), 0.6, 0.75), (src(F + "gate-1", 0.42, 1.4, 0.8), 0.6, 1.0), (fade(band(src(G + "water_flow-2", 0.2, 3.6, 0.8), 60, 5000), 1.0, 1.6), 0.8, 1.1)))
+add("choke", mask(src(F + "gasp-1", 0.05)), mask(src(F + "gasp-2")))
+S["stream"] = norm(loop(band(src(G + "water_flow-2", 0.2, 8.2), 90, 6500), 1.2), 0.85)
+
 # ---- 環境：鳴り続ける音
 wind = loop(src(G + "wind-4", 0.2, 14.4), 2.0)
 S["wind"] = np.stack([norm(wind, 0.9), norm(np.roll(wind, len(wind) // 2), 0.9)])
@@ -255,7 +263,7 @@ town = loop(band(src(F + "traffic-3", 0.3, 14.0, 0.7), 35, 260), 3.0)[:int(12 * 
 S["town"] = norm(loop(town, 1.5), 0.9)
 S["generator"] = norm(loop(src(F + "generator-2", 0.5, 7.0), 1.0), 0.8)
 S["fridge"] = norm(loop(src(F + "fridge-1", 1.0, 7.0), 1.0), 0.8)
-LOOPS = {"wind", "town", "generator", "fridge", "drone.loop"}
+LOOPS = {"wind", "town", "generator", "fridge", "drone.loop", "stream"}
 PAD = 0.15  # MP3は前後に無音が付くので、繰り返す音は両側に余分を持たせる
 
 

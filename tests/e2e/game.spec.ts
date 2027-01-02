@@ -6,9 +6,10 @@ import { encode } from "../../src/core/save/codec";
 import type { SaveData } from "../../src/core/save/schema";
 import { newSave } from "../../src/core/save/schema";
 
-const region = JSON.parse(readFileSync("src/data/region-r1.json", "utf8")) as { rooms: { id: string; solid: string[]; exits: { side: string; at: number }[] }[] };
+interface Rooms { rooms: { id: string; solid: string[]; exits: { side: string; at: number }[] }[] }
+const REGIONS = ["r1", "r2"].map((id) => JSON.parse(readFileSync(`src/data/region-${id}.json`, "utf8")) as Rooms);
 const URL_ = pathToFileURL("dist/index.html").href;
-interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; suit: string; defense: number; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; music: boolean; played: Record<string, number> }; spot: string | null; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
+interface State { boss: number | null; bosses: string[]; room: string; visited: string[]; gates: string[]; opened: string[]; missing: string[]; mode: string; x: number; y: number; grounded: boolean; crouching: boolean; shots: number; boots: number; credits: number; bootMs: number; hp: number; ammo: number; kills: number; enemies: number; bag: string[]; drops: number; near: string | null; day: number; stored: Record<string, number>; pack: string[]; debt: number; hpMax: number; power: number; magazine: number; gun: { def: string; rarity: number; affixes: { id: string; value: number }[]; pending: object | null; level: number }; reserve: number; trust: number; quests: SaveData["quests"]; suit: string; defense: number; fridge: string[]; rounds: Record<string, number>; weapon: string; melee: string; sliding: boolean; sound: { state: string; loaded: number; failed: number; music: boolean; played: Record<string, number> }; spot: string | null; high: boolean; breath: number; skills: string[]; blueprints: string[]; gunArt: string; gun2: string | null; ammo2: number; camps: Record<string, { slots: number; items: string[] }> }
 const state = (page: Page): Promise<State> => page.evaluate(() => (window as unknown as { kyokaigai: { state: State } }).kyokaigai.state);
 const open = async (page: Page): Promise<void> => {
   await page.goto(URL_);
@@ -519,7 +520,7 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
   });
 }
 
-test("エリア1の13部屋は、どれも仮の図形なしで描ける", async ({ page }) => {
+for (const [i, region] of REGIONS.entries()) test(`エリア${i + 1}の${region.rooms.length}部屋は、どれも仮の図形なしで描ける`, async ({ page }) => {
   await open(page);
   for (const { id, exits, solid } of region.rooms) {
     const floor = exits[0]?.at ?? 12, x = exits[0]?.side === "r" ? (solid[0]?.length ?? 0) * 32 - 64 : 64;
@@ -542,6 +543,61 @@ for (const [debt, text] of [[1000, "400Cだけ立て替え"], [1400, "今回は�
     expect((await state(page)).debt).toBe(1400);
   });
 }
+
+test("ごみ集積場の奥から、エリア2へ歩いて入れる。着いた昇降機から、次は直接出撃できる", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  await open(page);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.world.bosses = ["BO-R1-A"]; d.world.flags["open:r1_yard"] = true; d.world.gates = ["r1_gate_b"]; d.run = run("r1_yard", 52 * 32); });
+  await page.locator("#btn-start").click();
+  await page.keyboard.down("KeyD");
+  await expect.poll(async () => (await state(page)).room).toBe("r2_inlet");
+  await expect(page.locator("#hud-toast")).toContainText("枯れた運河・旧給水区");
+  await expect.poll(async () => (await state(page)).gates).toContain("r2_gate_a");
+  await page.keyboard.up("KeyD");
+  await page.locator("#btn-map").click();
+  await expect(page.locator("#map-here")).toContainText("取水口");
+  await seed(page, (d) => { d.run = null; d.world.gates = ["r1_gate_b", "r2_gate_a", "r2_gate_b"]; });
+  await page.locator("#btn-start").click();
+  await page.locator("#btn-go").click();
+  for (const id of ["r1_gate_a", "r1_gate_b", "r2_gate_a", "r2_gate_b"]) await expect(page.locator(`#from-${id}`)).toBeInViewport({ ratio: 0.99 });
+  await page.locator("#from-r2_gate_b").click();
+  await page.locator("#btn-depart").click();
+  expect((await state(page)).room).toBe("r2_spill");
+});
+
+test("水門で水位が変わり、中断しても残る。次の出撃では元に戻る", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.skills = ["slide", "double_jump"]; d.run = run("r2_sluice", 18 * 32 + 16); });
+  await page.locator("#btn-start").click();
+  await expect.poll(async () => (await state(page)).spot).toBe("valve");
+  await expect(page.locator("#hud-near")).toContainText("水位を上げる");
+  await page.keyboard.press("KeyE");
+  await expect.poll(async () => (await state(page)).high).toBe(true);
+  await expect(page.locator("#hud-near")).toContainText("水位を下げる");
+  await page.reload();
+  await page.locator("#btn-start").click();
+  expect((await state(page)).high).toBe(true);
+  await seed(page, (d) => { d.run = null; d.world.gates = ["r2_gate_a"]; });
+  await page.locator("#btn-start").click();
+  await page.locator("#btn-go").click();
+  await page.locator("#from-r2_gate_a").click();
+  await page.locator("#btn-depart").click();
+  expect(await state(page)).toMatchObject({ room: "r2_inlet", high: false });
+});
+
+test("薬品庫では息の残りが出る。防毒フィルタを取ると出なくなる", async ({ page }) => {
+  await open(page);
+  await seed(page, (d) => { d.run = run("r2_chlor", 12 * 32); });
+  await page.locator("#btn-start").click();
+  await expect(page.locator("#hud-air")).toBeVisible();
+  await expect.poll(async () => (await state(page)).breath).toBeLessThan(5);
+  await seed(page, (d) => { d.run = run("r2_office", 20 * 32 + 16); });
+  await page.locator("#btn-start").click();
+  await expect.poll(async () => (await state(page)).spot).toBe("crate");
+  await page.keyboard.press("KeyE");
+  await expect(page.locator(".learned")).toContainText("防毒フィルタ");
+  expect((await state(page)).skills).toContain("gas");
+});
 
 test("膝当てを手に入れると、指の操作で狭い通路を滑り抜けられる", async ({ page }) => {
   await seed(page, (d) => { d.run = { ...atCamp(144, [], 100)!, room: "r1_apt2", y: 736 }; });

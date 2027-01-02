@@ -9,7 +9,7 @@ type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number
 export const FX_FRAMES = atlas.frames as unknown as Record<string, Frame>;
 
 /** 火花の種類ごとの絵、大きさ、消えるまでの時間 */
-const LOOK: Record<Spark["kind"], [frame: string, scale: number, life: number]> = {
+const LOOK: Record<Exclude<Spark["kind"], "splash">, [frame: string, scale: number, life: number]> = {
   wall: ["spark", 0.8, 0.15], hit: ["dust", 0.42, 0.15], weak: ["spark", 1.5, 0.15], dead: ["dust", 1.15, 0.35], pick: ["glint", 1.6, 0.35], puff: ["dust", 0.75, 0.4], boom: ["boom", 1.5, 0.8], blast: ["boom", 0.75, 0.5],
 };
 /** 収集車が投げるくず */
@@ -125,6 +125,7 @@ export class FxView {
       if (s) s.alpha = Math.min(1, e.burn * 2) * 0.9;
     }
     for (const s of world.sparks) {
+      if (s.kind === "splash") continue; // 水しぶきは water-view が描く
       const [frame, scale, life] = LOOK[s.kind];
       if (s.time > life) continue; // まだ始まっていない
       const t = Math.min(0.999, Math.max(0, 1 - s.time / life));

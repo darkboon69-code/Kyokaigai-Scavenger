@@ -1,7 +1,7 @@
 import type { Hub } from "../core/hub";
 import type { QuestLog, Step } from "../core/quests";
 import type { EnemyDef } from "../core/sim/enemy";
-import atlas from "../data/region-r1.json";
+import { HOME } from "../data/regions";
 import foes from "../data/enemies.json";
 import { itemName } from "./bag-screen";
 import { button, el } from "./dom";
@@ -19,7 +19,7 @@ function sign(name: Parameters<typeof uiIcon>[0]): HTMLElement {
 }
 
 function stepText(s: Step): string {
-  if (s.kind === "room") return t(s.have ? "quest.been" : "quest.visit", { name: t((atlas.rooms.find((r) => r.id === s.id)?.name ?? "") as TextKey) });
+  if (s.kind === "room") return t(s.have ? "quest.been" : "quest.visit", { name: t(HOME.room(s.id).name as TextKey) });
   const name = s.kind === "item" ? itemName(s.id) : t((foes as unknown as Record<string, EnemyDef>)[s.id]?.name as TextKey);
   return t(s.kind === "item" ? "quest.bring" : "quest.beat", { name, have: s.have, n: s.n });
 }

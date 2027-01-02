@@ -130,6 +130,7 @@ export class Soundscape {
     this.events(dt);
     if (this.scene !== "field") return this.silence();
     this.gateHum(world);
+    this.stream(world, live);
     this.drones(world, live);
     this.battle(world, live);
     this.truck(world, live);
@@ -200,6 +201,22 @@ export class Soundscape {
     if (!l || !g) return;
     const dx = (g[0] + 0.5) * TILE - world.player.x, d = Math.hypot(dx, g[1] * TILE - world.player.y);
     l.set(0.17 / (1 + (d / 190) ** 2), 1, dx / 420, 5000 * Math.exp(-d / 420) + 180);
+  }
+
+  /** 水の流れ。水辺に近づくほど、はっきり聞こえる。水門を動かしている間は大きくなる */
+  private stream(world: World, live: boolean): void {
+    const { x, y } = world.player, { map } = world, move = Math.abs(map.level - (map.high ? 1 : 0)) > 0.01 ? 1 : 0;
+    let near = 0, pan = 0;
+    for (const w of map.room.water ?? []) {
+      const at = Math.max(w.at[0] * TILE, Math.min((w.at[1] + 1) * TILE, x)), d = Math.hypot(at - x, map.top(w) - y), v = 1 / (1 + (d / 210) ** 2);
+      if (v > near) { near = v; pan = (at - x) / 420; }
+    }
+    let l = this.beds.get("stream");
+    if (!l && near > 0) {
+      l = this.out.loop("stream", { bus: "amb", pan: 0, dull: 9000 }) ?? undefined;
+      if (l) this.beds.set("stream", l);
+    }
+    l?.set((0.15 + move * 0.2) * near * (live ? 1 : 0.5), 1, pan, 700 + 7000 * near);
   }
 
   /** ドローンの羽音。近さ、速さ、狙っているかで変わる */

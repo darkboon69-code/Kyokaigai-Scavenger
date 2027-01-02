@@ -16,7 +16,8 @@ import { bendPoint } from "./bend";
 import { FoeView } from "./foe-view";
 import { FX_FRAMES, FxView } from "./fx-view";
 import { itemCell } from "../ui/icons";
-import { HALL, LAYERS, MARGIN, Stage, TILE_FRAMES } from "./stage";
+import { SCENERY, MARGIN, Stage, TILE_FRAMES } from "./stage";
+import { WaterView } from "./water-view";
 import { hasFoeArt } from "./foe-pose";
 import type { ArmRig, Reach } from "./arms";
 import { solveArm, tuckGun } from "./arms";
@@ -81,6 +82,7 @@ export class GameView {
   private readonly world = new Container();
   private readonly hero = new Container();
   private readonly fx = new FxView();
+  private readonly water = new WaterView();
   private readonly foes = new FoeView();
   /** 背中の荷物。段階0は体から切り離した絵、1からは差し替えの絵 */
   private readonly bagBase = new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY });
@@ -148,7 +150,7 @@ export class GameView {
       const { cell, cols } = iconAtlas;
       for (let n = 0; n < cols * (icons.height / cell); n++) this.fx.icons.push(new Texture({ source, frame: new Rectangle((n % cols) * cell, Math.floor(n / cols) * cell, cell, cell) }));
     }
-    for (const id of [...LAYERS.map((l) => l.id), HALL, "TL-R1-GND", "TL-R1-WAL"]) {
+    for (const id of SCENERY) {
       const img = await loadBitmap(`${id}.webp`);
       if (img) this.stage.textures.set(id, Texture.from(img));
       else this.missing.add(id);
@@ -211,14 +213,13 @@ export class GameView {
     const map = world.map;
     const edges = new Graphics();
     if (!this.stage.build(map)) { // 素材がないときの仮の地形
-      this.missing.add("TL-R1-GND");
       for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
         const kind = map.tile(c, r);
         if (kind !== ".") edges.rect(c * TILE, r * TILE, TILE, kind === "#" ? TILE : 6).fill(kind === "#" ? 0x4b5250 : 0x8c5a3a);
       }
     }
     this.drop = null;
-    this.world.addChild(this.stage.front, edges, this.fx.items, this.foes.root, this.dropped, this.hero, this.fx.root);
+    this.world.addChild(this.stage.front, edges, this.fx.items, this.foes.root, this.dropped, this.hero, this.water.root, this.fx.root);
     for (const e of world.enemies) if (!hasFoeArt(e.id)) this.missing.add(e.id);
     this.camX = NaN;
     this.fade.alpha = 1.3;
@@ -237,6 +238,7 @@ export class GameView {
     this.drawHero(world, Math.round(px), Math.round(py));
     this.fallMagazine(dt);
 
+    this.water.draw(world, -this.world.x, this.width);
     this.fx.drawShots(world, alpha);
     this.fx.end();
     this.fade.alpha = Math.max(0, this.fade.alpha - dt * 4.5);

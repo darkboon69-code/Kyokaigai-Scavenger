@@ -2,18 +2,21 @@ import type { SaveData } from "./save/schema";
 import type { RoomData } from "./sim/tilemap";
 import { TILE } from "./sim/tilemap";
 
-export interface Region { id: string; name: string; /** 第1隔離壁からの距離（km）。入口と、いちばん奥 */ depthKm: [number, number]; start: string; rooms: RoomData[] }
+export interface Region { id: string; name: string; /** 第1隔離壁からの距離（km）。入口と、いちばん奥 */ depthKm: [number, number]; /** いつでも出撃できる昇降機の部屋。拠点に近いエリアだけが持つ */ start?: string; rooms: RoomData[] }
 
 /** 部屋のつながりと、昇降機・近道の状態。地図の画面もここから描く */
 export class Atlas {
   private readonly rooms: Map<string, RoomData>;
+  private readonly own: Set<string>;
 
-  constructor(readonly region: Region) {
-    this.rooms = new Map(region.rooms.map((r) => [r.id, r]));
+  /** all は、出口の先になりうるほかのエリア */
+  constructor(readonly region: Region, all: Region[] = [region]) {
+    this.rooms = new Map(all.flatMap((a) => a.rooms).map((r) => [r.id, r]));
+    this.own = new Set(region.rooms.map((r) => r.id));
   }
 
   has(id: string): boolean {
-    return this.rooms.has(id);
+    return this.own.has(id);
   }
 
   room(id: string): RoomData {
@@ -54,6 +57,12 @@ export class Atlas {
 /** これまでに着いた、いちばん奥の距離（km）。記録がない古いセーブは、歩いた部屋の入口から求める */
 export const deepest = (atlases: Atlas[], save: SaveData): number =>
   Math.max(save.world.bestDepth, ...atlases.flatMap((a) => save.world.visitedRooms.filter((id) => a.has(id)).map((id) => a.depth(id))));
+
+const WATER = "water:";
+/** 水門で水を入れてあるエリアか。出撃のたびに元へ戻る */
+export const flooded = (save: SaveData, region: string): boolean => !!save.world.flags[WATER + region];
+export const flood = (save: SaveData, region: string, on: boolean): void => { save.world.flags[WATER + region] = on; };
+export const drain = (save: SaveData): void => { for (const k of Object.keys(save.world.flags)) if (k.startsWith(WATER)) delete save.world.flags[k]; };
 
 const KEY = "open:";
 /** 開けた近道。倒れても残る */

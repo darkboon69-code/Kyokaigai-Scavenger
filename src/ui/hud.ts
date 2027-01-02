@@ -20,7 +20,7 @@ function blade(): SVGSVGElement {
   return svg;
 }
 
-export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; boss: { name: string; hp: number } | null; bag: number; bagSize: number; heals: number; /** 2丁持っているとき、手の銃ともう1丁 */ guns: { now: string; next: string; ammo: number; rounds: number } | null; /** 拾う長押しの進み（0〜1） */ hold: number; near: Drop | null; /** そばの品が、受けている依頼の品なら集めた数 */ quest: string; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
+export interface HudState { hp: number; hpMax: number; stamina: number; ammo: number; reserve: number; magazine: number; melee: boolean; reloading: boolean; kills: number; boss: { name: string; hp: number } | null; /** 毒のある部屋で、息があとどれだけ続くか（0〜1） */ breath: number | null; bag: number; bagSize: number; heals: number; /** 2丁持っているとき、手の銃ともう1丁 */ guns: { now: string; next: string; ammo: number; rounds: number } | null; /** 拾う長押しの進み（0〜1） */ hold: number; near: Drop | null; /** そばの品が、受けている依頼の品なら集めた数 */ quest: string; /** 目の前の昇降機など。文言と、昇降機かどうか */ spot: { text: string; gate: boolean } | null }
 
 export class Hud {
   readonly pad = new PadModel(config as PadConfig, { width: 0, height: 0, insetRight: 0, insetBottom: 0 });
@@ -30,6 +30,8 @@ export class Hud {
   private readonly fill = el("i");
   private readonly hpFill = el("i");
   private readonly hpText = el("span", { id: "hud-hp" });
+  private readonly airFill = el("i");
+  private readonly air = el("div", { class: "meter", id: "hud-air" }, t("hud.air"), el("div", { class: "bar air" }, this.airFill));
   private readonly kills = el("span");
   private readonly guns = el("div", { id: "hud-guns" });
 
@@ -68,7 +70,7 @@ export class Hud {
       this.base, this.knob,
       el("div", { class: "top l" },
         el("div", { class: "meter" }, t("hud.hp"), el("div", { class: "bar hp" }, this.hpFill), this.hpText),
-        el("div", { class: "meter" }, t("hud.stamina"), el("div", { class: "bar" }, this.fill), this.kills), this.guns),
+        el("div", { class: "meter" }, t("hud.stamina"), el("div", { class: "bar" }, this.fill), this.kills), this.air, this.guns),
       el("div", { class: "top r" }, this.bag, map, pause),
       this.nearText, this.boss, this.toastText,
     );
@@ -134,6 +136,9 @@ export class Hud {
     }
     else if (s0.spot) this.nearText.textContent = s0.spot.text;
     this.hpFill.style.width = `${(s0.hp / s0.hpMax) * 100}%`;
+    this.air.hidden = s0.breath === null;
+    this.airFill.style.width = `${(s0.breath ?? 1) * 100}%`;
+    this.air.classList.toggle("low", (s0.breath ?? 1) < 0.35);
     this.boss.hidden = !s0.boss;
     this.kills.hidden = !!s0.boss; // 狭い画面で、ボスの名前と重なる
     if (s0.boss) {

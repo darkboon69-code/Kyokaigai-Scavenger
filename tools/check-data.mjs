@@ -35,10 +35,13 @@ for (const [id, d] of Object.entries(items)) {
 const loot = json("src/data/loot.json");
 for (const [name, t] of Object.entries(loot.tables)) for (const [id, w] of Object.entries(t)) need(id in items && w > 0, `loot.json: ${name} の ${id} が正しくありません`);
 for (const [id, f] of Object.entries(loot.foes)) need(id in foes && f.table in loot.tables, `loot.json: 敵 ${id} が正しくありません`);
-const region = json("src/data/region-r1.json");
-need(region.name in texts, `region-r1.json: 文言 ${region.name} がありません`);
-need(region.depthKm?.[0] >= 0 && region.depthKm[0] < region.depthKm[1], "region-r1.json: 第1隔離壁からの距離が正しくありません");
-const roomFiles = [...readdirSync("src/data").filter((n) => n.startsWith("room-")).map((f) => [f, json(`src/data/${f}`)]), ...region.rooms.map((r) => [`region-r1.json ${r.id}`, r])];
+const regionFiles = ["region-r1.json", "region-r2.json"], regions = regionFiles.map((f) => json(`src/data/${f}`)), everyRoom = regions.flatMap((r) => r.rooms);
+regions.forEach((r, i) => {
+  need(r.name in texts, `${regionFiles[i]}: 文言 ${r.name} がありません`);
+  need(r.depthKm[0] === (regions[i - 1]?.depthKm[1] ?? 0) && r.depthKm[0] < r.depthKm[1], `${regionFiles[i]}: 第1隔離壁からの距離が正しくありません`);
+});
+need(new Set(everyRoom.map((r) => r.id)).size === everyRoom.length, "部屋のIDが重なっています");
+const roomFiles = [...readdirSync("src/data").filter((n) => n.startsWith("room-")).map((f) => [f, json(`src/data/${f}`)]), ...regions.flatMap((g, i) => g.rooms.map((r) => [`${regionFiles[i]} ${r.id}`, r]))];
 for (const [f, r] of roomFiles) {
   const w = r.solid[0].length;
   need(r.solid.every((l) => l.length === w), `${f}: 行の長さが揃っていません`);
@@ -53,12 +56,16 @@ for (const [f, r] of roomFiles) {
     need("#=".includes(r.solid[s.at[1]]?.[s.at[0]]) && r.solid[s.at[1] - 1]?.[s.at[0]] === ".", `${f}: 品の位置 ${s.at} に床がありません`);
   }
   const standing = (at, what) => need("#=".includes(r.solid[at[1]]?.[at[0]]) && r.solid[at[1] - 1]?.[at[0]] === ".", `${f}: ${what} ${at} に床がありません`);
-  for (const p of r.props ?? []) { standing(p.at, "小物"); need(tileFrames[`prop.${p.prop}`], `${f}: 小物 ${p.prop} の絵がありません`); }
+  for (const p of r.props ?? []) { standing(p.at, "小物"); need(tileFrames[`${r.id.startsWith("r2_") ? "r2." : ""}prop.${p.prop}`], `${f}: 小物 ${p.prop} の絵がありません`); }
   if (r.gate) standing(r.gate, "昇降機");
   if (r.safe) standing(r.safe.at, "セーフゾーン");
   if (r.crate) { standing(r.crate.at, "箱"); const got = r.crate.blueprint ?? r.crate.skill; need((r.crate.blueprint ?? `key_${got}`) in items && `skill.${got}` in texts, `${f}: 箱の ${got} の品か文言がありません`); }
+  if (r.valve) standing(r.valve.at, "水門");
+  for (const v of r.water ?? []) for (const y of [v.low, v.high ?? v.low]) for (let c = v.at[0]; c <= v.at[1]; c++) need(r.solid.slice(Math.ceil(y)).some((l) => l[c] === "#"), `${f}: 水 ${v.at} の下に底がありません`);
+  if (r.gas) need(r.gas[0] > 0 && r.gas[0] < r.gas[1], `${f}: 毒の範囲が正しくありません`);
+  if (r.barrier?.needs) need(everyRoom.some((o) => o.crate?.skill === r.barrier.needs), `${f}: 鍵 ${r.barrier.needs} がどの箱にもありません`);
   for (const e of r.exits ?? []) {
-    const [to, id] = e.to.split(":"), back = region.rooms.find((o) => o.id === to)?.exits.find((o) => o.id === id);
+    const [to, id] = e.to.split(":"), back = everyRoom.find((o) => o.id === to)?.exits.find((o) => o.id === id);
     need(back?.to === `${r.id}:${e.id}` && back.side !== e.side, `${f}: 出口 ${e.id} の行き先 ${e.to} とつながっていません`);
     const c = e.side === "l" ? 0 : w - 1;
     need(r.solid[e.at]?.[c] === "#" && [1, 2, 3, 4].every((i) => r.solid[e.at - i]?.[c] === "."), `${f}: 出口 ${e.id} が開いていません`);
@@ -149,8 +156,8 @@ for (const [id, q] of Object.entries(quests.list)) {
   need([q.items, q.foe, q.room].filter(Boolean).length === 1 && (q.once || q.days > 0) && q.reward.credits > 0, `quests.json: ${id} の目標か期限が正しくありません`);
   need(Object.entries(q.items ?? {}).every(([k, n]) => items[k] && n > 0 && Object.values(loot.tables).some((t) => k in t)), `quests.json: ${id} の品が手に入りません`);
   need(Object.keys(q.reward.items ?? {}).every((k) => items[k]), `quests.json: ${id} の報酬の品がありません`);
-  need(!q.foe || (foes[q.foe] && q.n > 0 && region.rooms.some((r) => r.enemies?.some((e) => e.id === q.foe))), `quests.json: ${id} の敵がいません`);
-  need(!q.room || region.rooms.some((r) => r.id === q.room), `quests.json: ${id} の部屋がありません`);
+  need(!q.foe || (foes[q.foe] && q.n > 0 && everyRoom.some((r) => r.enemies?.some((e) => e.id === q.foe))), `quests.json: ${id} の敵がいません`);
+  need(!q.room || everyRoom.some((r) => r.id === q.room), `quests.json: ${id} の部屋がありません`);
 }
 for (const s of eco.shop) need(items[s.item] && s.price > items[s.item].value, `economy.json: ${s.item} は買値が売値より高い必要があります`);
 for (const id of ["HB-BNC", "HB-BED", "HB-PCR", "HB-LCK", "HB-STV", "HB-ANL", "HB-FRG", "HB-SHW", "NP-SIS", "NP-OPR"]) for (let i = 0; i < 4; i++) need(hubFrames[`${id}.${i}`], `hub.json: ${id}.${i} がありません`);
@@ -190,7 +197,7 @@ for (const [id, a] of Object.entries(eco.armor)) need(`arm.${id}` in texts && `a
 const glyphs = new Set(json("assets/fonts.json").chars);
 const lost = new Set([...Object.values(texts).join("")].filter((c) => c.codePointAt(0) > 0x2000 && !glyphs.has(c) && c !== "⇄"));
 need(!lost.size, `手書きの書体にない字があります: ${[...lost].join("")}。tools/build-fonts.py で作り直してください`);
-for (const f of ["font-hand.woff2", "player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "BG-R1-IN.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "HB-OUT.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
+for (const f of ["font-hand.woff2", "player.webp", "foes.webp", "fx.webp", "icons.webp", "BG-R1-FAR.webp", "BG-R1-MID.webp", "BG-R1-NEAR.webp", "BG-R1-IN.webp", "TL-R1-GND.webp", "TL-R1-WAL.webp", "BG-R2-FAR.webp", "BG-R2-MID.webp", "BG-R2-NEAR.webp", "BG-R2-IN.webp", "TL-R2-GND.webp", "TL-R2-WAL.webp", "tiles.webp", "HB-ROOM-1.webp", "HB-OUT.webp", "hub.webp", "sounds.bin"]) need(existsSync(`assets/${f}`), `assets/${f} がありません。npm run assets を実行してください`);
 
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
 console.log(`データ検査 OK（素材 ${assets.length} 件、文言 ${Object.keys(texts).length} 件）`);

@@ -46,9 +46,19 @@
     "BG-R1-FAR": { "haze": 0.42, "saturation": 0.7 },
     "BG-R1-MID": { "haze": 0.4, "saturation": 0.65, "key": true },
     "BG-R1-NEAR": { "haze": 0.3, "saturation": 0.6, "key": true },
-    "BG-R1-IN": { "haze": 0.1, "saturation": 0.7 }
+    "BG-R1-IN": { "haze": 0.1, "saturation": 0.7 },
+    "BG-R2-FAR": { "haze": 0.42, "saturation": 0.7, "blend": 40 },
+    "BG-R2-MID": { "haze": 0.4, "saturation": 0.65, "key": true },
+    "BG-R2-NEAR": { "haze": 0.3, "saturation": 0.6, "key": true },
+    "BG-R2-IN": { "haze": 0.1, "saturation": 0.7 }
   },
   "tiles": {
+    "r2.floor": { "sheet": "TL-R2-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "cells": [[0, 92, 181], [1, 42, 181], [2, 42, 181], [3, 235, 181]] },
+    "r2.deck": { "sheet": "TL-R2-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.508, "calm": 0.3, "clip": [60, 226], "cells": [[4, 82, 156], [5, 42, 156], [5, 42, 156], [6, 254, 156]] },
+    "r2.prop": {
+      "sheet": "TL-R2-PRP", "key": "magenta", "calm": 0.12, "cols": 4, "rows": 3,
+      "cells": [[0, 140, 262, 0.46], [1, 144, 251, 0.46], [2, 144, 244, 0.46], [3, 190, 258, 0.46], [4, 142, 268, 0.48], [5, 144, 238, 0.66], [6, 144, 237, 0.44], [7, 144, 264, 0.5], [8, 144, 253, 0.42], [9, 144, 259, 0.46], [10, 144, 265, 0.48], [11, 172, 259, 0.4]]
+    },
     "floor": { "sheet": "TL-R1-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "cells": [[0, 92, 181], [1, 42, 181], [2, 42, 181], [3, 235, 181]] },
     "deck": { "sheet": "TL-R1-EDG", "key": "magenta", "cols": 4, "rows": 2, "scale": 0.254, "clip": [160, 236], "cells": [[4, 79, 169], [5, 42, 169], [5, 42, 169], [6, 256, 169]] },
     "prop": {

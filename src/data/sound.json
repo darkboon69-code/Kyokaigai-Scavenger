@@ -3,6 +3,10 @@
   "cues": {
     "step.stone": [{"s": "step.stone", "v": 0.52, "e": 0.14}, {"s": "gear", "v": 0.05, "p": 0.35}, {"s": "cloth", "v": 0.05, "p": 0.5}],
     "step.metal": [{"s": "step.metal", "v": 0.48, "e": 0.25}, {"s": "gear", "v": 0.05, "p": 0.35}],
+    "step.water": [{"s": "step.water", "v": 0.42, "e": 0.12}, {"s": "step.stone", "v": 0.16, "r": 0.8}, {"s": "gear", "v": 0.05, "p": 0.35}],
+    "land.water": [{"s": "splash", "v": 0.6, "e": 0.2}, {"s": "land.stone", "v": 0.2, "r": 0.8}, {"s": "gear", "v": 0.16, "d": 0.02}],
+    "jump.water": [{"s": "step.water", "v": 0.5, "r": 1.15, "e": 0.1}, {"s": "cloth", "v": 0.2}, {"s": "gear", "v": 0.12}],
+    "choke": [{"s": "choke", "v": 0.6}],
     "jump": [{"s": "cloth", "v": 0.24}, {"s": "step.stone", "v": 0.28, "r": 0.92, "e": 0.1}, {"s": "gear", "v": 0.12}],
     "boost": [{"s": "boost", "v": 0.6, "e": 0.25}, {"s": "gear", "v": 0.14}],
     "land.stone": [{"s": "land.stone", "v": 0.6, "e": 0.2}, {"s": "gear", "v": 0.16, "d": 0.02}],

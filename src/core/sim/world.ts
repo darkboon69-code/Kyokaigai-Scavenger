@@ -104,7 +104,7 @@ export interface WorldStart { x: number; y: number; hp?: number; ammo?: number; 
 }
 
 /** 画面側に知らせる出来事 */
-export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit" | "gun"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
+export interface WorldEvent { type: "pick" | "full" | "heal" | "gate" | "camp" | "crate" | "empty" | "noRoom" | "ammoMax" | "barrier" | "boss" | "exit" | "gun" | "valve" | "gas"; /** 品のID。boss では敵のID、exit では出口のID */ item: string }
 
 /** 音を鳴らすための出来事。1計算ごとに作り直す。v は強さ */
 export interface Cue { id: string; x: number; y: number; v: number }
@@ -152,7 +152,7 @@ export interface Player extends Box {
 }
 
 export interface Bullet { x: number; y: number; prevX: number; prevY: number; vx: number; vy: number; left: number; damage: number; hostile: boolean; /** 人が撃った実弾（光弾ではない） */ round?: boolean; /** 投げられたくず。落ちる速さ */ fall?: number; /** まだ突き抜けられる数と、もう当たった敵 */ pierce: number; through: Set<Enemy> }
-export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" | "puff" | "boom" | "blast" }
+export interface Spark { x: number; y: number; time: number; kind: "wall" | "hit" | "weak" | "dead" | "pick" | "puff" | "boom" | "blast" | "splash" }
 
 /** 射程の短い銃で狙う距離の上限。弾は銃口から出るので、腕と銃の長さだけ遠くまで狙える */
 const LOCK_RANGE = 360;
@@ -172,6 +172,16 @@ export const BURN_SEC = 3;
 const BURN_TICK = 0.5;
 /** セーフゾーンの目印から左右へ、敵に見つからない広さ */
 const SAFE_REACH = 170;
+
+/** 浅瀬での走る速さ、ジャンプの高さの割合 */
+const WADE_RUN = 0.7, WADE_JUMP = 0.8;
+/** 足がこれより深く沈む水では、体が浮く */
+export const FLOAT_DEPTH = 52;
+/** 浮き上がる速さと、水位が変わるのにかかる時間 */
+const RISE_SPEED = 110, LEVEL_SEC = 2.4;
+/** 防毒フィルタなしで息が続く時間。過ぎると、CHOKE_SEC ごとに傷を受ける */
+export const BREATH_SEC = 6;
+const CHOKE_SEC = 0.5, CHOKE_HP = 4;
 
 const approach = (v: number, to: number, by: number): number =>
   v < to ? Math.min(to, v + by) : Math.max(to, v - by);
@@ -206,7 +216,11 @@ export class World {
   /** 手の届く所にある品 */
   near: Drop | null = null;
   /** 目の前にある物。品が手元にあるときは、先に品を拾う */
-  spot: "gate" | "camp" | "crate" | "barrier" | "locked" | null = null;
+  spot: "gate" | "camp" | "crate" | "barrier" | "locked" | "valve" | null = null;
+  /** 毒の中で、あと何秒息が続くか */
+  breath = BREATH_SEC;
+  private choke = 0;
+  private inGas = false;
   /** この部屋で倒した敵の番号 */
   dead: number[];
   /** 部屋を出た後。次の部屋に替わるまで、続けて知らせない */
@@ -326,8 +340,19 @@ export class World {
     this.cues.push({ id, x: at.x, y: at.y, v });
   }
 
+  /** 足が水に浸かっている深さ。水の外は0 */
+  get depth(): number {
+    const top = this.map.surface(this.player.x, this.player.y);
+    return top === null ? 0 : Math.max(0, this.player.y - top);
+  }
+
+  private get wet(): boolean {
+    return this.depth > 5;
+  }
+
   /** 足元の材質 */
   private get floor(): string {
+    if (this.wet) return "water";
     return this.map.ground(this.player).thin ? "metal" : "stone";
   }
 
@@ -356,6 +381,7 @@ export class World {
     }
     if (!this.dodging) p.stamina = Math.min(k.staminaMax, p.stamina + k.staminaRegen * dt);
 
+    this.map.level = approach(this.map.level, this.map.high ? 1 : 0, dt / LEVEL_SEC);
     this.updateStance(input);
     this.updateDodge(input);
     this.updateMove(input, dt);
@@ -368,6 +394,7 @@ export class World {
     if (input.fire && p.mode === "gun" && this.alive) p.readyTime = READY_SEC;
     // ほかのことを始めたら、拾う動きはすぐに打ち切る
     if (!this.still(input)) p.pickTime = 0;
+    this.updateGas(dt);
     this.updateItems(input, dt);
     this.updateEnemies(dt);
     this.updateShots(dt);
@@ -455,7 +482,7 @@ export class World {
     } else if (this.dodging) {
       p.vx = (p.dodgeDir * k.dodgeDistance) / k.dodgeSec;
     } else {
-      const want = p.crouching || Math.abs(input.x) < 0.2 ? 0 : Math.sign(input.x) * k.runSpeed;
+      const want = p.crouching || Math.abs(input.x) < 0.2 ? 0 : Math.sign(input.x) * k.runSpeed * (this.wet ? WADE_RUN : 1);
       // 回避の直後に滑らないよう、走る速さより上は残さない
       p.vx = Math.max(-k.runSpeed, Math.min(k.runSpeed, p.vx));
       p.vx = approach(p.vx, want, (p.grounded ? k.accelGround : k.accelAir) * dt);
@@ -475,8 +502,8 @@ export class World {
         if (!p.crouching) {
           p.jumpBuffer = 0;
           p.coyote = 0;
-          p.vy = -this.jumpSpeed;
-          this.cue("jump");
+          p.vy = -this.jumpSpeed * (this.wet ? Math.sqrt(WADE_JUMP) : 1);
+          this.cue(this.wet ? "jump.water" : "jump");
           p.grounded = false;
           p.stateTime = 0;
         }
@@ -500,7 +527,8 @@ export class World {
       p.vx = 0;
       if (p.sliding && p.dodgeTime <= 0 && p.hurtTime <= 0) p.dodgeDir = p.facing = p.dodgeDir === 1 ? -1 : 1; // 行き止まりなら引き返す
     }
-    const hit = this.map.moveY(p, ((v0 + p.vy) / 2) * dt, p.dropTimer > 0);
+    const dry = !this.wet;
+    const landed = this.map.moveY(p, ((v0 + p.vy) / 2) * dt, p.dropTimer > 0), hit = this.float(dt) ?? landed;
     const was = p.grounded;
     if (hit) p.vy = 0;
     p.grounded = hit === "floor";
@@ -508,12 +536,39 @@ export class World {
       p.landTime = 0.12;
       if (v0 > 90) this.cue(`land.${this.floor}`, p, Math.min(1, v0 / k.maxFall));
     }
+    if (dry && this.wet) this.sparks.push({ x: p.x, y: p.y - this.depth, time: 0.4, kind: "splash" });
     if (p.grounded && Math.abs(p.vx) > 20 && !this.dodging) {
       const ran = p.runTime;
       p.runTime += (dt * Math.abs(p.vx)) / k.runSpeed;
       if (ran === 0 || Math.floor(p.runTime / STEP_SEC) > Math.floor(ran / STEP_SEC)) this.cue(`step.${this.floor}`);
     }
     else p.runTime = 0;
+  }
+
+  /** 深い水では、胸まで沈んだところで浮く。水底に足が着く深さなら何もしない */
+  private float(dt: number): "floor" | null {
+    const p = this.player, top = this.map.surface(p.x, p.y);
+    if (top === null || p.vy < 0 || p.y <= top + FLOAT_DEPTH) return null;
+    this.map.moveY(p, Math.max(top + FLOAT_DEPTH, Math.min(p.y, p.prevY - RISE_SPEED * dt)) - p.y, false);
+    return "floor";
+  }
+
+  /** 毒の中では息を止める。続かなくなると傷を受け、外へ出れば戻る */
+  private updateGas(dt: number): void {
+    const { gas } = this.map.room, p = this.player;
+    const inside = !!gas && this.alive && p.x >= gas[0] * TILE && p.x < (gas[1] + 1) * TILE;
+    if (inside && !this.inGas) this.events.push({ type: "gas", item: "" });
+    this.inGas = inside;
+    if (!inside || this.skills.has("gas")) {
+      this.breath = Math.min(BREATH_SEC, this.breath + dt * 2);
+      this.choke = 0;
+      return;
+    }
+    this.breath = Math.max(0, this.breath - dt);
+    if (this.breath > 0 || (this.choke += dt) < CHOKE_SEC) return;
+    this.choke = 0;
+    p.hp = Math.max(0, p.hp - CHOKE_HP);
+    this.cue(this.alive ? "choke" : "die");
   }
 
   private updateAim(input: InputFrame, dt: number): void {
@@ -723,12 +778,13 @@ export class World {
       p.pickHold = 0;
       return;
     }
-    const { gate, safe, crate, barrier } = this.map.room;
+    const { gate, safe, crate, barrier, valve } = this.map.room;
     const by = (at: [number, number] | undefined, reach: number): boolean => !!at && p.grounded && !p.sliding && Math.abs((at[0] + 0.5) * TILE - p.x) < reach && Math.abs(at[1] * TILE - p.y) < 1;
     if (by(gate, 60)) this.spot = "gate";
     else if (by(safe?.at, 80)) this.spot = "camp";
     else if (crate && !this.crateDone && by(crate.at, 50)) this.spot = "crate";
-    else if (barrier && !this.map.barrierOpen && by(barrier.at, 64)) this.spot = barrier.from === (p.x > (barrier.at[0] + 0.5) * TILE ? "r" : "l") ? "barrier" : "locked";
+    else if (barrier && !this.map.barrierOpen && by(barrier.at, 64)) this.spot = barrier.from === (p.x > (barrier.at[0] + 0.5) * TILE ? "r" : "l") && (!barrier.needs || this.skills.has(barrier.needs)) ? "barrier" : "locked";
+    else if (by(valve?.at, 50)) this.spot = "valve";
     let best = Infinity;
     for (const d of this.drops) {
       const dx = Math.abs(d.x - p.x);

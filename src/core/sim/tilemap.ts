@@ -1,5 +1,7 @@
 export const TILE = 32;
 
+export interface Water { at: [number, number]; low: number; high?: number }
+
 export interface RoomData {
   id: string;
   name: string;
@@ -16,7 +18,13 @@ export interface RoomData {
   /** 左右の端の出口。at は床の行、to は「部屋:出口」 */
   exits?: { id: string; side: "l" | "r"; at: number; to: string }[];
   /** 通路をふさぐ格子。from の側からだけ開く。boss は、この部屋のボスを倒すと開く */
-  barrier?: { id: string; at: [number, number]; h: number; from: "l" | "r" | "boss" };
+  barrier?: { id: string; at: [number, number]; h: number; from: "l" | "r" | "boss"; /** 開けるのに要る鍵 */ needs?: string };
+  /** 水。at は左右の列、low と high は水面の行（小数も可）。high があれば、水門で上げたときに変わる */
+  water?: Water[];
+  /** 水門のハンドル */
+  valve?: { at: [number, number] };
+  /** 毒の漂う列の範囲。防毒フィルタがないと、長くはいられない */
+  gas?: [number, number];
   /** 奥の壁を描く屋内の範囲（左上と右下のマス）。最後に "hall" を付けると、床から天井までを廊下の絵にする */
   walls?: [number, number, number, number, "hall"?][];
   /** 屋外の地面の行。背景の高さをここに合わせる。なければ、下から2行目 */
@@ -51,11 +59,35 @@ export class TileMap {
   readonly width: number;
   readonly height: number;
 
-  constructor(readonly room: RoomData, private readonly opened = new Set<string>()) {
+  /** 水位。0が低い、1が高い。high へ向かって少しずつ動く */
+  level: number;
+
+  constructor(readonly room: RoomData, private readonly opened = new Set<string>(), public high = false) {
+    this.level = high ? 1 : 0;
     this.rows = room.solid.length;
     this.cols = room.solid[0]?.length ?? 0;
     this.width = this.cols * TILE;
     this.height = this.rows * TILE;
+  }
+
+  /** 今の水位での、水面の高さ */
+  top(w: Water): number {
+    return (w.low + ((w.high ?? w.low) - w.low) * this.level) * TILE;
+  }
+
+  /** その位置から見て、足の届く水の水面。水がなければ null。上下に重なる水は、底が足より下にある方を選ぶ */
+  surface(x: number, y: number): number | null {
+    const c = Math.floor(x / TILE);
+    let found: number | null = null, least = Infinity;
+    for (const w of this.room.water ?? []) {
+      if (c < w.at[0] || c > w.at[1]) continue;
+      let row = Math.ceil(w.low);
+      while (row < this.rows && this.raw(c, row) !== "#") row++;
+      if (row * TILE < y - 0.01 || row >= least) continue;
+      least = row;
+      found = this.top(w);
+    }
+    return found;
   }
 
   /** 閉じた格子も含めた地形 */

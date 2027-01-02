@@ -24,17 +24,18 @@
 - 屋外は廃ビルからのはね返り、天井の下は短い響きに切り替わり、風は弱くこもって水滴が聞こえる。
 - 銃声の直後は、まわりの音が一瞬遠のく。画面を開いて止まっている間は、全体がこもる。
 - 昇降機の発電機、簡易拠点の天幕、ドローンの羽音、犬の足音は、位置と距離が耳で分かる。
+- 水に入る音、浅瀬を歩く音、水の流れ、水門のハンドル、息が切れたときのせきも、それぞれ鳴る。
 - 回収車は、エンジン音と、割れたスピーカーの曲を鳴らし続ける。曲はこのゲームのために作った節で、止まっている間は間延びする。エンジンは発電機の録音、衝突は車の衝突の録音を重ねている。警告音、笛、曲、湯気は計算で作っている。
 - 音を差し替えるとき：録音を `assets-raw/sound/` に置き、`tools/build-audio.py` の該当行を直して実行する（ffmpeg と numpy が必要）。
 
 ## 出典
-すべて CC0 1.0（権利放棄。商用可、表記の義務なし）。npm の `game-sound-effects` 0.2.6 に収録されたものを使った。CC0であることは、この収録元の説明による。使った録音は 147 個。
+すべて CC0 1.0（権利放棄。商用可、表記の義務なし）。npm の `game-sound-effects` 0.2.6 に収録されたものを使った。CC0であることは、この収録元の説明による。使った録音は 153 個。
 
 | 分類 | 作者 | 録音 |
 |---|---|---|
 | freesound | Freesound の作者（FSD50K のうちCC0と記されたもの） | casing-1、casing-2、casing-3、drip-1、drip-2、drip-4、fridge-1、gasp-1、gasp-2、gasp-3、gate-1、generator-1、generator-2、matchstick-1、traffic-3、wolf_howl-2 |
 | impact-sounds | Kenney（kenney.nl） | footstep_concrete_000、footstep_concrete_001、footstep_concrete_002、footstep_concrete_003、footstep_concrete_004、impactMetal_heavy_001、impactMetal_light_000、impactMetal_light_002、impactMetal_light_003、impactMetal_light_004、impactMetal_medium_000、impactMetal_medium_001、impactMetal_medium_003、impactMining_000、impactMining_001、impactMining_002、impactMining_003、impactMining_004、impactPlate_heavy_000、impactPlate_heavy_001、impactPlate_heavy_002、impactPlate_heavy_004、impactPlate_light_000、impactPlate_light_001、impactPlate_light_002、impactPlate_light_003、impactPlate_light_004、impactPlate_medium_000、impactPlate_medium_001、impactPlate_medium_003、impactPunch_heavy_000、impactPunch_heavy_001、impactPunch_heavy_002、impactPunch_heavy_003、impactPunch_heavy_004、impactPunch_medium_000、impactPunch_medium_001、impactPunch_medium_002、impactPunch_medium_003、impactPunch_medium_004、impactSoft_heavy_000、impactSoft_heavy_003、impactSoft_medium_001、impactTin_medium_000、impactTin_medium_001、impactTin_medium_002、impactTin_medium_003、impactTin_medium_004 |
-| opengameart | OpenGameArt の作者 | breath-3、campfire-1、car_crash-1、clang-1、clang-2、clang-3、clang-4、crow-1、dog-1、dog-2、dog-3、dog-4、dog-5、drill-1、drill-3、electric-1、ground_slam-4、gunshot-1、gunshot-2、gunshot-4、hammer-1、hammer-2、hammer-3、hammer-4、hammer-5、heartbeat-1、helicopter-1、helicopter-2、leaves-2、leaves-4、lever-1、lever-2、paper-5、plastic-3、reload-2、reload-3、reload-4、roar-4、roar-5、squish-1、squish-3、squish-4、squish-5、thunder-1、unlock-4、whoosh-2、whoosh-5、wind-1、wind-2、wind-4、wrench-2、zipper-1 |
+| opengameart | OpenGameArt の作者 | breath-3、campfire-1、car_crash-1、clang-1、clang-2、clang-3、clang-4、crow-1、dog-1、dog-2、dog-3、dog-4、dog-5、drill-1、drill-3、electric-1、ground_slam-4、gunshot-1、gunshot-2、gunshot-4、hammer-1、hammer-2、hammer-3、hammer-4、hammer-5、heartbeat-1、helicopter-1、helicopter-2、leaves-2、leaves-4、lever-1、lever-2、paper-5、plastic-3、reload-2、reload-3、reload-4、roar-4、roar-5、splash-1、splash-2、splash-3、splash-4、splash-5、squish-1、squish-3、squish-4、squish-5、thunder-1、unlock-4、water_flow-2、whoosh-2、whoosh-5、wind-1、wind-2、wind-4、wrench-2、zipper-1 |
 | rpg-audio | Kenney（kenney.nl） | beltHandle1、beltHandle2、chop、cloth1、cloth2、cloth3、cloth4、clothBelt、clothBelt2、creak1、creak2、creak3、drawKnife3、dropLeather、footstep00、footstep01、footstep02、footstep05、footstep07、footstep08、handleCoins、handleCoins2、handleSmallLeather、handleSmallLeather2、knifeSlice、knifeSlice2、metalClick、metalLatch |
 | sci-fi-sounds | Kenney（kenney.nl） | lowFrequency_explosion_000 |
 | ui-audio | Kenney（kenney.nl） | switch1、switch7 |

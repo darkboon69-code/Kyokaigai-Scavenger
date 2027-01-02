@@ -3,7 +3,8 @@ import { Container, Graphics, Rectangle, Sprite, Texture as Tex, TilingSprite } 
 import atlas from "../../assets/tiles.json";
 import type { TileMap } from "../core/sim/tilemap";
 import { TILE } from "../core/sim/tilemap";
-import { VIEW_W_MAX } from "../core/view";
+import { VIEW_H, VIEW_W_MAX } from "../core/view";
+import { atlasOf } from "../data/regions";
 
 type Frame = [x: number, y: number, w: number, h: number, ax: number, ay: number];
 export const TILE_FRAMES = atlas.frames as unknown as Record<string, Frame>;
@@ -22,15 +23,27 @@ const ABOVE = 4;
 /** 地面に立ったときの、床の画面での高さ */
 const FLOOR = 296;
 
-/** 背景の層。base は絵の中の地面の高さで、床の線に合わせて置く */
-export const LAYERS = [
-  { id: "BG-R1-FAR", scale: 0.58, base: 606, speed: 0.08 },
-  { id: "BG-R1-MID", scale: 0.48, base: 584, speed: 0.22 },
-  { id: "BG-R1-NEAR", scale: 0.7, base: 556, speed: 0.45 },
-] as const;
-/** 団地の廊下。絵の中の床の高さを、階の床に合わせる */
-export const HALL = "BG-R1-IN";
-const HALL_SCALE = 0.42, HALL_FLOOR = 552;
+interface Theme {
+  /** 背景の層。base は絵の中の地面の高さで、床の線に合わせて置く */
+  layers: { id: string; scale: number; base: number; speed: number }[];
+  /** 屋内の奥の絵。絵の中の床の高さを、階の床に合わせる。shift は、階ごとに横へずらす幅 */
+  hall: { id: string; scale: number; floor: number; shift: number };
+  ground: string; wall: string;
+  /** 床のふち、足場、小物の絵の名前の頭 */
+  tiles: string;
+}
+/** エリアごとの見た目 */
+const THEMES: Record<string, Theme> = {
+  r1: {
+    layers: [{ id: "BG-R1-FAR", scale: 0.58, base: 606, speed: 0.08 }, { id: "BG-R1-MID", scale: 0.48, base: 584, speed: 0.22 }, { id: "BG-R1-NEAR", scale: 0.7, base: 556, speed: 0.45 }],
+    hall: { id: "BG-R1-IN", scale: 0.42, floor: 552, shift: 61 }, ground: "TL-R1-GND", wall: "TL-R1-WAL", tiles: "",
+  },
+  r2: {
+    layers: [{ id: "BG-R2-FAR", scale: 0.58, base: 600, speed: 0.08 }, { id: "BG-R2-MID", scale: 0.5, base: 578, speed: 0.22 }, { id: "BG-R2-NEAR", scale: 0.7, base: 580, speed: 0.45 }],
+    hall: { id: "BG-R2-IN", scale: 0.6, floor: 606, shift: 0 }, ground: "TL-R2-GND", wall: "TL-R2-WAL", tiles: "r2.",
+  },
+};
+export const SCENERY = Object.values(THEMES).flatMap((v) => [...v.layers.map((l) => l.id), v.hall.id, v.ground, v.wall]);
 
 /** 背景、地面、足場、小物、昇降機。部屋に入ったときに1度だけ組み立てる。 */
 export class Stage {
@@ -53,12 +66,13 @@ export class Stage {
   build(map: TileMap): boolean {
     for (const c of [this.back, this.front]) for (const s of c.removeChildren()) s.destroy();
     this.layers.length = 0;
+    const { layers, hall: inner, ground: soil, wall, tiles } = THEMES[atlasOf(map.room.id).region.id] as Theme;
     this.gate = this.crate = this.barrier = null;
     this.ground = (map.room.ground ?? map.rows - 2) * TILE;
     this.camp = [];
     const high = map.room.solid.findIndex((l) => l.includes("="));
     this.top = high < 0 ? 0 : Math.max(-ABOVE * TILE, Math.min(0, high * TILE - 176));
-    for (const l of LAYERS) {
+    for (const l of layers) {
       const texture = this.textures.get(l.id);
       if (!texture) continue;
       const view = new TilingSprite({ texture, width: VIEW_W_MAX, height: texture.height * l.scale });
@@ -66,17 +80,17 @@ export class Stage {
       this.layers.push({ view, ...l });
       this.back.addChild(view);
     }
-    const ground = this.textures.get("TL-R1-GND");
+    const ground = this.textures.get(soil);
     if (!ground || !this.textures.has("floor.0")) return false;
 
     for (const [a, r0, b, r1, hall] of map.room.walls ?? []) {
       const c0 = a === 0 ? -MARGIN.l : a, c1 = b === map.cols - 1 ? b + MARGIN.r : b;
       const [x, y, width, height] = [c0 * TILE, r0 * TILE, (c1 - c0 + 1) * TILE, (r1 - r0 + 1) * TILE];
-      const texture = this.textures.get(hall ? HALL : "TL-R1-WAL");
+      const texture = this.textures.get(hall ? inner.id : wall);
       if (!texture) continue;
       const view = this.front.addChild(new TilingSprite({ texture, width, height }));
-      view.tileScale.set(hall ? HALL_SCALE : 0.5);
-      if (hall) view.tilePosition.set(-r0 * 61, height - HALL_FLOOR * HALL_SCALE); // 階ごとに戸の位置をずらす
+      view.tileScale.set(hall ? inner.scale : 0.5);
+      if (hall) view.tilePosition.set(-r0 * inner.shift, height - inner.floor * inner.scale); // 階ごとに戸の位置をずらす
       view.position.set(x, y);
       view.tint = hall ? 0xa09d98 : 0x8a8884;
       // 天井の下と足元を暗くして、奥まった感じを出す
@@ -85,7 +99,7 @@ export class Stage {
     }
 
     for (const p of map.room.props ?? []) {
-      const s = this.put(`prop.${p.prop}`, (p.at[0] + 0.5) * TILE, p.at[1] * TILE + 2, p.flip);
+      const s = this.put(`${tiles}prop.${p.prop}`, (p.at[0] + 0.5) * TILE, p.at[1] * TILE + 2, p.flip);
       if (s) s.tint = 0xd2cdc4; // 拾える品より控えめに見せる
     }
     const g = map.room.gate;
@@ -113,14 +127,14 @@ export class Stage {
       const cx = (c + GROUND_CELLS) % GROUND_CELLS;
       const cy = (r + GROUND_CELLS) % GROUND_CELLS;
       const n = cy * GROUND_CELLS + cx;
-      const texture = this.crop(`ground.${n}`, ground, cx * px, cy * px, px, px);
+      const texture = this.crop(`${soil}.${n}`, ground, cx * px, cy * px, px, px);
       const s = this.front.addChild(new Sprite(texture));
       s.setSize(TILE);
       s.position.set(c * TILE, r * TILE);
       s.tint = 0x9c9a94; // 主人公と品が浮き立つよう、地面は少し沈める
     }
-    this.surfaces(map, "#", "floor");
-    this.surfaces(map, "=", "deck");
+    this.surfaces(map, "#", `${tiles}floor`);
+    this.surfaces(map, "=", `${tiles}deck`);
     // 出口の先は、奥へ行くほど暗くする
     for (const { side } of map.room.exits ?? []) {
       const dark = this.front.addChild(new Graphics());
@@ -181,7 +195,7 @@ export class Stage {
       this.piece(`${art}.3`, x1 - w + CUT, y, inner - w + CUT, width(`${art}.3`) - inner + w - CUT);
       to -= w - CUT;
     }
-    for (let i = Math.floor(from / 64); from < to - 0.01; i++) {
+    for (let i = Math.floor(from / (width(`${art}.1`) || 64)); from < to - 0.01; i++) {
       const name = `${art}.${1 + (i & 1)}`;
       const w = Math.min(width(name) - CUT * 2, to - from);
       this.piece(name, from, y, CUT, w);
@@ -218,10 +232,11 @@ export class Stage {
   /** 屋外の地面が画面の下寄りに見える位置を基準に、背景をずらす */
   scroll(x: number, y: number, width: number): void {
     const up = this.ground - FLOOR - y;
-    for (const l of this.layers) {
+    for (const [i, l] of this.layers.entries()) {
       l.view.width = width;
       l.view.tilePosition.x = -x * l.speed;
-      l.view.y = Math.round(FLOOR - l.base * l.scale + up * l.speed);
+      const at = Math.round(FLOOR - l.base * l.scale + up * l.speed);
+      l.view.y = i ? at : Math.max(VIEW_H - l.view.height, Math.min(0, at)); // いちばん奥の空は、高い塔や深い穴でも画面を覆う
     }
   }
 }

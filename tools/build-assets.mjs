@@ -602,6 +602,11 @@ await writeFile("assets/icons.json", JSON.stringify({ cell: ic.cell, cols: ic.co
 const HAZE = [176, 172, 156];
 for (const [id, b] of Object.entries(recipe.back)) {
   const img = await load(id), src = b.key ? keyGreen(img, true) : null;
+  if (b.blend) for (let y = 0; y < img.h; y++) for (let x = 0; x < b.blend; x++) for (let k = 0; k < 3; k++) { // 横へ繰り返すときの継ぎ目を、両端の絵を少しずつ混ぜてなじませる
+    const l = (y * img.w + x) * 3 + k, r = (y * img.w + img.w - 1 - x) * 3 + k, t = 0.5 - x / b.blend / 2, [a, z] = [img.data[l], img.data[r]];
+    img.data[l] = a + (z - a) * t;
+    img.data[r] = z + (a - z) * t;
+  }
   const out = Buffer.alloc(img.w * img.h * 4);
   for (let i = 0; i < img.w * img.h; i++) {
     const c = src ? src.px.subarray(i * 4, i * 4 + 3) : img.data.subarray(i * 3, i * 3 + 3);
@@ -611,8 +616,10 @@ for (const [id, b] of Object.entries(recipe.back)) {
   }
   await sharp(out, { raw: { width: img.w, height: img.h, channels: 4 } }).webp({ quality: 78, alphaQuality: 90, effort: 6 }).toFile(`assets/${id}.webp`);
 }
-await sharp(`${RAW}/TL-R1-GND.jpg`).resize(512, 512).webp({ quality: 80, effort: 6 }).toFile("assets/TL-R1-GND.webp");
-await sharp(`${RAW}/TL-R1-WAL.jpg`).resize(512, 512).webp({ quality: 72, effort: 6 }).toFile("assets/TL-R1-WAL.webp");
+for (const r of ["R1", "R2"]) {
+  await sharp(`${RAW}/TL-${r}-GND.jpg`).resize(512, 512).webp({ quality: 80, effort: 6 }).toFile(`assets/TL-${r}-GND.webp`);
+  await sharp(`${RAW}/TL-${r}-WAL.jpg`).resize(512, 512).webp({ quality: 72, effort: 6 }).toFile(`assets/TL-${r}-WAL.webp`);
+}
 
 // 地面の端、足場、小物、昇降機
 const tiles = [], keyed = {};
@@ -622,6 +629,10 @@ for (const [name, t] of Object.entries(recipe.tiles)) {
   t.cells.forEach(([c, ax, ay, scale = t.scale], i) => {
     const x0 = (c % t.cols) * w, y0 = Math.floor(c / t.cols) * h;
     let cell = crop(img, x0, y0, w, h);
+    if (t.calm) for (let n = 0; n < cell.px.length; n += 4) { // さびの赤みを、ほかの地形の色に近づける
+      const d = (cell.px[n] - cell.px[n + 1]) * t.calm;
+      if (d > 0) { cell.px[n] -= d * 0.4; cell.px[n + 1] += d; cell.px[n + 2] = Math.min(cell.px[n + 2], cell.px[n + 1]); }
+    }
     if (t.clip) { cell.px.fill(0, 0, t.clip[0] * w * 4); cell.px.fill(0, t.clip[1] * w * 4); }
     if (more) { // 昇降機の柱と綱を、画面の上の外まで伸ばす
       const tall = { w, h: h + more, px: new Float32Array(w * (h + more) * 4) };

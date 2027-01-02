@@ -4,7 +4,9 @@ import { TILE } from "./tilemap";
 
 export interface EnemyDef {
   name: string;
-  ai: "dog" | "drone" | "raider" | "truck";
+  ai: "dog" | "drone" | "raider" | "truck" | "mud" | "bird";
+  /** 奥のエリアにいる同じ敵の、毛色や塗装の違い */
+  tint?: number;
   /** 一度倒すと、次の出撃からは残骸だけになる */
   boss?: boolean;
   /** 弱点が出ていないときに受ける傷の割合。押されず、よろめかない */
@@ -59,9 +61,20 @@ export interface Enemy extends Box {
   act: "ram" | "throw"; acts: number; open: boolean; turn: number;
   /** 収集車：後半の連続突進で、もう1回目を終えたか */
   chained: boolean;
+  /** 泥に潜っている深さ。1で背中だけが残り、弾も近接攻撃も当たらない */
+  sunk: number;
+  /** 部屋の外へ逃げ切った */
+  gone: boolean;
 }
 
-export interface Target { x: number; y: number; h: number; alive: boolean }
+export interface Target { x: number; y: number; h: number; alive: boolean;
+  /** 足が水に浸かっているか */
+  wet?: boolean;
+  /** 立ち止まっているか、しゃがんでいるか */
+  quiet?: boolean;
+  /** 銃を撃ったばかりか */
+  loud?: boolean;
+}
 export interface EnemyShot { x: number; y: number; vx: number; vy: number; damage: number; /** 放り投げた物が落ちる速さ */ fall?: number }
 
 const GRAVITY = 1700;
@@ -72,7 +85,7 @@ export function createEnemy(id: string, def: EnemyDef, x: number, y: number, slo
   return {
     id, slot, def, x, y, prevX: x, prevY: y, w: def.w, h: def.h, vx: 0, vy: 0, facing: -1, hp: def.hp,
     state: "idle", time: 0, homeX: x, grounded: false, struck: false, aimX: -1, aimY: 0, flash: 0, stun: 0, burn: 0, burnPower: 0,
-    act: "ram", acts: 0, open: false, turn: 0, chained: false,
+    act: "ram", acts: 0, open: false, turn: 0, chained: false, sunk: def.ai === "mud" ? 1 : 0, gone: false,
   };
 }
 
@@ -81,6 +94,9 @@ export function weakRect(e: Enemy): Rect {
   const x0 = e.facing === 1 ? e.x + x : e.x - x - w;
   return { x0, y0: e.y + y, x1: x0 + w, y1: e.y + y + h };
 }
+
+/** 泥に潜っていて、狙うことも当てることもできない */
+export const buried = (e: Enemy): boolean => e.sunk > 0.6;
 
 /** 弱点に当てられるか。収集車は、止まってエンジンが見えている間だけ */
 export const exposed = (e: Enemy): boolean => e.def.ai !== "truck" || e.open;
@@ -108,6 +124,8 @@ export function stepEnemy(e: Enemy, t: Target, map: TileMap, dt: number): EnemyS
   e.time += dt;
   e.flash = Math.max(0, e.flash - dt);
   e.stun = Math.max(0, e.stun - dt * 0.15);
+  if (e.def.ai === "mud") return stepMud(e, t, map, dt);
+  if (e.def.ai === "bird") return stepBird(e, t, map, dt);
   if (e.state === "idle" && canSee(e, t, map)) enter(e, "chase");
   if (e.state === "chase" && !t.alive) enter(e, "idle");
   if (e.def.ai === "truck") return stepTruck(e, t, map, dt);
@@ -191,6 +209,100 @@ const hasFloor = (e: Enemy, dir: number, map: TileMap): boolean => {
   const x = e.x + dir * (e.w / 2 + 4);
   return map.tile(Math.floor(x / TILE), Math.floor((e.y + 4) / TILE)) !== ".";
 };
+
+/** 重さと壁。壁に当たったら true */
+function walkOn(e: Enemy, map: TileMap, dt: number): boolean {
+  e.vy = Math.min(480, e.vy + GRAVITY * dt);
+  const wall = map.moveX(e, e.vx * dt), hit = map.moveY(e, e.vy * dt, false);
+  if (hit) e.vy = 0;
+  e.grounded = hit === "floor";
+  return !!wall;
+}
+
+/** ドロハミが届く高さの差と、狙う相手を見失う距離の割合 */
+const MUD_RISE = 120, MUD_LOSE = 1.3;
+
+/** ドロハミ。泥に潜って待ち、水に入った相手の下へ寄って飛びかかる。水の外の相手には何もしない */
+function stepMud(e: Enemy, t: Target, map: TileMap, dt: number): null {
+  const d = e.def, gap = Math.abs(t.x - e.x);
+  const inWater = (dx: number): boolean => map.surface(e.x + dx, e.y) !== null;
+  const feels = (range: number): boolean => t.alive && !!t.wet && gap < range && Math.abs(t.y - e.y) < MUD_RISE && !map.raycast(e.x, e.y - e.h / 2, t.x, t.y - 20);
+  const down = e.state === "windup" ? 0.55 : e.state === "idle" || e.state === "chase" ? 1 : 0;
+  e.sunk = down > e.sunk ? Math.min(down, e.sunk + dt / 0.6) : Math.max(down, e.sunk - dt / (e.state === "windup" ? d.windup * 1.2 : 0.06));
+  if (e.state === "idle") {
+    e.vx = 0;
+    if (feels(d.sight)) enter(e, "chase");
+  } else if (e.state === "chase") { // 潜ったまま、泡を立てて寄る
+    if (gap > 12) e.facing = towards(e, t);
+    e.vx = gap > d.near * 0.5 && inWater(e.facing * (e.w / 2 + 6)) ? e.facing * d.speed : 0;
+    if (!feels(d.sight * MUD_LOSE)) enter(e, "idle");
+    else if (e.time > 0.7 && gap < d.near && e.sunk >= 1) enter(e, "windup");
+  } else if (e.state === "windup") {
+    e.vx = 0;
+    if (e.time >= d.windup) {
+      enter(e, "attack");
+      e.struck = false;
+      e.vx = e.facing * (d.leapX ?? 0);
+      // 深い水では、浮いている相手に届くまで跳ねる
+      e.vy = -Math.max(d.leapY ?? 0, Math.sqrt(2 * GRAVITY * Math.max(0, Math.min(MUD_RISE, e.y - t.y))));
+      e.grounded = false;
+    }
+  } else if (e.state === "attack") {
+    if (e.time >= d.attackSec || (e.grounded && e.time > 0.1)) enter(e, "recover");
+  } else {
+    const wet = inWater(0);
+    if (e.time < 0.5 || wet) e.vx = e.grounded ? e.vx * 0.85 : e.vx;
+    else { // 水の外では動きが遅い。相手を追わず、すみかへ這って戻る
+      e.facing = e.homeX >= e.x ? 1 : -1;
+      e.vx = e.facing * d.walk;
+    }
+    if (e.time >= d.recover && wet) enter(e, "idle");
+  }
+  walkOn(e, map, dt);
+  return null;
+}
+
+/** 大きな音に驚く距離、相手が静かなときに気づく距離の割合、逃げるのをやめる距離 */
+const BIRD_LOUD = 520, BIRD_QUIET = 0.35, BIRD_FAR = 460;
+
+/** ドロツツキ。襲わない。走って近づくと、首を立ててから逃げる。部屋の端まで来たら、そのまま出ていく */
+function stepBird(e: Enemy, t: Target, map: TileMap, dt: number): null {
+  const d = e.def, far = Math.hypot(t.x - e.x, t.y - e.y);
+  const away = (): void => { e.facing = towards(e, t) === 1 ? -1 : 1; };
+  if (e.state === "idle") {
+    if (Math.abs(e.x - e.homeX) > 80) e.facing = e.x > e.homeX ? -1 : 1;
+    else if (e.grounded && !hasFloor(e, e.facing, map)) e.facing = e.facing === 1 ? -1 : 1;
+    e.vx = e.time % 5 > 3.4 ? e.facing * d.walk : 0; // ついばんでは、少し歩く
+    if (t.alive && ((t.loud && far < BIRD_LOUD) || (far < d.sight * (t.quiet ? BIRD_QUIET : 1) && canSee(e, t, map)))) enter(e, "windup");
+  } else if (e.state === "windup") {
+    e.vx = 0;
+    if (e.time >= d.windup) {
+      away();
+      enter(e, "chase");
+    }
+  } else if (e.state === "chase") {
+    e.vx = e.facing * d.speed;
+    if (e.time > 1.2 && far > BIRD_FAR) {
+      e.homeX = e.x;
+      enter(e, "idle");
+    }
+    const edge = e.w / 2 + 2;
+    if (e.time > 0.3 && (e.x <= edge || e.x >= map.width - edge)) e.gone = true;
+  } else {
+    e.vx *= 0.85;
+    if (e.time >= d.recover) {
+      away();
+      enter(e, "chase");
+    }
+  }
+  const from = e.x;
+  if (walkOn(e, map, dt) && e.grounded) {
+    if (e.state === "chase" && e.time % 1 < 0.6) e.vy = -430; // 羽ばたいて段差を越える
+    else e.facing = e.facing === 1 ? -1 : 1;
+    if (e.state === "idle") e.homeX = from + e.facing * 80;
+  }
+  return null;
+}
 
 function stepDog(e: Enemy, t: Target, map: TileMap, dt: number): null {
   const d = e.def;

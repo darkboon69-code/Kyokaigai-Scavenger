@@ -47,7 +47,9 @@ for (const [f, r] of roomFiles) {
   need(r.solid.every((l) => l.length === w), `${f}: 行の長さが揃っていません`);
   need(r.solid.every((l) => /^[#=.]+$/.test(l)), `${f}: 知らない記号があります`);
   need(r.name in texts, `${f}: 文言 ${r.name} がありません`);
+  for (const l of r.life ?? []) need(json("assets/foes.json").frames[`${l.id}.0`] && l.n > 0 && l.n <= 6 && l.at[0] < l.at[1] && r.water?.some((p) => l.at[0] >= p.at[0] && l.at[1] <= p.at[1]), `${f}: 生き物 ${l.id} が水の上にいません`);
   for (const e of r.enemies ?? []) {
+    need(foes[e.id]?.ai !== "mud" || r.water?.some((p) => e.at[0] >= p.at[0] + 1 && e.at[0] <= p.at[1] - 1), `${f}: ${e.id} は水の中に置いてください`);
     need(e.id in foes, `${f}: 敵 ${e.id} の定義がありません`);
     need(r.solid[e.at[1] - 1]?.[e.at[0]] === ".", `${f}: 敵 ${e.id} の位置が壁の中です`);
   }
@@ -189,7 +191,7 @@ for (const suit of Object.keys(atlas.suits)) {
 }
 const foeFrames = json("assets/foes.json").frames;
 for (const id of new Set(Object.keys(foeFrames).map((n) => n.split(".")[0]))) {
-  need(id in foes, `foes.json: ${id} の定義がありません`);
+  need(id in foes || everyRoom.some((r) => r.life?.some((l) => l.id === id)), `foes.json: ${id} の定義がありません`);
   const parts = foes[id]?.ai === "truck" ? [0, 1, "wheel"] : [0, 1, 2, 3, 4, 5, 6, 7];
   for (const i of parts) need(foeFrames[`${id}.${i}`], `foes.json: ${id}.${i} がありません`);
 }

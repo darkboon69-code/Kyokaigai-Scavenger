@@ -58,6 +58,8 @@
   "down.body": "荷物は持っていませんでした",
   "down.retry": "拠点へ戻る",
   "enemy.dog": "野犬",
+  "enemy.mud": "ドロハミ",
+  "enemy.bird": "ドロツツキ",
   "enemy.truck": "暴走した回収車",
   "enemy.raider": "敵対スカベンジャー",
   "item.amm_rounds": "拳銃弾（6発）",

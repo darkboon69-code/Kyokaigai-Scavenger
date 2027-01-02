@@ -21,7 +21,7 @@ import type { QuestData } from "../core/quests";
 import { QuestLog } from "../core/quests";
 import type { SaveData } from "../core/save/schema";
 import { newSave } from "../core/save/schema";
-import { drain, flood, flooded, openBarrier, openedBarriers } from "../core/region";
+import { drain, flood, flooded, foesOf, openBarrier, openedBarriers } from "../core/region";
 import { SaveStore } from "../core/save/store";
 import type { EnemyDef } from "../core/sim/enemy";
 import type { Drop, LootData } from "../core/sim/loot";
@@ -116,7 +116,7 @@ function newWorld(carry?: WorldStart["carry"]): void {
   if (!carry) killed = 0;
   rng = new Rng(save.rng.loot ?? 1);
   const second = hubOf().tuneSecond(tuning, save.run);
-  world = new World(map, hubOf().tune(tuning, save.run), enemies as unknown as Record<string, EnemyDef>, at && { ...at, rounds: save.ammo, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), ...(second ? { second: { tune: second, ammo: at.ammo2 } } : {}), skills: save.skills, blueprints: save.blueprints, bosses: save.world.bosses }, { ...tables, items: ITEMS, rng } as unknown as LootData & { rng: Rng });
+  world = new World(map, hubOf().tune(tuning, save.run), foesOf(region, enemies as unknown as Record<string, EnemyDef>), at && { ...at, rounds: save.ammo, ...save.run?.rooms[at.room], ...(carry ? { carry } : {}), ...(second ? { second: { tune: second, ammo: at.ammo2 } } : {}), skills: save.skills, blueprints: save.blueprints, bosses: save.world.bosses }, { ...tables, items: ITEMS, rng } as unknown as LootData & { rng: Rng });
   view.setWorld(world);
   downSec = 0;
 }

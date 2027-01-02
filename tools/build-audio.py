@@ -256,6 +256,21 @@ add("valve", mix((src(G + "wrench-2", 0.05, 0.9, 0.7), 0.6), (src(P + "creak2", 
 add("choke", mask(src(F + "gasp-1", 0.05)), mask(src(F + "gasp-2")))
 S["stream"] = norm(loop(band(src(G + "water_flow-2", 0.2, 8.2), 90, 6500), 1.2), 0.85)
 
+# ---- 水辺の生き物：泡、ドロハミ、ドロツツキ、遠くの気配
+bub = lambda n, at=0.0, d=None, r=1.0: band(src(G + n, at, d, r), 90, 5000)
+add("mud.bubble", mix((bub("bubbles-2", r=0.8), 1)), mix((bub("bubbles-3", r=0.75), 1), (bub("bubbles-5", r=0.9), 0.5, 0.12)), bub("bubbles-5", r=0.75))
+add("mud.boil", fade(mix((bub("bubbles-1", 0.1, 1.0, 0.85), 1), (bub("bubbles-2", r=0.7), 0.8), (bub("bubbles-5", r=0.65), 0.8, 0.2), (band(src(G + "roar-4", rate=0.62), 40, 700), 0.7)), 0.02, 0.2))
+maw = lambda r: mix((drive(src(G + "roar-5", rate=r), 2), 0.9), (src(G + "frog-2", rate=0.6), 0.5), (src(G + "squish-4", rate=0.7), 0.5, 0.04))
+add("mud.maw", maw(0.72), maw(0.66))
+add("mud.die", mix((src(G + "roar-5", rate=0.55), 0.8), (src(G + "frog-1", rate=0.55), 0.6, 0.15), (drive(src(I + "impactSoft_heavy_003", rate=0.8), 3), 0.8, 0.45)))
+add("mud.step", *[mix((src(f"{G}squish-{i}", rate=0.9), 0.7), (drive(src(I + "impactSoft_heavy_000", rate=0.8), 2), 0.4)) for i in (1, 3)])
+add("bird.cluck", fade(src(F + "chicken-2", 0, 0.6, 0.85), 0.01, 0.15), fade(src(F + "chicken-4", 0.0, 0.8, 0.82), 0.01, 0.2), fade(src(F + "chicken-4", 2.2, 0.8, 0.85), 0.01, 0.2))
+add("bird.alarm", fade(src(F + "chicken-1", 0, 1.0, 0.9), 0.005, 0.25), fade(src(F + "chicken-3", 0, 1.0, 0.88), 0.005, 0.25))
+add("bird.flap", src(G + "wing_flap-2", rate=0.9), fade(src(G + "wing_flap-1", 0, 0.7), 0.005, 0.2))
+add("far.frog", *[far(mix((src(f"{G}frog-{a}", rate=0.8), 1), (src(f"{G}frog-{a}", rate=0.78), 0.8, 0.9), (src(f"{G}frog-{b}", rate=0.75), 0.5, 1.5)), 2200, 1.4, 0.45) for a, b in ((1, 2), (2, 3))])
+add("far.bird", *[far(src(f"{G}bird-{i}", 0, 1.8, 0.8), 2600, 1.6, 0.5) for i in (2, 4)])
+add("far.pipe", far(mix((src(P + "creak2", rate=0.42), 1), (src(I + "impactMetal_heavy_001", rate=0.5), 0.5, 0.7)), 1400, 2.4, 0.7), far(mix((src(I + "impactPlate_heavy_002", rate=0.45), 1), (src(I + "impactMetal_heavy_001", rate=0.42), 0.6, 1.1)), 1100, 2.6, 0.8))
+
 # ---- 環境：鳴り続ける音
 wind = loop(src(G + "wind-4", 0.2, 14.4), 2.0)
 S["wind"] = np.stack([norm(wind, 0.9), norm(np.roll(wind, len(wind) // 2), 0.9)])
@@ -326,7 +341,7 @@ def encode(item):
         p = int(PAD * SR)
         x = np.concatenate([x[:, -p:], x, x[:, :p]], axis=1)
     x = np.clip(x, -0.98, 0.98)
-    rate = "96k" if x.shape[0] == 2 else "64k" if name in LOOPS or name.startswith(("far.", "gust")) else "88k"
+    rate = "96k" if x.shape[0] == 2 else "40k" if name.startswith("far.") else "64k" if name in LOOPS or name == "gust" or name.startswith("gust.") else "88k"  # 遠くの音は高い成分がないので、小さくしても変わらない
     pcm = (x.T * 32767).astype("<i2").tobytes()
     out = subprocess.run(["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", str(x.shape[0]), "-i", "-", "-c:a", "libmp3lame", "-b:a", rate, "-map_metadata", "-1", "-f", "mp3", "-"], input=pcm, capture_output=True, check=True).stdout
     return name, n / SR, out

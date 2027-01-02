@@ -17,6 +17,7 @@ import { FoeView } from "./foe-view";
 import { FX_FRAMES, FxView } from "./fx-view";
 import { itemCell } from "../ui/icons";
 import { SCENERY, MARGIN, Stage, TILE_FRAMES } from "./stage";
+import { LifeView } from "./life-view";
 import { WaterView } from "./water-view";
 import { hasFoeArt } from "./foe-pose";
 import type { ArmRig, Reach } from "./arms";
@@ -84,6 +85,7 @@ export class GameView {
   private readonly fx = new FxView();
   private readonly water = new WaterView();
   private readonly foes = new FoeView();
+  readonly life = new LifeView(this.foes.textures);
   /** 背中の荷物。段階0は体から切り離した絵、1からは差し替えの絵 */
   private readonly bagBase = new Mesh({ geometry: gridGeometry(), texture: Texture.EMPTY });
   private readonly bagArt = new Sprite();
@@ -219,7 +221,7 @@ export class GameView {
       }
     }
     this.drop = null;
-    this.world.addChild(this.stage.front, edges, this.fx.items, this.foes.root, this.dropped, this.hero, this.water.root, this.fx.root);
+    this.world.addChild(this.stage.front, edges, this.fx.items, this.foes.root, this.dropped, this.hero, this.water.root, this.life.root, this.fx.root);
     for (const e of world.enemies) if (!hasFoeArt(e.id)) this.missing.add(e.id);
     this.camX = NaN;
     this.fade.alpha = 1.3;
@@ -235,6 +237,7 @@ export class GameView {
     this.stage.show(world.spot === "gate", camp, world.crateDone, world.map.barrierOpen);
     this.follow(world, px, py, dt);
     this.foes.render(world, alpha);
+    this.life.render(world);
     this.drawHero(world, Math.round(px), Math.round(py));
     this.fallMagazine(dt);
 

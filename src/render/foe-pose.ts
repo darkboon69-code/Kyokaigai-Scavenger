@@ -58,3 +58,21 @@ export function raiderFrame(e: Enemy): number {
   }
   return Math.floor(e.time / 0.7) % 2;
 }
+
+const cycle = (x: number, step: number): number => ((Math.floor(x / step) % 4) + 4) % 4;
+
+/** ドロハミ。コマの並び：0 伏せる、1 首を上げる、2-5 這う、6 身を引く、7 飛びかかる */
+export function mudFrame(e: Enemy): number {
+  if (e.state === "windup") return e.time > e.def.windup * 0.35 ? 6 : 0;
+  if (e.state === "attack" || !e.grounded) return 7;
+  if (e.state === "recover") return Math.abs(e.vx) > 12 && e.time > 0.5 ? 2 + cycle(e.x * e.facing, 13) : 1;
+  return 0;
+}
+
+/** ドロツツキ。コマの並び：0 立つ、1 ついばむ、2-5 歩く、6 首を立てる、7 走って逃げる */
+export function birdFrame(e: Enemy): number {
+  if (e.state === "windup" || e.state === "recover") return 6;
+  if (e.state === "chase") return e.grounded && cycle(e.x * e.facing, 19) % 2 ? 3 : 7;
+  if (Math.abs(e.vx) > 5) return 2 + cycle(e.x * e.facing, 12);
+  return e.time % 1.7 > 0.9 ? 1 : 0;
+}

@@ -1,5 +1,5 @@
 import type { Enemy } from "./enemy";
-import { aimPoint } from "./enemy";
+import { aimPoint, buried } from "./enemy";
 import type { TileMap } from "./tilemap";
 
 export interface AimQuery {
@@ -23,11 +23,12 @@ export function angleTo(x: number, y: number, e: Enemy): number {
   return (Math.atan2(y - at.y, Math.abs(at.x - x)) * 180) / Math.PI;
 }
 
-/** 射程内で見えている敵から、最も狙いやすい1体を選ぶ。 */
+/** 射程内で見えている敵から、最も狙いやすい1体を選ぶ。襲わない鳥は、ほかに敵がいないときだけ狙う。 */
 export function pickTarget(q: AimQuery, enemies: Enemy[], map: TileMap): Enemy | null {
   let best: Enemy | null = null;
   let bestScore = Infinity;
   for (const e of enemies) {
+    if (buried(e)) continue;
     const { x: cx, y: cy } = aimPoint(e);
     const dist = Math.hypot(cx - q.x, cy - q.y);
     if (dist > q.range + e.w / 2) continue;
@@ -39,7 +40,7 @@ export function pickTarget(q: AimQuery, enemies: Enemy[], map: TileMap): Enemy |
     if (q.stick !== null && (behind || Math.abs(q.stick - deg) > IGNORE_DEG)) continue;
     if (map.raycast(q.x, q.y, cx, cy)) continue;
     const off = q.stick === null ? Math.abs(deg) : Math.abs(q.stick - deg) * 3;
-    const score = dist + off + (behind ? 260 : 0) - (e === q.current ? 70 : 0);
+    const score = dist + off + (behind ? 260 : 0) + (e.def.ai === "bird" ? 400 : 0) - (e === q.current ? 70 : 0);
     if (score < bestScore) {
       bestScore = score;
       best = e;

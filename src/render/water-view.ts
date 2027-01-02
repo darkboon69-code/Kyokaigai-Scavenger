@@ -38,6 +38,20 @@ export class WaterView {
         g.circle(s.x + i * (4 + 70 * t), s.y - up * t + 420 * t * t, 2.4 - t * 3).fill({ color: 0xcfe0d8, alpha: 0.85 - t * 1.8 });
       }
     }
+    for (const e of world.enemies) { // ドロハミの泡。潜んでいる間は小さく、飛びかかる前は激しく
+      if (e.def.ai !== "mud" || e.sunk < 0.5) continue;
+      const top = map.surface(e.x, e.y), boil = e.state === "windup", swim = e.state === "chase";
+      if (top === null || e.x < left - 80 || e.x > left + width + 80) continue;
+      const n = boil ? 15 : swim ? 6 : 2, rate = boil ? 2.6 : swim ? 1.5 : 0.45;
+      for (let i = 0; i < n; i++) {
+        const k = (time * rate + i * 0.618) % 1, turn = Math.floor(time * rate + i * 0.618);
+        if (!boil && !swim && turn % 3) continue; // 潜んでいるときは、ときどきだけ
+        const x = e.x + e.facing * 26 + (((i * 37 + turn * 53) % 100) / 50 - 1) * (boil ? 44 : 24), deep = Math.max(8, e.y - top - 8);
+        const rise = Math.min(1, k * 1.25), y = top + deep * (1 - rise), r = (boil ? 2.6 : 1.9) + ((i * 7) % 3) * 0.7;
+        if (rise < 1) g.circle(x, y, r).stroke({ color: 0xe2eee6, width: 1.2, alpha: 0.75 });
+        else g.ellipse(x, top, r * 2 + (k - 0.8) * 40, 1.6).stroke({ color: 0xe2eee6, width: 1.2, alpha: (1 - k) * 4 });
+      }
+    }
     const p = world.player, top = map.surface(p.x, p.y);
     if (top !== null && world.depth > 4 && p.grounded) { // 体のまわりに広がる輪
       const k = (time * (Math.abs(p.vx) > 20 ? 2.2 : 0.8)) % 1;

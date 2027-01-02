@@ -5,7 +5,7 @@ import type { Cue, World } from "../core/sim/world";
 import type { AudioEngine, Loop } from "./engine";
 
 interface Layer { s: string; v: number; r?: number; p?: number; d?: number; e?: number }
-interface Ambient { s: string; every: [number, number]; v: number; near?: boolean }
+interface Ambient { s: string; every: [number, number]; v: number; near?: boolean; /** 聞こえるエリア。なければ、どこでも */ in?: string[] }
 const CUES = data.cues as unknown as Record<string, Layer[]>;
 const AMBIENT = data.ambient as unknown as Ambient[];
 const UI = data.ui as unknown as [string, string, number][];
@@ -53,6 +53,7 @@ export class Soundscape {
   private world: World | null = null;
   private dripAt = 1;
   private flapAt = 2;
+  private cluck = 1;
 
   constructor(private readonly out: AudioEngine) {
     // 最初の1分で、ひととおりの気配が聞こえるようにする
@@ -127,11 +128,12 @@ export class Soundscape {
     }
     this.out.setMuffled(this.scene === "field" && !live);
     this.air(dt, world, live);
-    this.events(dt);
+    this.events(dt, this.scene === "field" ? world.map.room.id.split("_")[0] ?? "" : "r1");
     if (this.scene !== "field") return this.silence();
     this.gateHum(world);
     this.stream(world, live);
     this.drones(world, live);
+    if (live) this.creatures(dt, world);
     this.battle(world, live);
     this.truck(world, live);
     if (live) this.body(dt, world);
@@ -174,8 +176,9 @@ export class Soundscape {
   }
 
   /** ときどき聞こえる、遠くの気配 */
-  private events(dt: number): void {
+  private events(dt: number, area: string): void {
     for (const a of AMBIENT) {
+      if (a.in && !a.in.includes(area)) continue;
       const left = (this.wait.get(a.s) ?? 0) - dt;
       this.wait.set(a.s, left > 0 ? left : between(a.every));
       if (left > 0) continue;
@@ -217,6 +220,16 @@ export class Soundscape {
       if (l) this.beds.set("stream", l);
     }
     l?.set((0.15 + move * 0.2) * near * (live ? 1 : 0.5), 1, pan, 700 + 7000 * near);
+  }
+
+  /** 水辺の生き物の気配。潜んでいるドロハミの泡と、鳥のつぶやき。姿より先に、耳で分かる */
+  private creatures(dt: number, world: World): void {
+    this.cluck -= dt;
+    if (this.cluck > 0) return;
+    this.cluck = between([0.7, 1.9]);
+    const list = world.enemies.filter((e) => (e.def.ai === "mud" && e.sunk >= 1) || (e.def.ai === "bird" && e.state === "idle"));
+    const e = list[Math.floor(Math.random() * list.length)];
+    if (e) this.place(e.def.ai === "mud" ? "mud.bubble" : "bird.cluck", e.x, e.y, e.def.ai === "mud" ? 0.4 : 0.26, world);
   }
 
   /** ドローンの羽音。近さ、速さ、狙っているかで変わる */

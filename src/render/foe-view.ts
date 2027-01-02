@@ -2,9 +2,12 @@ import type { Texture } from "pixi.js";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import type { Enemy } from "../core/sim/enemy";
 import { aimRing, bang, foeBar } from "./scrawl";
-import { LOCK_SEC, aimPoint, aimTilt, raging, muzzleOf, weakRect } from "../core/sim/enemy";
+import { LOCK_SEC, aimPoint, aimTilt, buried, raging, muzzleOf, weakRect } from "../core/sim/enemy";
 import type { World } from "../core/sim/world";
-import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, WHEELS, dogFrame, droneFrame, droneTilt, hasFoeArt, raiderFrame } from "./foe-pose";
+import { FOE_DENSITY, FOE_FRAMES, LIFT, ROTORS, WHEELS, birdFrame, dogFrame, droneFrame, droneTilt, hasFoeArt, mudFrame, raiderFrame } from "./foe-pose";
+
+/** ドロハミが潜ったとき、体が沈む深さ */
+const MUD_DEEP = 31;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -13,7 +16,7 @@ export class FoeView {
   readonly root = new Container();
   private readonly shapes = new Graphics();
   private readonly labels = new Map<Enemy, Text>();
-  private readonly sprites = new Map<Enemy, { box: Container; legs: Sprite; body: Sprite; flash: Sprite; blades: Sprite[] }>();
+  private readonly sprites = new Map<Enemy, { box: Container; legs: Sprite; body: Sprite; flash: Sprite; blades: Sprite[]; soil: Graphics | null }>();
   private readonly art = new Container();
   /** 収集車。残骸になっても同じ絵を使い続ける */
   private truck: { box: Container; body: Sprite; flash: Sprite; wheels: Sprite[] } | null = null;
@@ -39,12 +42,12 @@ export class FoeView {
       if (e.def.ai === "truck") continue;
       const x = Math.round(lerp(e.prevX, e.x, alpha));
       const y = Math.round(lerp(e.prevY, e.y, alpha));
-      const warn = e.state === "windup";
+      const warn = e.state === "windup" && e.def.ai !== "bird"; // 鳥は襲わないので、危険の印を出さない
       const art = hasFoeArt(e.id) && this.textures.size > 0;
       const top = art ? (FOE_FRAMES[`${e.id}.0`]?.[5] ?? 0) / FOE_DENSITY + (LIFT[e.id] ?? 0) : e.h;
       const w = weakRect(e);
       if (art) {
-        if (e.def.ai !== "dog") this.beam(g, e, x, y, world);
+        if (e.def.ai === "drone" || e.def.ai === "raider") this.beam(g, e, x, y, world);
         this.picture(e, x, y, warn, world.time);
       }
       else {
@@ -54,7 +57,7 @@ export class FoeView {
         else this.drone(g, e, x, y, color, line, world);
         g.roundRect(w.x0 - e.x + x + 6, w.y0 - e.y + y + 6, w.x1 - w.x0 - 12, w.y1 - w.y0 - 12, 5).fill({ color: 0xe8b04c, alpha: 0.75 });
       }
-      if (e.hp < e.def.hp) foeBar(g, x, y - top - 16, e.hp / e.def.hp);
+      if (e.hp < e.def.hp && !buried(e)) foeBar(g, x, y - top - 16, e.hp / e.def.hp);
       if (warn) bang(g, x, y - top - 43, 23);
       if (world.target === e) aimRing(g, x, y - top / 2, e.w / 2 + (art ? 18 : 6), top / 2 + 6);
       if (art) continue;
@@ -73,7 +76,11 @@ export class FoeView {
   private picture(e: Enemy, x: number, y: number, warn: boolean, time: number): void {
     let s = this.sprites.get(e);
     if (!s) {
-      s = { box: new Container(), legs: new Sprite(), body: new Sprite(), flash: new Sprite(), blades: ROTORS[e.id] ? [new Sprite(), new Sprite()] : [] };
+      s = { box: new Container(), legs: new Sprite(), body: new Sprite(), flash: new Sprite(), blades: ROTORS[e.id] ? [new Sprite(), new Sprite()] : [], soil: null };
+      if (e.def.ai === "mud") { // 床より下の体を隠し、泥に潜ったように見せる
+        s.soil = new Graphics().rect(-100, -140, 200, 140).fill(0xffffff);
+        s.box.addChild(s.soil);
+      }
       s.flash.blendMode = "add"; // 当たった瞬間だけ、同じ絵を重ねて明るくする
       s.box.addChild(...s.blades, s.legs, s.body, s.flash);
       this.art.addChild(s.box);
@@ -81,7 +88,7 @@ export class FoeView {
     }
     const drone = e.def.ai === "drone";
     const raider = e.def.ai === "raider";
-    const n = drone ? droneFrame(e) : raider ? raiderFrame(e) : dogFrame(e);
+    const n = drone ? droneFrame(e) : raider ? raiderFrame(e) : e.def.ai === "mud" ? mudFrame(e) : e.def.ai === "bird" ? birdFrame(e) : dogFrame(e);
     const bent = raider && n >= 6; // 構えている間は、腰から上だけを狙いに合わせて傾ける
     const [px, py] = (bent && e.def.pivot) || [0, 0];
     const tilt = bent ? aimTilt(e) * (e.state === "windup" ? Math.min(1, e.time / 0.18) : 1) : 0;
@@ -94,10 +101,11 @@ export class FoeView {
       this.place(p, `${e.id}.${n}${bent ? ".up" : ""}`);
       p.pivot.x += px * FOE_DENSITY;
       p.pivot.y += py * FOE_DENSITY;
-      p.position.set(px, py);
+      p.position.set(px, py + Math.round(e.sunk * MUD_DEEP));
+      if (s.soil) p.mask = s.soil;
       p.rotation = (tilt * Math.PI) / 180;
     }
-    s.body.tint = s.legs.tint = warn && !drone && !raider ? 0xffc890 : 0xffffff;
+    s.body.tint = s.legs.tint = warn && !drone && !raider ? 0xffc890 : e.def.tint ?? 0xffffff;
     s.flash.visible = e.flash > 0;
     const hub = ROTORS[e.id]?.[n];
     if (hub) s.blades.forEach((b, i) => {

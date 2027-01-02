@@ -3,6 +3,8 @@ export const TILE = 32;
 export interface Water { at: [number, number]; low: number; high?: number }
 
 export interface RoomData {
+  /** 環境の生き物。襲わず、倒せない。at は水面の上にいる範囲、n は数 */
+  life?: { id: string; at: [number, number]; n: number }[];
   id: string;
   name: string;
   /** 出撃で現れる位置。昇降機のある部屋だけが持つ */

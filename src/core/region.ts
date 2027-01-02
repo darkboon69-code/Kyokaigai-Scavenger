@@ -1,8 +1,18 @@
 import type { SaveData } from "./save/schema";
 import type { RoomData } from "./sim/tilemap";
+import type { EnemyDef } from "./sim/enemy";
 import { TILE } from "./sim/tilemap";
 
-export interface Region { id: string; name: string; /** 第1隔離壁からの距離（km）。入口と、いちばん奥 */ depthKm: [number, number]; /** いつでも出撃できる昇降機の部屋。拠点に近いエリアだけが持つ */ start?: string; rooms: RoomData[] }
+export interface Region { id: string; name: string; /** 第1隔離壁からの距離（km）。入口と、いちばん奥 */ depthKm: [number, number]; /** いつでも出撃できる昇降機の部屋。拠点に近いエリアだけが持つ */ start?: string; rooms: RoomData[];
+  /** ほかのエリアから来た敵の、HPと威力の倍率と、色の違い */
+  veterans?: { hp: number; damage: number; tint: number } }
+
+/** そのエリアでの敵の性能。手前のエリアの敵（IDの R の後の番号が違う敵）は、奥ほど強い */
+export function foesOf(region: Region, defs: Record<string, EnemyDef>): Record<string, EnemyDef> {
+  const v = region.veterans;
+  if (!v) return defs;
+  return Object.fromEntries(Object.entries(defs).map(([id, d]) => [id, id.includes(`-${region.id.toUpperCase()}-`) || d.boss ? d : { ...d, hp: Math.round(d.hp * v.hp), damage: Math.round(d.damage * v.damage), tint: v.tint }]));
+}
 
 /** 部屋のつながりと、昇降機・近道の状態。地図の画面もここから描く */
 export class Atlas {

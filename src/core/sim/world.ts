@@ -1,6 +1,6 @@
 import { angleTo, assist, pickTarget } from "./aim";
 import type { Enemy, EnemyDef } from "./enemy";
-import { createEnemy, enter, stepEnemy, exposed, weakRect } from "./enemy";
+import { buried, createEnemy, enter, stepEnemy, exposed, weakRect } from "./enemy";
 import { rectOf, segmentRect, touches } from "./geom";
 import type { Drop, LootData } from "./loot";
 import { fall, makeDrop, rollTable } from "./loot";
@@ -113,6 +113,8 @@ export interface Cue { id: string; x: number; y: number; v: number }
 export const STEP_SEC = 0.348;
 /** 犬の足音の間隔（px） */
 const DOG_STEP = 40;
+/** ドロハミが這う音と、鳥の足音の間隔 */
+const MUD_STEP = 34, BIRD_STEP = 30;
 /** 人の敵が1歩で進む距離 */
 const RAIDER_STEP = 56;
 
@@ -703,7 +705,7 @@ export class World {
     if (p.swing <= 0 || t < m.from || t > m.to) return;
     const s = this.shoulder();
     for (const e of [...this.enemies]) {
-      if (this.struck.has(e)) continue;
+      if (this.struck.has(e) || buried(e)) continue;
       const r = rectOf(e);
       const x = Math.max(r.x0, Math.min(r.x1, s.x));
       const y = Math.max(r.y0, Math.min(r.y1, s.y));
@@ -935,7 +937,7 @@ export class World {
     let first: Enemy | null = null;
     let at = Infinity;
     for (const e of this.enemies) {
-      if (through.has(e)) continue;
+      if (through.has(e) || buried(e)) continue;
       // 頭は体の判定より前や上へ出ているので、弱点にも当たる
       const t = Math.min(segmentRect(x0, y0, x1, y1, rectOf(e)) ?? Infinity, (exposed(e) ? segmentRect(x0, y0, x1, y1, weakRect(e)) : null) ?? Infinity);
       if (t < at) {
@@ -964,12 +966,14 @@ export class World {
   private damageEnemy(e: Enemy, amount: number): void {
     e.hp -= exposed(e) ? amount : amount * (e.def.armor ?? 1);
     e.flash = 0.08;
-    if (e.state === "idle") {
+    if (e.def.ai === "bird") {
+      if (e.state !== "chase") enter(e, "recover");
+    } else if (e.state === "idle") {
       e.facing = this.player.x >= e.x ? 1 : -1;
       enter(e, "chase");
     }
     if (e.hp > 0) {
-      if (e.def.ai === "dog") this.cue("dog.yelp", e);
+      if (e.def.ai === "dog" || e.def.ai === "bird") this.cue(`${e.def.ai}.yelp`, e);
       return;
     }
     this.cue(`${e.def.ai}.die`, e);
@@ -1022,6 +1026,7 @@ export class World {
       this.dead = [];
       this.spawnEnemies();
     }
+    const seen = { x: p.x, y: p.y, h: p.h, alive, wet: this.wet, quiet: p.crouching || Math.abs(p.vx) < 20, loud: this.noise > 2.5 };
     for (const e of this.enemies) {
       if (e.burn > 0) {
         e.burn = Math.max(0, e.burn - dt);
@@ -1032,14 +1037,18 @@ export class World {
           if (e.hp <= 0) continue;
         }
       }
+      if (e.burn > 0 && buried(e)) e.burn = 0; // 泥と水で火が消える
       const { state, x } = e;
-      const shot = stepEnemy(e, { x: p.x, y: p.y, h: p.h, alive }, this.map, dt);
+      const shot = stepEnemy(e, seen, this.map, dt);
       e.x = Math.max(e.w / 2, Math.min(this.map.width - e.w / 2, e.x)); // 出口から外へは出ない
       if (e.state !== state && ((state === "idle" && e.state === "chase") || e.state === "windup" || e.state === "attack")) this.cue(e.def.ai === "truck" && e.act === "throw" && e.state !== "chase" ? `truck.${e.state === "windup" ? "hopper" : "toss"}` : `${e.def.ai}.${e.state}`, e);
       if (e.def.ai === "dog" && e.grounded && Math.floor(e.x / DOG_STEP) !== Math.floor(x / DOG_STEP)) this.cue("dog.step", e);
+      if (e.def.ai === "mud" && e.sunk === 0 && e.grounded && Math.floor(e.x / MUD_STEP) !== Math.floor(x / MUD_STEP)) this.cue("mud.step", e);
+      if (e.def.ai === "mud" && state !== e.state && (e.state === "attack" || (state === "recover" && e.state === "idle"))) this.splash(e);
+      if (e.def.ai === "bird" && e.grounded && Math.floor(e.x / BIRD_STEP) !== Math.floor(x / BIRD_STEP)) this.cue("bird.step", e);
       if (e.def.ai === "raider" && e.grounded && Math.floor(e.x / RAIDER_STEP) !== Math.floor(x / RAIDER_STEP)) this.cue("raider.step", e);
       if (shot) this.bullets.push({ ...shot, prevX: shot.x, prevY: shot.y, left: 700, hostile: true, round: e.def.ai === "raider", ...(shot.fall ? { fall: shot.fall, left: 2400 } : {}), pierce: 0, through: new Set() });
-      if (e.def.ai === "dog" && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
+      if ((e.def.ai === "dog" || e.def.ai === "mud") && e.state === "attack" && !e.struck && touches(rectOf(e), rectOf(p)) && this.hurt(e.def.damage, e.x)) e.struck = true;
       if (e.def.ai !== "truck") continue;
       if (shot) this.cue("truck.throw", e);
       if (state === "attack" && e.state === "recover" && e.act === "ram") { // 壁にぶつかった
@@ -1053,6 +1062,15 @@ export class World {
       const r = { ...body, x0: body.x0 + Math.min(0, ahead), x1: body.x1 + Math.max(0, ahead) };
       if (((e.state === "attack" && e.act === "ram") || (state === "attack" && e.act === "ram")) && !e.struck && touches(r, rectOf(p)) && this.hurt(e.def.damage, e.x - e.facing * e.w)) e.struck = true;
     }
+    this.enemies = this.enemies.filter((e) => !e.gone);
+    if (this.target?.gone) this.target = null;
+  }
+
+  /** 敵のまわりに上がる水しぶき */
+  private splash(e: Enemy): void {
+    const top = this.map.surface(e.x, e.y);
+    if (top === null) return;
+    for (const dx of [-0.3, 0.3]) this.sparks.push({ x: e.x + dx * e.w, y: top, time: 0.4, kind: "splash" });
   }
 
   private updateShots(dt: number): void {

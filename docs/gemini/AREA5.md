@@ -1,6 +1,6 @@
 # Geminiに渡すもの：エリア5「外縁防壁・最果ての検問」と、エリア6以降の専用武器・防具（26枚）
 
-- 頼む時期：エリア4の絵がそろってから。
+- 頼む時期：いま。エリア1〜4の絵はそろった。
 - **1回に1枚、1枚ごとに新しい会話**で頼む。「添付」の画像を、書いてある順に付けてから、枠の中の英文をすべて貼る。
 - 比率を選べるときは「比率」に合わせ、大きいサイズを選べるなら選ぶ。
 - 背景消しや縮小はしない。元の画質のまま、名前を `ID.png` にしてClaudeに渡す。
@@ -22,11 +22,11 @@
 | ☐ | 12 | `BG-R5-END` | 外のテラスから見た景色（第一部の終わり） | ① `ST-00` ② `BG-R1-FAR` | 21:9 | 全面を描く |
 | ☐ | 13 | `BO-R5-A` | ボス「最終検問」（1） | ① `ST-00` ② `BO-R1-A` | 3:2 | 緑一色 |
 | ☐ | 14 | `BO-R5-B` | ボス「最終検問」（2） | `ST-00` | 3:2 | 緑一色 |
-| ☐ | 15 | `W-SP-2` | 放電機 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
+| ☐ | 15 | `W-SP-2` | 放電機 | ① `ST-00` ② `W-SP-1` | 16:9 | 緑一色 |
 | ☐ | 16 | `PL-A4-PRT` | 複合装甲の肩当てと膝当て | ① `ST-00` ② `PL-A1-PRT` | 16:9 | 緑一色 |
 | ☐ | 17 | `IC-ITM-03` | 未知の物質（16種） | ① `ST-00` ② `IC-ITM-01` | 1:1 | 緑一色 |
 | ☐ | 18 | `FX-04` | 結晶が砕ける光 | ① `ST-00` ② `FX-02` | 16:9 | 黒一色 |
-| ☐ | 19 | `HB-ROOM-3` | 拠点の部屋・3段階目 | ① `ST-00` ② `HB-ROOM-1` | 21:9 | 全面を描く |
+| ☐ | 19 | `HB-ROOM-3` | 拠点の部屋・3段階目 | ① `ST-00` ② `HB-ROOM-2` | 21:9 | 全面を描く |
 | ☐ | 20 | `KV-01` | タイトルの絵 | `ST-00` | 16:9 | 全面を描く |
 | ☐ | 21 | `W-HG-3` | 専用武器：晶銃 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
 | ☐ | 22 | `W-SG-3` | 専用武器：破晶砲 | ① `ST-00` ② `W-SG-1` | 16:9 | 緑一色 |
@@ -307,22 +307,23 @@ SUBJECT: the same machine as in the second attached image, same size: cell 1 rai
 
 ### 15. W-SP-2　放電機
 
-添付：`ST-00`、`W-SG-1`　／　比率：16:9
+添付：`ST-00`、`W-SP-1`　／　比率：16:9
 
 ```text
 High-detail 2D pixel art in the style of late PS2-era 2D games. Crisp hard-edged pixels, dense hand-placed detail, rich shading with a limited muted palette (rust brown, concrete gray, faded olive, warm amber lamp light). Dry, melancholic, lived-in post-apocalyptic mood. Soft ambient light from the upper left. Darker-hue outlines, never pure black outlines.
 No text, no letters, no numbers, no logos, no watermark, no grid lines, no borders, no drop shadow, no glow bloom, no motion blur, no muzzle flash.
 Match the art style, pixel density and palette of the first attached image. Take only the style from it, not its subject.
-The second attached image is a finished weapon from the same game. Match its view, size in the frame, line weight and level of detail. Do not copy its shape.
-One weapon only, simple bold silhouette that stays readable when shrunk to 40 pixels wide, thick barrel, strict side view, muzzle pointing right, horizontal, whole weapon visible and centered. No hands, no arms, no person.
-FINE DETAIL: use very small pixels, so that the weapon is about 300 pixels long. Clearly show screws, welds, seams, tape, scratches and worn edges.
-Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject.
+The second attached image is an improvised microwave gun with a car battery before the upgrade. Draw the upgraded version of that same gun, rebuilt by the same person with better parts. Keep the same side view, the same pixel size and the same level of detail. Keep the rear grip, the trigger and the part held by the front hand at the same place and the same size in the frame, because the same hands must hold it. The whole gun is about as long as before.
+Change the silhouette clearly, so that the upgrade is visible even at 40 pixels wide.
+One weapon only, simple bold silhouette, strict side view, muzzle pointing right, barrel exactly horizontal, whole weapon visible with a green margin on every side. No hands, no arms, no person, no loose parts, no second view.
+FINE DETAIL: use very small pixels, so that the weapon is about 300 pixels long. Clearly show screws, welds, seams, scratches and worn edges.
+Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject. The gap inside the trigger guard is also pure green.
 No teal or violet anywhere.
 Aspect ratio 16:9.
-SUBJECT: arc projector with ceramic insulators and a caged glass tube.
+SUBJECT: an improvised arc projector grown out of the microwave gun. Keep the cloth-wrapped wooden pistol grip and the strapped battery box hanging under the body at the same place, so that it is clearly the same gun. Replace the wide open funnel muzzle with a long glass tube inside a steel wire cage, held by a row of thick off-white ceramic insulator discs, ending in two short pointed copper electrodes. Replace the rusty scrap plates with matching dark gray metal. Unlit, no glow, no sparks, no lightning.
 ```
 
-確かめるところ：銃が1丁だけ、銃口が右。手や腕がない。文字がない。はしが切れていない。
+確かめるところ：銃が1丁だけで、銃口が右。銃身が水平。布を巻いた握りと、下の電池の箱が残っている。先がガラスの管と白い陶器の輪になっている。光や火花がない。付けた絵と長さがほぼ同じ。手や文字がない。はしが切れていない。
 
 ### 16. PL-A4-PRT　複合装甲の肩当てと膝当て
 
@@ -332,7 +333,7 @@ SUBJECT: arc projector with ceramic insulators and a caged glass tube.
 High-detail 2D pixel art in the style of late PS2-era 2D games. Crisp hard-edged pixels, dense hand-placed detail, rich shading with a limited muted palette (rust brown, concrete gray, faded olive, warm amber lamp light). Dry, melancholic, lived-in post-apocalyptic mood. Soft ambient light from the upper left. Darker-hue outlines, never pure black outlines.
 No text, no letters, no numbers, no logos, no watermark, no grid lines, no borders, no drop shadow, no glow bloom, no motion blur, no muzzle flash.
 Match the art style, pixel density and palette of the first attached image. Take only the style from it, not its subject.
-The second attached image shows finished parts for another suit. Keep the same layout, size, position and facing of the two objects, but draw the new design described below.
+The second attached image shows finished parts for another suit. Keep the same layout, size, position and facing of the two objects, but draw the new design described below. Do not copy its rusty gray metal: the new materials and colors must look clearly different from it, even at 40 pixels.
 A sprite sheet of exactly 2 cells arranged 2 columns by 1 row, evenly spaced, one subject per cell, generous empty margin around each. Read cells left to right, top to bottom. Nothing touches or crosses a cell border. Leave a clear margin at the bottom right corner of the image.
 Strong light and dark shapes that stay readable when the picture is shrunk to 40 pixels. Do not draw a character.
 Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject.
@@ -341,7 +342,7 @@ Aspect ratio 16:9.
 SUBJECT: two pieces of layered composite armor. Left cell, shoulder pad: seen from the side, upright, three overlapping thick angular plates, off-white ceramic over dark gray alloy, chipped edges, two hex bolts. Right cell, knee pad: seen from slightly in front, upright, facing a little to the right, an angular ceramic cup on a small mechanical hinge, dark woven ballistic fabric around it, two wide straps.
 ```
 
-確かめるところ：左に肩当て、右に膝当てが、1つずつある。大きさと位置が見本とだいたい同じ。体や服、人が描かれていない。背景が緑一色。
+確かめるところ：左に肩当て、右に膝当てが、1つずつある。大きさと位置が見本とだいたい同じ。白っぽい陶器の板に見える（さびた鉄の色ではない）。体や服、人が描かれていない。背景が緑一色。
 
 ### 17. IC-ITM-03　未知の物質（16種）
 
@@ -381,7 +382,7 @@ SUBJECT: 8-frame teal and violet crystal shatter burst.
 
 ### 19. HB-ROOM-3　拠点の部屋・3段階目
 
-添付：`ST-00`、`HB-ROOM-1`　／　比率：21:9
+添付：`ST-00`、`HB-ROOM-2`　／　比率：21:9
 
 ```text
 High-detail 2D pixel art in the style of late PS2-era 2D games. Crisp hard-edged pixels, dense hand-placed detail, rich shading with a limited muted palette (rust brown, concrete gray, faded olive, warm amber lamp light). Dry, melancholic, lived-in post-apocalyptic mood. Soft ambient light from the upper left. Darker-hue outlines, never pure black outlines.
@@ -515,7 +516,7 @@ SUBJECT: weapon that seems grown rather than built, seamless dark metal, one tea
 High-detail 2D pixel art in the style of late PS2-era 2D games. Crisp hard-edged pixels, dense hand-placed detail, rich shading with a limited muted palette (rust brown, concrete gray, faded olive, warm amber lamp light). Dry, melancholic, lived-in post-apocalyptic mood. Soft ambient light from the upper left. Darker-hue outlines, never pure black outlines.
 No text, no letters, no numbers, no logos, no watermark, no grid lines, no borders, no drop shadow, no glow bloom, no motion blur, no muzzle flash.
 Match the art style, pixel density and palette of the first attached image. Take only the style from it, not its subject.
-The second attached image shows finished parts for another suit. Keep the same layout, size, position and facing of the two objects, but draw the new design described below.
+The second attached image shows finished parts for another suit. Keep the same layout, size, position and facing of the two objects, but draw the new design described below. Do not copy its rusty gray metal: the new materials and colors must look clearly different from it, even at 40 pixels.
 A sprite sheet of exactly 2 cells arranged 2 columns by 1 row, evenly spaced, one subject per cell, generous empty margin around each. Read cells left to right, top to bottom. Nothing touches or crosses a cell border. Leave a clear margin at the bottom right corner of the image.
 Strong light and dark shapes that stay readable when the picture is shrunk to 40 pixels. Do not draw a character.
 Perfectly flat solid pure green #00FF00 background with no shading. No green on the subject.
@@ -524,4 +525,4 @@ Aspect ratio 16:9.
 SUBJECT: two pieces of a hand-repaired powered exoskeleton. Left cell, shoulder pad: seen from the side, upright, a dark seamless metal cap with one inlaid teal crystal strip, a small exposed actuator below it, violet thread stitching on a patched cloth edge. Right cell, knee pad: seen from slightly in front, upright, facing a little to the right, a dark metal cup on a compact actuator joint, one thin teal line, two wide straps tied by hand.
 ```
 
-確かめるところ：左に肩当て、右に膝当てが、1つずつある。大きさと位置が見本とだいたい同じ。体や服、人が描かれていない。背景が緑一色。
+確かめるところ：左に肩当て、右に膝当てが、1つずつある。大きさと位置が見本とだいたい同じ。黒っぽい金属に見える（さびた鉄の色ではない）。体や服、人が描かれていない。背景が緑一色。
